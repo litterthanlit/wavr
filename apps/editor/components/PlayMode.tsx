@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Gallery } from "@/lib/gallery";
 import type { Preview } from "@/lib/frame-state";
-import { ArrowLeftIcon, PauseIcon, PlayIcon } from "@/components/litt/icons";
+import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, PauseIcon, PlayIcon } from "@/components/litt/icons";
 import "./play-mode.css";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -73,13 +74,18 @@ export function usePlayMode() {
 }
 
 interface PlayControlsProps {
+  gallery: Gallery;
+  toggleGallery: () => void;
   preview: Preview;
   exit: () => void;
   toggle: () => void;
   pulse: () => void;
 }
 
-export function PlayControls({ preview, exit, toggle, pulse }: PlayControlsProps) {
+export function PlayControls({ preview, exit, toggle, pulse, gallery, toggleGallery }: PlayControlsProps) {
+  const room = useSyncExternalStore(gallery.subscribe, gallery.snapshot, gallery.snapshot);
+  const failed = room.phase === "error";
+  const active = room.phase !== "off" && !failed;
   const [idle, setIdle] = useState(false);
   const [hint, setHint] = useState(true);
   const canPulse = preview.playing && !preview.reduced;
@@ -105,13 +111,44 @@ export function PlayControls({ preview, exit, toggle, pulse }: PlayControlsProps
   }, []);
 
   return (
-    <div className="play-controls" data-idle={idle && preview.playing} role="group" aria-label="Playback">
+    <div className="play-controls" data-idle={idle && preview.playing && !failed} role="group" aria-label="Playback">
       <button className="play-edit" onClick={exit} aria-keyshortcuts="Escape">
         <ArrowLeftIcon /> Edit
       </button>
       <button className="play-motion" onClick={toggle}>
         {preview.playing ? <><PauseIcon /> Pause</> : <><PlayIcon /> Resume</>}
       </button>
+      <button className="play-gallery" onClick={toggleGallery} aria-keyshortcuts="G">
+        {failed ? "Retry gallery" : active ? "Stop gallery" : "Gallery"}
+      </button>
+      {room.phase === "loading" && <div className="gallery-caption" role="status">Preparing gallery…</div>}
+      {failed && <div className="gallery-caption" role="alert">Room unavailable</div>}
+      {active && room.name && (
+        <section className="gallery-caption" aria-label="Gallery">
+          <div className="gallery-title" aria-live="polite">
+            <span key={room.name}>{room.name}</span>
+            {room.phase === "blend" && <span aria-hidden="true"> → {room.next}</span>}
+          </div>
+          {room.next && (
+            <>
+              <div className="gallery-next" aria-hidden="true">
+                {room.phase === "waiting" ? "Preparing" : room.phase === "blend" ? "Transition" : "Next"}
+                {room.phase !== "blend" && ` · ${room.next}`}
+                {room.seconds !== undefined && ` in ${room.seconds}s`}
+              </div>
+              <div className="gallery-nav">
+                <button aria-label="Previous room" onClick={() => gallery.skip(-1)}><ArrowLeftIcon /></button>
+                <button aria-label="Next room" onClick={() => gallery.skip(1)}><ArrowRightIcon /></button>
+                {room.preset && room.phase === "hold" && (
+                  <a href={`/editor?preset=${encodeURIComponent(room.preset)}`} target="_blank" rel="noopener">
+                    Edit this room <ArrowUpRightIcon />
+                  </a>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
       {canPulse && (
         <button className="play-pulse" aria-label="Pulse" onClick={() => { setHint(false); pulse(); }}>
           <span className="pulse-ring" aria-hidden="true" />

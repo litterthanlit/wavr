@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useSyncExternalStore, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { usePlayMode, PlayControls } from "@/components/PlayMode";
 import Canvas from "@/components/Canvas";
@@ -17,6 +17,7 @@ import {
   LazyToaster,
   prefetchEditorChunks,
 } from "@/components/lazy";
+import { Gallery } from "@/lib/gallery";
 import { useGradientStore } from "@/lib/store";
 import { toggleRenderStats } from "@/lib/useRenderStats";
 import { applyHashToStore, initializeUrlSync, preloadUrlCodec } from "@/lib/url-sync";
@@ -76,12 +77,23 @@ export default function EditorPage() {
   const getTime = useCallback(() => engineRef.current?.getElapsedTime() ?? 0, []);
   const { preview, enter, exit, toggle, stage } = usePlayMode();
   const inPlay = preview !== null;
+  const [gallery] = useState(() => new Gallery());
+  const showingEdit = useSyncExternalStore(gallery.subscribe, gallery.showingEdit, gallery.showingEdit);
+  const toggleGallery = useCallback(() => {
+    void gallery.toggle(useGradientStore.getState());
+  }, [gallery]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (inPlay) {
         if (e.key === "Escape") exit();
+        if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+        if (e.key.toLowerCase() === "g") toggleGallery();
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          gallery.skip(e.key === "ArrowRight" ? 1 : -1);
+        }
         if (e.key === " " && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
           if (!e.repeat) toggle();
@@ -150,7 +162,7 @@ export default function EditorPage() {
         }
       }
     },
-    [inPlay, enter, exit, toggle, exportOpen, projectsOpen, paletteOpen, shortcutsOpen]
+    [inPlay, enter, exit, toggle, gallery, toggleGallery, exportOpen, projectsOpen, paletteOpen, shortcutsOpen]
   );
 
   useEffect(() => {
@@ -207,12 +219,18 @@ export default function EditorPage() {
           <div className="relative flex flex-1 min-h-0">
             <div ref={stage} className="play-stage" data-play={inPlay} tabIndex={-1} aria-label="Shader preview">
               <Canvas
+                gallery={gallery}
                 preview={preview}
                 onCanvasReady={handleCanvasReady}
                 onEngineReady={handleEngineReady}
               />
               {scene3DEnabled && (
-                <Scene3DCanvas getTime={getTime} previewPlaying={preview?.playing} onCanvasReady={handleSceneCanvasReady} onCaptureReady={handleSceneCaptureReady} />
+                <Scene3DCanvas
+                  getTime={getTime}
+                  previewPlaying={showingEdit ? preview?.playing : false}
+                  onCanvasReady={handleSceneCanvasReady}
+                  onCaptureReady={handleSceneCaptureReady}
+                />
               )}
             </div>
           </div>
@@ -263,7 +281,7 @@ export default function EditorPage() {
         <LazyToaster />
       </div>
       {preview && (
-        <PlayControls preview={preview} exit={exit} toggle={toggle}
+        <PlayControls gallery={gallery} toggleGallery={toggleGallery} preview={preview} exit={exit} toggle={toggle}
           pulse={() => engineRef.current?.triggerRipple(0.5, 0.5)} />
       )}
     </div>
