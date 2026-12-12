@@ -56,6 +56,21 @@ describe("editor preset identity", () => {
     expect(activePreset(state())).toBeUndefined();
   });
 
+  it("restores Resonance sonar on undo or reapplying the preset", () => {
+    const resonance = PRESETS.find(p => p.id === "resonance")!;
+    state().loadPreset(resonance.data);
+    state().setDiscrete({ sonarEnabled: false });
+    expect(state().layers[0].sonarEnabled).toBe(false);
+    expect(activePreset(state())).toBeUndefined();
+    state().undo();
+    expect(state().sonarEnabled).toBe(true);
+    expect(activePreset(state())).toBe(resonance);
+    state().redo();
+    expect(state().sonarEnabled).toBe(false);
+    state().loadPreset(resonance.data);
+    expect(state().layers[0].sonarEnabled).toBe(true);
+  });
+
   it("clears the selection on changes to preset effects and ignores playback", () => {
     state().set({ playing: false, timelinePosition: 2 });
     expect(activePreset(state())?.id).toBe("aperture");

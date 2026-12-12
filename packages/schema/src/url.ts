@@ -184,6 +184,7 @@ function stripLayerDefaults(layer: GC["layers"][number]): Record<string, unknown
     type: layer.type,
     colors: layer.colors,
   };
+  if (layer.type === "resonance" && layer.sonarEnabled === false) out.sonarEnabled = false;
   // Layer default values sourced from the Zod schema defaults (see src/layer.ts).
   const layerDefaults = LayerConfig.parse({ type: layer.type, colors: layer.colors });
   const scalarKeys: Array<keyof typeof layer> = [

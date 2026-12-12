@@ -6,6 +6,7 @@ import type { Preview } from "@/lib/frame-state";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, BoxIcon, FrameIcon, PauseIcon, PlayIcon } from "@/components/litt/icons";
 import { usePlaySound } from "./usePlaySound";
 import { useHdrStatus } from "@/lib/hdr-status";
+import { useGradientStore } from "@/lib/store";
 import "./play-mode.css";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -100,7 +101,10 @@ export function PlayControls({
   const failed = room.phase === "error" || room.phase === "off";
   const [idle, setIdle] = useState(false);
   const sound = usePlaySound(gallery, preview.playing, getTime);
-  const canPulse = preview.playing && !preview.reduced;
+  const editCanPulse = useGradientStore(state => state.layers.some(
+    layer => layer.visible && (layer.gradientType !== "resonance" || layer.sonarEnabled !== false),
+  ));
+  const canPulse = preview.playing && !preview.reduced && (!gallery.showingEdit() || editCanPulse);
 
   useEffect(() => {
     let timer: number;

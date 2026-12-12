@@ -45,6 +45,8 @@ export interface LayerConfig {
   fill?: number;
   /** Where the light converges, from a burst round a dark eye (0) to hanging curtains (1). Read by corona. Default 0.5. */
   focus?: number;
+  /** Resonance's ambient and click-triggered waves. Defaults to true. */
+  sonarEnabled?: boolean;
   opacity?: number;
   blendMode?: BlendMode;
   depth?: number;

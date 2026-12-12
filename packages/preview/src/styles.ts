@@ -58,7 +58,7 @@ export const EDITOR_CSS = `
   box-shadow: 0 24px 80px rgba(0,0,0,0.45);
   backdrop-filter: blur(22px);
 }
-.wavr-ed-panel[hidden] { display: none; }
+.wavr-ed-panel[hidden], .wavr-ed-panel [hidden] { display: none; }
 .wavr-ed-head {
   display: flex;
   align-items: baseline;

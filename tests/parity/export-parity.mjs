@@ -216,6 +216,7 @@ async function main() {
       softness: layer.softness,
       fill: layer.fill,
       focus: layer.focus,
+      sonarEnabled: layer.sonarEnabled,
       brightness: engine.brightness,
       saturation: engine.saturation,
       hueShift: engine.hueShift,

@@ -18,6 +18,7 @@ import { GradientEngine, resolveConfig, GRADIENT_TYPES, createGradient, type Gra
 declare global {
   interface Window {
     __wavrReady: Promise<void>;
+    __wavrSonar: () => { early: number; late: number; settled: boolean; quiet: boolean; toggled: boolean };
     __wavrRoom: (config: GradientConfig, width: number, height: number) =>
       { changed: number; seam: number; restored: boolean };
     __wavrDissolve: (config: GradientConfig, spatial: boolean) => { contrast: number; error: number; restored: boolean };
@@ -168,6 +169,46 @@ window.__wavrDissolve = (config, spatial) => {
       contrast = Math.max(contrast, Math.abs(a[i]! - b[i]!));
     }
     return { contrast, error, restored: after.every((value, i) => value === a[i]) };
+  } finally {
+    engine.destroy();
+  }
+};
+
+// Freeze the clouds and measure the distance of the click response from
+// an off-centre target. readPixels and triggerRipple both use y up.
+window.__wavrSonar = () => {
+  const canvas = document.createElement("canvas");
+  const width = canvas.width = 288;
+  const height = canvas.height = 180;
+  const engine = new GradientEngine(canvas);
+  try {
+    const on = resolveConfig({ layers: [{ type: "resonance", speed: 0, colors: [[0, 0, 0], [1, 1, 1]] }] });
+    const off = { ...on, layers: [{ ...on.layers[0]!, sonarEnabled: false }] };
+    const base = engine.capturePixels(on);
+    const clouds = engine.capturePixels(off);
+    const same = (a: Uint8Array, b: Uint8Array) => a.every((value, i) => value === b[i]);
+    const x = 0.32;
+    const y = 0.68;
+    const distance = () => {
+      const frame = engine.capturePixels(on);
+      let weighted = 0;
+      let total = 0;
+      for (let i = 0; i < width * height; i++) {
+        const change = Math.abs(frame[4 * i]! - base[4 * i]!);
+        weighted += change * Math.hypot(i % width - x * width, Math.floor(i / width) - y * height);
+        total += change;
+      }
+      return weighted / total / height;
+    };
+
+    engine.triggerRipple(x, y);
+    engine.advancePointer(0.3);
+    const early = distance();
+    const quiet = same(clouds, engine.capturePixels(off));
+    engine.advancePointer(0.7);
+    const late = distance();
+    engine.advancePointer(0.7);
+    return { early, late, quiet, settled: same(base, engine.capturePixels(on)), toggled: !same(base, clouds) };
   } finally {
     engine.destroy();
   }

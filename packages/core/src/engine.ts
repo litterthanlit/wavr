@@ -185,7 +185,7 @@ const MASK_BLEND_MODE_MAP: Record<MaskBlendMode, number> = {
  */
 export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_time", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
-  "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus",
+  "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus", "u_sonarEnabled",
   "u_brightness", "u_saturation", "u_colorCount",
   "u_noiseEnabled", "u_noiseIntensity", "u_noiseScale", "u_grain",
   "u_mouseReact", "u_mousePresence",
@@ -992,7 +992,9 @@ export class GradientEngine {
   isPointerAnimating(state: EngineState): boolean {
     return (
       this.pointerMoving ||
-      (state.rippleEnabled && this.rippleAge < RIPPLE_DURATION) ||
+      (this.rippleAge < RIPPLE_DURATION && state.layers.some(layer => layer.visible &&
+        (layer.gradientType === "resonance" ? layer.sonarEnabled !== false : state.rippleEnabled),
+      )) ||
       (state.trailEnabled && this.trailHot > 0)
     );
   }
@@ -1899,6 +1901,11 @@ export class GradientEngine {
     this.setf("u_distortion", layer.distortion);
     this.setf("u_fill", layer.fill);
     this.setf("u_focus", layer.focus);
+    if (layer.gradientType === "resonance") {
+      this.setf("u_sonarEnabled", layer.sonarEnabled === false ? 0 : 1);
+      this.set2f("u_rippleOrigin", this.rippleOriginX, this.rippleOriginY);
+      this.setf("u_rippleTime", this.rippleAge);
+    }
     this.setPalette(layer);
     this.setf("u_layerOpacity", layer.opacity);
     // Parallax depth (per-layer)
@@ -2066,7 +2073,11 @@ export class GradientEngine {
     // Ripple (real seconds since the click)
     this.setf("u_roomDepth", state.roomDepth ?? 0);
     if (state.roomDepth) this.set2f("u_roomLook", state.roomYaw ?? 0, state.roomPitch ?? 0);
-    this.setf("u_rippleEnabled", state.rippleEnabled && this.rippleAge < RIPPLE_DURATION ? 1.0 : 0.0);
+    // Resonance handles clicks inside its clouds. Keep the optional post
+    // effect for scenes that also contain other visible gradient types.
+    const ripple = state.rippleEnabled && this.rippleAge < RIPPLE_DURATION
+      && state.layers.some(layer => layer.visible && layer.gradientType !== "resonance");
+    this.setf("u_rippleEnabled", ripple ? 1 : 0);
     this.set2f("u_rippleOrigin", this.rippleOriginX, this.rippleOriginY);
     this.setf("u_rippleTime", this.rippleAge);
     this.setf("u_rippleIntensity", state.rippleIntensity);
@@ -2451,12 +2462,14 @@ export class GradientEngine {
       if (!state.playing) {
         // Paused: the animation clock stands still, so redraw only for a new
         // state or while the pointer, ripple or trail is still moving.
-        if (state !== lastPausedState || this.isPointerAnimating(state)) {
+        const moving = this.isPointerAnimating(state);
+        if (state !== lastPausedState || moving) {
           const renderStart = performance.now();
           // Not drawn yet (a program is still compiling): try this state again next frame.
           if (this.render(state)) {
             this.recordFrameTiming(performance.now() - renderStart);
-            lastPausedState = state;
+            // Render the settled frame once, even if a slow frame skips the tail of a click.
+            lastPausedState = moving ? null : state;
           }
         }
         return;

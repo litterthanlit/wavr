@@ -8,7 +8,7 @@ export interface SceneExtra {
   off: Partial<GradientState>;
 }
 
-type Flag = { [K in keyof GradientState]: GradientState[K] extends boolean ? K : never }[keyof GradientState];
+type Flag = { [K in keyof GradientState]-?: GradientState[K] extends boolean ? K : never }[keyof GradientState];
 
 const flag = (label: string, key: Flag): SceneExtra => ({
   label,
@@ -16,7 +16,7 @@ const flag = (label: string, key: Flag): SceneExtra => ({
   off: { [key]: false },
 });
 
-type Amount = { [K in keyof GradientState]: GradientState[K] extends number ? K : never }[keyof GradientState];
+type Amount = { [K in keyof GradientState]-?: GradientState[K] extends number ? K : never }[keyof GradientState];
 
 const value = (label: string, key: Amount, rest: number): SceneExtra => ({
   label,

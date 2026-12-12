@@ -8,7 +8,7 @@
  * and tested; the bottom half builds the audio graph and needs a browser.
  *
  * Two sine oscillators a fraction of a hertz apart give each tone a slow
- * swell. Resonance adds a soft bass pulse when a new wave leaves the source.
+ * swell. Resonance adds a soft bass pulse on each wave cycle.
  */
 
 type Rgb = readonly [number, number, number];
@@ -70,7 +70,7 @@ export function roomTone(colors: readonly Rgb[]): RoomTone {
   };
 }
 
-// Match the wave at the source of resonanceGradient. The preset's 0.65
+// Match the pulse clock in resonanceGradient. The preset's 0.65
 // speed yields one crest every 2.5 seconds, independent of frame rate.
 export function resonancePulse(seconds: number, speed: number) {
   if (!speed) return 0;

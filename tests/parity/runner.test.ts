@@ -171,6 +171,51 @@ test.describe("parity", () => {
     }
   });
 
+  test("Resonance ripples stay visible without forming concentric rings", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    // Vary only the frequency to isolate the ripples from the moving clouds.
+    const sample = (complexity: number, time: number) => renderFrame(page!, {
+      layers: [{
+        type: "resonance", speed: 0.65, complexity, distortion: 0.55, softness: 0.5,
+        colors: [[0, 0, 0.1], [0.2, 0.4, 0.7], [1, 1, 1]],
+      }],
+    }, time);
+
+    for (const time of [0.65, 1.65]) {
+      const a = await sample(3, time);
+      const b = await sample(7, time);
+      const wave = (i: number) => a[4 * i + 1]! - b[4 * i + 1]!;
+      let total = 0;
+      let radial = 0;
+      const size = CANVAS_SIZE;
+      for (let y = 1; y < size - 1; y++) {
+        for (let x = 1; x < size - 1; x++) {
+          const i = y * size + x;
+          const gx = wave(i + 1) - wave(i - 1);
+          const gy = wave(i + size) - wave(i - size);
+          // A ring's gradient points along the radius. Cloud folds point
+          // in many directions, so only about half the energy is radial.
+          const dx = x + 0.5 - size / 2;
+          const dy = y + 0.5 - size / 2;
+          total += gx * gx + gy * gy;
+          radial += (gx * dx + gy * dy) ** 2 / (dx * dx + dy * dy);
+        }
+      }
+      expect(total / (size * size)).toBeGreaterThan(5);
+      expect(radial / total).toBeLessThan(0.75);
+    }
+  });
+
+  test("Sonar converges on a click and leaves no trace when disabled or finished", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const result = await page!.evaluate(() => window.__wavrSonar());
+    expect(result.early).toBeGreaterThan(0.4);
+    expect(result.late).toBeLessThan(0.26);
+    expect(result.toggled).toBe(true);
+    expect(result.quiet).toBe(true);
+    expect(result.settled).toBe(true);
+  });
+
   test.afterAll(async () => {
     await page?.context().close();
   });

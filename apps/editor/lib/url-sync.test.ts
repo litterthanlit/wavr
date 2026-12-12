@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { DEFAULT_CONFIG, GradientConfig, MAX_URL_BYTES, encodeUrl } from "@wavr/schema";
-import { createLayer } from "@wavr/core";
+import { DEFAULT_CONFIG, GradientConfig, MAX_URL_BYTES, decodeUrl, encodeUrl } from "@wavr/schema";
+import { createLayer, resolveConfig, stateToConfig } from "@wavr/core";
 import {
   applyHashToStore,
   storeToConfig,
@@ -95,6 +95,23 @@ describe("storeToConfig / configToStorePatch", () => {
     __resetUrlSyncForTests();
   });
 
+  it("shares only disabled Resonance sonar and keeps it local to its layer", () => {
+    const layers = [
+      createLayer({ gradientType: "resonance", sonarEnabled: false }),
+      createLayer({ gradientType: "resonance" }),
+      createLayer({ gradientType: "halo" }),
+    ];
+    const config = storeToConfig({ ...buildRealisticState(), layers });
+    expect(config.layers.map(l => l.sonarEnabled)).toEqual([false, undefined, undefined]);
+    const encoded = encodeUrl(config);
+    const decoded = decodeUrl(encoded);
+    const restored = configToStorePatch(decoded);
+    expect(restored.layers?.map(l => l.sonarEnabled)).toEqual([false, true, undefined]);
+    const runtime = resolveConfig({ layers: decoded.layers });
+    expect(runtime.layers.map(l => l.sonarEnabled)).toEqual([false, true, undefined]);
+    expect(stateToConfig(runtime).layers).toEqual(config.layers);
+  });
+
   it("storeToConfig → configToStorePatch round-trips a realistic state", () => {
     const state = buildRealisticState();
     const config = storeToConfig(state);
@@ -140,7 +157,7 @@ describe("storeToConfig / configToStorePatch", () => {
     expect(patch.debandEnabled).toBe(false);
     expect(patch.debandStrength).toBeCloseTo(1.5);
 
-    // Layers: both layers' 11 schema-owned fields round-trip.
+    // Layers: both layers' schema-owned fields round-trip.
     expect(patch.layers).toBeDefined();
     const outLayers = patch.layers!;
     expect(outLayers.length).toBe(2);
