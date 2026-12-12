@@ -3,6 +3,7 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { GradientEngine, attachPointer, type EngineMetrics } from "@wavr/core";
 import type { WebGPUHdrOutput } from "@wavr/core/webgpu-hdr-output";
+import type { Gallery } from "@/lib/gallery";
 import { useGradientStore } from "@/lib/store";
 import { getEditorPerformanceSettings } from "@/lib/performance-settings";
 import { applyEnginePerformanceSettings, createFrameSource, type Preview } from "@/lib/frame-state";
@@ -18,12 +19,13 @@ function formatBytes(bytes: number): string {
 }
 
 interface CanvasProps {
+  gallery: Gallery;
   preview: Preview | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
   onEngineReady?: (engine: GradientEngine) => void;
 }
 
-export default function Canvas({ preview, onCanvasReady, onEngineReady }: CanvasProps) {
+export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hdrCanvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GradientEngine | null>(null);
@@ -43,14 +45,20 @@ export default function Canvas({ preview, onCanvasReady, onEngineReady }: Canvas
   const framesRef = useRef<ReturnType<typeof createFrameSource> | null>(null);
   const inPlay = preview !== null;
   useLayoutEffect(() => {
-    if (inPlay) return engineRef.current?.beginPreview();
-  }, [inPlay]);
+    if (!inPlay) return;
+    const restore = engineRef.current?.beginPreview();
+    return () => {
+      gallery.stop();
+      restore?.();
+    };
+  }, [inPlay, gallery]);
 
   useLayoutEffect(() => {
     previewRef.current = preview;
     framesRef.current?.setPreview(preview);
+    gallery.resetClock();
     if (preview) engineRef.current?.resetMotionDelta();
-  }, [preview]);
+  }, [preview, gallery]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -92,6 +100,7 @@ export default function Canvas({ preview, onCanvasReady, onEngineReady }: Canvas
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
+      gallery.stop();
       setContextLost(true);
       engine.stopLoop();
     };
@@ -148,12 +157,23 @@ export default function Canvas({ preview, onCanvasReady, onEngineReady }: Canvas
 
     const frames = createFrameSource(useGradientStore.getState);
     framesRef.current = frames;
+    const stage = canvas.parentElement?.parentElement;
+    let overlay = 1;
     const getFrameState = () => {
       trackCompiling();
-      return frames.sample(performance.now());
+      const now = performance.now();
+      const edit = frames.sample(now);
+      const mode = previewRef.current;
+      const frame = mode ? gallery.sample(now / 1000, edit, mode.reduced, engine) : edit;
+      if (overlay !== gallery.overlay) {
+        overlay = gallery.overlay;
+        stage?.style.setProperty("--scene-opacity", String(overlay));
+      }
+      return frame;
     };
 
     const startEngineLoop = () => {
+      gallery.resetClock();
       frames.resetClock();
       // A shader that fails to compile surfaces here, from the first frame that needs it.
       engine.startLoop(getFrameState, handleFps, (err) => setError(err.message));
@@ -201,7 +221,7 @@ export default function Canvas({ preview, onCanvasReady, onEngineReady }: Canvas
       unsubscribe();
       engine.destroy();
     };
-  }, [onCanvasReady, onEngineReady]);
+  }, [gallery, onCanvasReady, onEngineReady]);
 
   // HDR: while the scene asks for headroom and the screen can show it, frames
   // go to an extended-range WebGPU canvas laid over the WebGL one (which the

@@ -1,3 +1,7 @@
+uniform bool u_storeP3;
+uniform sampler2D u_outgoing;
+uniform float u_outgoingWeight;
+
 // Post program: global effects on the composited layers (u_sceneTexture). It
 // contains no gradient code. Needs common.glsl ahead of it.
 
@@ -508,4 +512,17 @@ void main() {
 
   // Alpha is whatever the layers left (opacity and masks).
   fragColor = vec4(outColor, sampleSceneRGBA(v_uv).a);
+  if (u_storeP3) {
+    // Convert the snapshot once, before the canvas changes primaries.
+    // Same linear sRGB to Display P3 transform as palette.ts (columns here).
+    const mat3 toP3 = mat3(
+      0.8224621, 0.0331941, 0.0170827,
+      0.1775380, 0.9668058, 0.0723974,
+      0.0,       0.0,       0.9105199
+    );
+    fragColor.rgb = linearToSrgb(toP3 * srgbToLinear(max(outColor, 0.0)));
+  }
+  if (u_outgoingWeight > 0.0) {
+    fragColor = mix(fragColor, textureLod(u_outgoing, v_uv, 0.0), u_outgoingWeight);
+  }
 }

@@ -15,6 +15,8 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ["⌘K"], action: "Open the command menu" },
   { keys: ["F"], action: "Play full window" },
   { keys: ["Space"], action: "Pause or resume motion" },
+  { keys: ["G"], action: "Start or stop Gallery in Play" },
+  { keys: ["←", "→"], action: "Previous or next gallery room" },
   { keys: ["Esc"], action: "Return to Edit from Play" },
   { keys: ["R"], action: "Randomize" },
   { keys: ["E"], action: "Export" },

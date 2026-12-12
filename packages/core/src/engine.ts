@@ -40,7 +40,13 @@ import {
 import { RenderScaleController, type RenderScaleOptions } from "./render-scale";
 import { displayPeak, hdrPeak, type HdrOutput } from "./hdr";
 
+type ColorTarget = { fbo: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number };
+
 export interface EngineState {
+  /** A preset preview bypasses the installed custom shader without unloading it. */
+  builtinOnly?: boolean;
+  realBloomAmount?: number;
+  outgoingWeight?: number;
   layers: LayerParams[];
   brightness: number;
   saturation: number;
@@ -182,7 +188,7 @@ export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_paletteTexture", "u_paletteDomain", "u_compositeScale", "u_hdrPeak",
   "u_chromaticAberration", "u_hueShift",
   "u_asciiEnabled", "u_asciiSize", "u_ditherEnabled", "u_ditherSize",
-  "u_layerOpacity", "u_sceneTexture",
+  "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeP3",
   "u_curlEnabled", "u_curlIntensity", "u_curlScale",
   "u_kaleidoscopeEnabled", "u_kaleidoscopeSegments", "u_kaleidoscopeRotation",
   "u_reactionDiffEnabled", "u_reactionDiffIntensity", "u_reactionDiffScale",
@@ -237,6 +243,7 @@ const UNIT_TRAIL = 4; // post
 const UNIT_COMPOSITE_PREV = 5; // layer: layers composited so far
 const UNIT_SCENE = 6; // post: all layers composited
 const UNIT_PALETTE = 7; // layer, post: baked palette. Only ever sampled, never a render target.
+const UNIT_OUTGOING = 9;
 const UNIT_BLOOM = 8; // post: the bloom pyramid's top level
 
 /**
@@ -450,7 +457,9 @@ export class GradientEngine {
   /** u_hdrPeak of the frame being drawn: hdrPeak(hdrHeadroom) when it goes to the HDR output, else 1. */
   private framePeak = 1;
   private lastFrameHdr = false;
-  private hdrTarget: { fbo: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null = null;
+  private hdrTarget: ColorTarget | null = null;
+  private outgoing: ColorTarget | null = null;
+  private outgoingProfile: ColorProfile = "srgb";
   private hdrPackProgram: WebGLProgram | null = null;
   private hdrPackUniforms: UniformMap = {};
 
@@ -533,7 +542,7 @@ export class GradientEngine {
     this.gl = gl;
     this.textureUnits = [
       gl.TEXTURE0, gl.TEXTURE1, gl.TEXTURE2, gl.TEXTURE3, gl.TEXTURE4, gl.TEXTURE5, gl.TEXTURE6, gl.TEXTURE7,
-      gl.TEXTURE8,
+      gl.TEXTURE8, gl.TEXTURE0 + UNIT_OUTGOING,
     ];
     this.initProgram();
   }
@@ -579,6 +588,7 @@ export class GradientEngine {
     this.destroyCompositeFBOs();
     this.destroyCaptureFBO();
     this.destroyHdrTarget();
+    this.releaseOutgoing();
     this.trimPalettes(0);
 
     for (const record of this.layerPrograms.values()) this.disposeProgram(record);
@@ -784,6 +794,7 @@ export class GradientEngine {
       ["u_sceneTexture", UNIT_SCENE],
       ["u_paletteTexture", UNIT_PALETTE],
       ["u_bloomTexture", UNIT_BLOOM],
+      ["u_outgoing", UNIT_OUTGOING],
     ] as const) {
       this.seti(name, unit);
     }
@@ -829,16 +840,17 @@ export class GradientEngine {
   }
 
   /** The program that draws `layer`: one per gradient type, or the custom one. */
-  private getLayerProgram(layer: LayerParams): ProgramRecord {
+  private getLayerProgram(layer: LayerParams, builtinOnly = false): ProgramRecord {
+    const custom = builtinOnly ? null : this.customSource;
     const gradientId = GRADIENT_TYPE_IDS[layer.gradientType] ?? GRADIENT_TYPE_IDS.lightWall;
-    const key = this.customSource !== null ? "custom" : `g${gradientId}`;
+    const key = custom !== null ? "custom" : `g${gradientId}`;
     let record = this.layerPrograms.get(key);
     if (!record) {
-      const source = this.customSource !== null
-        ? assembleLayerSource({ custom: this.customSource })
+      const source = custom !== null
+        ? assembleLayerSource({ custom })
         : assembleLayerSource(gradientId);
       record = this.createProgram(
-        this.customSource !== null ? "layer custom" : `layer ${layer.gradientType}`,
+        custom !== null ? "layer custom" : `layer ${layer.gradientType}`,
         LAYER_VERTEX_SOURCE,
         source,
       );
@@ -856,7 +868,19 @@ export class GradientEngine {
    */
   isReady(state: EngineState | null = this.lastState): boolean {
     if (!state) return this.postProgram ? this.isProgramReady(this.postProgram) : false;
-    return this.programsReady(state.layers.filter((l) => l.visible));
+    try {
+      return this.programsReady(state.layers.filter((l) => l.visible), state.builtinOnly);
+    } catch (error) {
+      // A retry after a failed preset preload needs a fresh program.
+      if (state.builtinOnly) {
+        for (const [key, record] of this.layerPrograms) {
+          if (record.error !== error) continue;
+          this.disposeProgram(record);
+          this.layerPrograms.delete(key);
+        }
+      }
+      throw error;
+    }
   }
 
   /**
@@ -880,12 +904,12 @@ export class GradientEngine {
   }
 
   /** Starts compiling what a frame of `layers` draws with (each layer's program, then post) and polls it. */
-  private programsReady(layers: LayerParams[]): boolean {
+  private programsReady(layers: LayerParams[], builtinOnly = false): boolean {
     if (layers.length === 0) return true;
     // Poll them all (not just until one is pending) so a failure in any surfaces.
     let ready = this.isProgramReady(this.getPostProgram());
     for (const layer of layers) {
-      if (!this.isProgramReady(this.getLayerProgram(layer))) ready = false;
+      if (!this.isProgramReady(this.getLayerProgram(layer, builtinOnly))) ready = false;
     }
     return ready;
   }
@@ -1335,9 +1359,9 @@ export class GradientEngine {
    * layer needs full resolution (see FULL_RESOLUTION_GRADIENTS), since the
    * pass would otherwise change how it looks.
    */
-  private layerPassScale(layers: LayerParams[]): number {
+  private layerPassScale(layers: LayerParams[], builtinOnly = false): number {
     let scale = this.captureScale ?? this.renderScale;
-    if (scale >= 1 || this.customSource !== null) return 1;
+    if (scale >= 1 || (!builtinOnly && this.customSource !== null)) return 1;
     for (const layer of layers) {
       if (FULL_RESOLUTION_GRADIENTS.has(layer.gradientType) || layer.imageData) return 1;
       if (layer.textMaskEnabled) scale = Math.max(scale, TEXT_MASK_MIN_SCALE);
@@ -1654,6 +1678,11 @@ export class GradientEngine {
   getMetrics(): EngineMetrics {
     const canvas = this.gl.canvas as HTMLCanvasElement;
     const resources: GpuResourceSample[] = [];
+    if (this.outgoing) {
+      const { width, height } = this.outgoing;
+      resources.push({ kind: "framebuffer", count: 1 });
+      resources.push({ kind: "texture", width, height, count: 1, bytesPerPixel: this.halfFloatTargets ? 8 : 4 });
+    }
 
     if (this.feedbackFBOs) {
       resources.push({ kind: "framebuffer", count: 2 });
@@ -2078,14 +2107,15 @@ export class GradientEngine {
     if (gl.isContextLost()) return false;
 
     const visibleLayers = state.layers.filter((l) => l.visible);
-    if (!this.programsReady(visibleLayers)) return false;
+    if (!this.programsReady(visibleLayers, state.builtinOnly)) return false;
     if (visibleLayers.length > 0) this.ensureCompositeFBOs();
 
     // A live frame goes to the HDR output while one is attached, with light up
     // to the state's headroom above white (which only half-float targets carry
     // through); a capture, drawn into an `output` of its own, is standard range.
     const toHdr = output === null && this.hdrOutput !== null;
-    this.framePeak = toHdr && this.halfFloatTargets ? hdrPeak(state.hdrHeadroom) : 1;
+    const keepHeadroom = toHdr || (this.hdrOutput && output === this.outgoing?.fbo);
+    this.framePeak = keepHeadroom && this.halfFloatTargets ? hdrPeak(state.hdrHeadroom) : 1;
     // The canvas carries the packed frame then: data, not colour.
     this.applyCanvasProfile(toHdr ? "srgb" : state.colorProfile);
 
@@ -2122,7 +2152,7 @@ export class GradientEngine {
 
       // The layers draw into the lower-left passWidth x passHeight corner of
       // the (full-size) composite targets; the post pass reads just that part.
-      const scale = this.layerPassScale(visibleLayers);
+      const scale = this.layerPassScale(visibleLayers, state.builtinOnly);
       this.passWidth = scale < 1 ? Math.max(1, Math.round(this.compositeWidth * scale)) : this.compositeWidth;
       this.passHeight = scale < 1 ? Math.max(1, Math.round(this.compositeHeight * scale)) : this.compositeHeight;
       const compositeScaleX = this.passWidth / this.compositeWidth;
@@ -2144,7 +2174,7 @@ export class GradientEngine {
         this.bindTexture(UNIT_SCENE, null);
         this.bindTexture(UNIT_COMPOSITE_PREV, i === 0 ? null : compositeTextures[1 - writeIdx]);
 
-        this.useProgram(this.getLayerProgram(layer));
+        this.useProgram(this.getLayerProgram(layer, state.builtinOnly));
         this.setLayerGlobals(state, mvp);
         this.setLayerUniforms(layer, state.colorProfile);
         this.bindPalette(i, layer, state);
@@ -2181,10 +2211,16 @@ export class GradientEngine {
       this.bindPalette(visibleLayers.length - 1, lastLayer, state);
       this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
       this.seti("u_realBloomEnabled", bloomActive ? 1 : 0);
-      if (bloomActive) this.setf("u_realBloomGain", BLOOM_STRENGTH * bloomNormalization(this.bloomLevels.length));
+      if (bloomActive) this.setf("u_realBloomGain", BLOOM_STRENGTH * bloomNormalization(this.bloomLevels.length) * (state.realBloomAmount ?? 1));
+      const storeP3 = output === this.outgoing?.fbo && state.colorProfile === "srgb" && this.outgoingProfile === "display-p3";
+      this.seti("u_storeP3", storeP3 ? 1 : 0);
+      const weight = this.outgoing ? state.outgoingWeight ?? 0 : 0;
+      this.setf("u_outgoingWeight", weight);
+      if (weight) this.bindTexture(UNIT_OUTGOING, this.outgoing!.texture);
       this.drawGeometry(false);
 
       this.bindTexture(UNIT_SCENE, null);
+      if (weight) this.bindTexture(UNIT_OUTGOING, null);
       if (trailActive) this.bindTexture(UNIT_TRAIL, null);
       if (bloomActive) this.bindTexture(UNIT_BLOOM, null);
       if (feedbackActive) this.bindTexture(UNIT_PREV_FRAME, null);
@@ -2193,7 +2229,7 @@ export class GradientEngine {
     // Restore quad VAO as default
     this.gl.bindVertexArray(this.quadVAO);
 
-    if (this.shouldCleanupTextures(state.layers, performance.now())) {
+    if (!state.builtinOnly && this.shouldCleanupTextures(state.layers, performance.now())) {
       this.cleanupTextures(state.layers);
     }
 
@@ -2255,7 +2291,36 @@ export class GradientEngine {
       return this.hdrTarget.fbo;
     }
     this.destroyHdrTarget();
+    this.hdrTarget = this.createColorTarget(width, height);
+    return this.hdrTarget.fbo;
+  }
 
+  /** Render the outgoing edit once, including post effects, without a CPU readback. */
+  freezeOutgoing(state: EngineState, profile = state.colorProfile) {
+    if (this.outgoing) return true;
+    if (!this.isReady(state)) return false;
+    const { width, height } = this.gl.canvas;
+    this.outgoingProfile = profile;
+    this.outgoing = this.createColorTarget(width, height);
+    try {
+      if (this.render(state, this.outgoing.fbo)) return true;
+    } catch (error) {
+      this.releaseOutgoing();
+      throw error;
+    }
+    this.releaseOutgoing();
+    return false;
+  }
+
+  releaseOutgoing() {
+    if (!this.outgoing) return;
+    this.gl.deleteFramebuffer(this.outgoing.fbo);
+    this.gl.deleteTexture(this.outgoing.texture);
+    this.outgoing = null;
+  }
+
+  private createColorTarget(width: number, height: number): ColorTarget {
+    const gl = this.gl;
     const texture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     if (this.halfFloatTargets) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
@@ -2268,12 +2333,17 @@ export class GradientEngine {
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    this.assertFramebufferComplete("hdr");
+    try {
+      this.assertFramebufferComplete("color target");
+    } catch (error) {
+      gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(texture);
+      throw error;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
 
-    this.hdrTarget = { fbo, texture, width, height };
-    return fbo;
+    return { fbo, texture, width, height };
   }
 
   private destroyHdrTarget() {
@@ -2492,7 +2562,7 @@ export class GradientEngine {
     const layers = state.layers.filter((l) => l.visible);
     if (layers.length === 0) return;
     this.finishProgram(this.getPostProgram());
-    for (const layer of layers) this.finishProgram(this.getLayerProgram(layer));
+    for (const layer of layers) this.finishProgram(this.getLayerProgram(layer, state.builtinOnly));
   }
 
   /**
