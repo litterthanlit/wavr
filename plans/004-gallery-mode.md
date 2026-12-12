@@ -1,5 +1,9 @@
 # Plan 004: Wavr has a gallery: full screen, no interface, a slow walk through rooms of light
 
+> **December revision** · [Plan 008](008-immersive-experience.md) separates
+> the curated gallery from the current edit. G opens the gallery in a new tab.
+> View stays in the editor because a URL round trip can discard timeline data.
+
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
 > next step. If anything in the "STOP conditions" section occurs, stop and
@@ -36,7 +40,7 @@ This plan adds `/gallery`: a dark threshold with one button, then nothing but
 light. It walks through Wavr's light-field presets, holds each for 80 seconds,
 and passes to the next over 30 seconds without a cut. No interface while you
 watch; a wall label fades in when the room changes or the pointer moves. From
-the editor, one key (G) opens the scene you are working on in the gallery.
+the editor, G opens the curated rooms in a separate tab.
 
 ## What it is (so you can judge the result)
 
@@ -75,9 +79,9 @@ The design, and why:
   The label is `aria-live="polite"`. Nothing changes faster than a 6 s
   dissolve, so there is no flashing. The screen is kept awake (Wake Lock)
   only while inside.
-- **A shared scene.** `/gallery#<state>` (the hash of any editor link) shows
-  that one scene, held, with the same arrival. This is what G in the editor
-  opens.
+- **A shared scene.** A direct `/gallery#<state>` link shows the scene
+  encoded in the hash, held, with the same arrival. Only supported fields
+  survive the link.
 
 **What was and wasn't verified during planning.** All of the code this plan
 adds was written and run in a scratch copy of the repo at `a104287`:
@@ -171,14 +175,6 @@ Excerpts from commit `a104287`.
   });
   ```
 
-- `apps/editor/lib/url.ts` — `copyShareUrl(state)` shows how to get a share
-  URL when the codec may not be loaded yet:
-
-  ```ts
-  if (!isUrlCodecLoaded()) await loadUrlCodec().catch(() => undefined);
-  const url = getShareUrlV2(state);
-  ```
-
 - `apps/editor/components/ShortcutsModal.tsx` — the list:
 
   ```ts
@@ -270,7 +266,7 @@ Rules from `CLAUDE.md` that apply (quoted or paraphrased closely):
 - Work on the branch you were given; if none, `advisor/004-gallery-mode`.
 - Commits in the repo's style (sentence case, imperative, no prefix), for
   example: `Let a scene fade the cinematic bloom`, `Add the gallery's
-  programme`, `Add the gallery`, `Open a scene in the gallery from the editor`,
+  programme`, `Add the gallery`, `Open the gallery from the editor`,
   `Document the gallery`.
 - Do NOT push or open a PR unless the operator instructed it.
 
@@ -402,64 +398,42 @@ sentence case; no class names a colour outside `litt-*` tokens except
 `bg-black` (the room is black before light, deliberately not a theme colour);
 gaps are multiples of 4px. Report which of the two you did.
 
-### Step 5: Open a scene in the gallery from the editor
+### Step 5: Open the gallery from the editor
 
-Create `apps/editor/lib/gallery-link.ts`:
+Create `apps/editor/lib/gallery-link.ts` with an `openGallery()` helper.
+Open `/gallery` synchronously from the user gesture in a separate tab with
+`noopener`. Keep the original editor mounted, including local images and
+keyframes. Do not copy its hash into the gallery.
 
-```ts
-import { useGradientStore } from "./store";
-import { getShareUrlV2, isUrlCodecLoaded, loadUrlCodec } from "./url-sync";
-
-/** Opens the scene being edited in the gallery (same tab; Back returns to the editor with the scene intact). */
-export async function openInGallery(): Promise<void> {
-  if (!isUrlCodecLoaded()) await loadUrlCodec().catch(() => undefined);
-  const url = getShareUrlV2(useGradientStore.getState());
-  const at = url.indexOf("#");
-  window.location.assign(`/gallery${at >= 0 ? url.slice(at) : ""}`);
-}
-```
-
-Then:
-
-- `apps/editor/lib/commands.ts`: import `openInGallery` and add, right after
+- `apps/editor/lib/commands.ts`: import `openGallery` and add, right after
   the `view.renderStats` command:
 
   ```ts
   commands.push({
     id: "view.gallery",
-    label: "Open in gallery",
+    label: "Explore gallery in new tab",
     group: "View",
-    keywords: ["full screen", "fullscreen", "immersive", "present", "exhibition", "experience"],
+    keywords: ["gallery", "rooms", "exhibition"],
     shortcut: "G",
-    run: () => void openInGallery(),
+    run: openGallery,
   });
   ```
 
-- `apps/editor/app/editor/page.tsx`: import `openInGallery` from
-  `@/lib/gallery-link` and add to the key `switch`, after the `"s"` case:
-
-  ```tsx
-        case "g":
-          if (!isMeta) void openInGallery();
-          break;
-  ```
+- In `apps/editor/app/editor/page.tsx`, bind an unmodified G to
+  `openGallery()`. Ignore key repeats, handled events, focused controls,
+  text entry and open dialogs.
 
 - `apps/editor/components/ShortcutsModal.tsx`: add after the `S` entry:
-  `{ keys: ["G"], action: "Open the scene in the gallery" },`
+  `{ keys: ["G"], action: "Explore gallery in new tab" },`
 
-- `apps/editor/app/page.tsx` (landing): directly after the hero's "Open
-  editor" `<Link>`, inside the same parent, add a second, quieter link. The
-  parent is a `grid … gap-8`; wrap the two links in
-  `<div className="flex flex-wrap items-center gap-2">` so they sit on one
-  line:
+- In `apps/editor/app/page.tsx`, put a quieter link beside the hero's
+  editor action. Keep one accent fill on the landing page.
 
   ```tsx
   <Link href="/gallery" className={buttonClassName({ variant: "ghost", size: "lg" })}>
-    <span className="litt-trim">Visit the gallery</span>
+    <span className="litt-trim">Explore gallery</span>
   </Link>
   ```
-
-  (Ghost, not primary or secondary: the landing keeps its one accent fill.)
 
 - `apps/editor/app/sitemap.ts`: add an entry for `${baseUrl}/gallery`
   (`changeFrequency: "monthly"`, `priority: 0.8`), shaped like the others.
@@ -488,10 +462,12 @@ one; otherwise ask the operator to, and list these checks for them).
    and no blank frame; the label names the new room and "2 of N".
 4. Space: the label shows "· holding". Space again: it goes.
 5. Esc: full screen ends and the threshold is back. Enter again works.
-6. In the editor (`/editor`), press G: the gallery's threshold opens; after
-   Enter the scene from the editor shows, labelled "Shared scene". The
-   browser's Back returns to the editor with the same scene.
-7. The landing page shows "Visit the gallery" beside "Open editor".
+6. Leave an unsaved edit and two keyframes in the editor. Press G with
+   focus on the page. A new tab opens on the gallery. Enter starts the
+   curated sequence. Close the tab and verify that the edit, keyframes
+   and undo history are intact. Separately, open a supported single scene
+   directly at `/gallery#<state>` and verify it stays on that scene.
+7. The landing page's "Explore gallery" link opens `/gallery`.
 
 ### Step 7: Document it
 
@@ -511,8 +487,8 @@ In `CLAUDE.md`:
   >   one layer and share every global the passage does not blend
   >   (`GALLERY_BLENDED_KEYS`); the test says which. The page has its own
   >   engine and never touches the store, except to read a shared scene from
-  >   the hash (`/gallery#<state>`, what G in the editor opens). It is standard
-  >   range: it does not present HDR yet.
+  >   the hash (`/gallery#<state>`). G in the editor opens the curated
+  >   sequence in a new tab. Gallery starts in standard range.
 
 **Verify**: `grep -c "/gallery" CLAUDE.md` → at least 2.
 
