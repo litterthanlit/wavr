@@ -278,6 +278,7 @@ function ExportTabs({
     toneMapMode: store.toneMapMode,
     colorProfile: store.colorProfile,
     mouseReact: store.mouseReact,
+    sonarEnabled: store.sonarEnabled,
     debandEnabled: store.debandEnabled,
     debandStrength: store.debandStrength,
   };

@@ -1170,50 +1170,116 @@ vec3 chamberGradient(vec2 uv, float time) {
 }
 #endif
 
-// Resonance: a pulse travels out through suspended ink. Most of the
-// displacement lives in a low-frequency swell. Shorter waves in its wake
-// reveal the fine structure of the fog only where light meets shadow.
+// Resonance: backlit cloud banks. The large folds set the lighting and
+// smaller eddies break up their silhouettes without speckling the shadows.
+#if WAVR_GRADIENT == 31
+float resonanceBank(vec2 p, float time, out float relief, out float ridge) {
+  const mat2 turn = mat2(1.59, 1.24, -1.24, 1.59);
+  float footprint = max(length(dFdx(p)), length(dFdy(p)));
+  float falloff = 0.68 - 0.15 * u_softness;
+  vec2 current = vec2(2.1, 1.8) + vec2(0.06, -0.07) * time;
+  float density = 0.0;
+  float weight = 0.53;
+  relief = 0.0;
+  ridge = 0.0;
+  for (int i = 0; i < 8; ++i) {
+    // Smooth the cusp of abs(noise) to round off each billow.
+    float n = snoise(p);
+    float billow = sqrt(n * n + 0.02) - 0.362 + 0.31 * n;
+    density += weight * billow;
+    // Keep a smoother version of this bank for the travelling crests.
+    // Fine detail still shapes the light, but can't fragment the wave.
+    if (i == 0) ridge = density;
+    if (i == 1) {
+      ridge = mix(ridge, density, 0.62);
+      vec2 slope = vec2(dFdx(density), dFdy(density)) * u_resolution.y;
+      relief = dot(slope, vec2(0.32, -0.72)) / (length(slope) + 2.0);
+    }
+    p = turn * p + current;
+    footprint *= 2.016;
+    weight *= falloff;
+    // Fade features smaller than a pixel. Keep derivatives out of the
+    // first two octaves so both the slope and crest width are well-defined.
+    if (i >= 1) weight *= 1.0 - smoothstep(0.16, 0.58, footprint);
+  }
+  return density;
+}
+#endif
+
 #if WAVR_GRADIENT == 31
 vec3 resonanceGradient(vec2 uv, float time) {
-  // A wider sheet on a wide screen keeps the source in the right third.
-  vec2 p = centeredUV(uv) * u_scale;
-  p /= sqrt(max(0.65, u_resolution.x / u_resolution.y));
-  float soft = u_softness;
-  vec2 source = vec2(0.28 * cos(0.38 * time), 0.13 * sin(0.57 * time) - 0.03);
-  vec2 axis = normalize(vec2(1.0, -0.5 + 0.35 * sin(0.4 * time)));
-  vec2 q = p - source;
-  vec2 local = vec2(dot(q, axis), dot(q, vec2(-axis.y, axis.x)));
+  float scale = u_scale / sqrt(max(0.65, u_resolution.x / u_resolution.y));
+  vec2 p = centeredUV(uv) * scale;
+  vec2 lightAt = 0.048 * vec2(cos(0.32 * time), sin(0.32 * time)) - vec2(0.09, 0.0);
+  float lightDistance = length(p - lightAt);
+  vec2 flow = vec2(snoise(p * 2.2 + 0.085 * time), snoise(p * 1.5 - 0.055 * time + 2.7));
 
-  // Refraction bends each wavefront. A train of echoes travels inside a
-  // smooth periodic envelope, so there is no seam where the next pulse starts.
-  vec2 drift = vec2(0.12, -0.085) * time;
-  vec2 curl = vec2(snoise(p * 2.4 + drift), snoise(p * 2.7 - drift + 1.8));
-  local += curl * (0.01 + 0.048 * u_distortion);
-  float path = length(local * vec2(0.83, 1.1)) + 0.015 * curl.x;
-  // One pulse every 2.5 seconds at the preset speed of 0.65.
-  float phase = 7.5 * path - time * (6.2831853 / 1.625);
-  float swell = exp(3.0 * (cos(phase) - 1.0));
-  float carrier = phase * (5.0 + 2.0 * u_complexity);
-  float echoes = sin(carrier) * swell * (1.0 - smoothstep(0.3, 2.8, fwidth(carrier)));
-  local += local / max(path, 0.18) * (0.012 + 0.022 * u_distortion) * swell;
+  // The pulse shares its clock with resonancePulse. At speed 0.65 each
+  // breath lasts ten seconds and emits four packets of finer waves.
+  float cycle = time * (6.2831853 / 1.625);
+  float breath = 0.25 * cycle;
+  float frequency = 91.0 + 11.0 * u_complexity;
+  float backlight = exp(-2.2 * lightDistance);
+  float fog = 0.66 + 0.33 * backlight + 0.072 * flow.y;
+  p += flow * (0.007 + 0.019 * u_distortion);
 
-  // Separate speeds for distant vapour, the diagonal bank and its foreground wisps.
-  vec2 flow = local * vec2(3.0, 4.5) + vec2(0.23, -0.05) * time;
-  float mist = snoise(flow + 2.3) + 0.46 * snoise(flow * 2.3 - drift);
-  float wisp = snoise(p * 16.3 + curl * 0.35 + drift) + 0.43 * snoise(p * 38.0 - drift);
-  float bank = exp(-24.0 * local.y * local.y);
-  float core = exp(-dot(local * local, vec2(23.0, 36.0)));
-  float density = 0.048 + 0.424 * bank + 0.52 * core;
-  density += (0.095 + 0.118 * bank) * mist + (0.065 - 0.060 * soft) * wisp;
-  // Fine eddies continue between pulses. The wave reveals them at its crest.
-  // Fade them before a pixel footprint covers several eddies.
-  vec2 detail = p * 94.0 + 1.2 * curl;
-  float visible = 1.0 - smoothstep(0.25, 0.9, length(fwidth(detail)));
-  float shimmer = snoise(detail + vec2(0.58, -1.65) * time);
-  density += (0.010 + 0.022 * swell) * shimmer * visible;
-  density += (0.092 * swell + 0.130 * echoes) * (1.0 - soft * 0.65);
-  float fog = 1.0 - smoothstep(-0.14 - 0.14 * soft, 1.02 + 0.15 * soft, density);
-  return lightToDisplay(lightRamp(fog) * mix(1.0, framePeak(), fog));
+  // The click clock runs in real seconds, independent of the cloud speed.
+  // Pull the cloud field toward the tap. Only the arrival time depends on
+  // distance, so the crests still follow each bank's folds.
+  bool struck = u_sonarEnabled > 0.5 && u_rippleTime < 1.6;
+  float hit = 0.0;
+  if (struck) {
+    vec2 delta = centeredUV(uv) - centeredUV(u_rippleOrigin);
+    float reach = sqrt(u_resolution.x / u_resolution.y);
+    float inward = 1.0 - smoothstep(-0.15, 1.32, u_rippleTime);
+    float arrival = length(delta) / reach * (1.0 + 0.18 * flow.x) - 0.78 * inward;
+    float width = 0.105 + 0.14 * inward;
+    float fade = smoothstep(0.0, 0.16, u_rippleTime) * (1.0 - smoothstep(1.05, 1.6, u_rippleTime));
+    hit = fade * exp(-arrival * arrival / (width * width));
+    p += delta * scale * ((0.115 - 0.076 * inward) * hit);
+  }
+
+  // Composite from back to front. The near bank expands further and
+  // lags behind the others as the wave travels through the clouds.
+  for (int i = 0; i < 3; ++i) {
+    float z = float(i);
+    float swell = sin(breath - 0.37 * z);
+    float magnification = (1.89 - 0.517 * z) * (1.0 - (0.052 + 0.026 * z) * swell);
+    vec2 drift = vec2(0.026 - 0.034 * z, 0.036 - 0.012 * z) * time;
+    vec2 sampleAt = magnification * p + drift + z * (vec2(7.5, 3.2) + 0.006 * flow.yx);
+    float relief, ridge;
+    float billows = resonanceBank(sampleAt, time, relief, ridge);
+    float fold = 0.23 * sin(dot(p, vec2(2.4, 5.2)) + 2.23 * z + 0.22 * sin(0.5 * time));
+
+    // The pulse moves from dense folds into thinner wisps. Each bank
+    // has its own moving contours and a slight delay in the same beat.
+    float contour = ridge + fold;
+    float phase = 11.0 * contour + cycle - 1.1 * z + 2.6 * flow.y;
+    float pressure = u_sonarEnabled * exp(2.4 * (cos(phase) - 1.0));
+    float echo = frequency * contour + 7.0 * cycle - 2.1 * z;
+
+    // Fade tightly packed crests before they alias on steep slopes.
+    float radiansPerPixel = length(vec2(dFdx(echo), dFdy(echo)));
+    float packet = pressure * (1.0 - smoothstep(0.9, 3.0, radiansPerPixel));
+    float depth = billows + fold + 0.354 * lightDistance - 0.095 * z - 0.083
+                + 0.036 * swell + 0.008 * pressure;
+    float rim = exp(-7.2 * abs(depth));
+    float light = 0.53 - 0.184 * z - 0.39 * depth + 0.22 * relief + 0.166 * backlight;
+    light += (0.225 + 0.31 * backlight) * rim;
+
+    // The local density bends the wave crests. A thick foreground cloud
+    // can hide an echo in the next bank, even when both are moving.
+    float shimmer = sin(echo + 9.0 * billows) * rim * (0.54 + 0.44 * relief);
+    light += 0.025 * pressure + (0.23 - 0.105 * u_softness) * shimmer * packet;
+    if (struck) {
+      float crest = sin(55.0 * contour + 16.0 * u_rippleTime - 2.0 * z + 5.0 * billows);
+      crest *= 1.0 - smoothstep(0.9, 3.0, radiansPerPixel * 55.0 / frequency);
+      light += hit * (0.055 + 0.026 * rim + (0.034 + 0.122 * rim) * crest);
+    }
+    fog = mix(fog, light, smoothstep(-0.13, 0.06, depth));
+  }
+  fog = clamp(fog + 0.02 * sin(breath - 0.3), 0.0, 1.0);
+  return lightToDisplay(lightRamp(fog) * mix(1.0, framePeak(), fog * fog));
 }
 #endif
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { halo, inkSmoke } from "@wavr/core/presets";
+import { halo, inkSmoke, resonance } from "@wavr/core/presets";
 import { mountWavrEditor } from "../src/editor";
 
 describe("mountWavrEditor", () => {
@@ -55,6 +55,51 @@ describe("mountWavrEditor", () => {
     handle.update(inkSmoke);
     expect(handle.getConfig().layers[0]?.type).toBe("inkSmoke");
     expect(onChange).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it("only saves Sonar when disabled on Resonance and preserves the frequency", () => {
+    const config = { ...resonance, layers: [...resonance.layers, ...halo.layers] };
+    const onChange = vi.fn();
+    const handle = mountWavrEditor(document.body, { config, onChange });
+    const shadow = document.querySelector("[data-wavr-editor='root']")!.shadowRoot!;
+    const sonar = shadow.querySelector<HTMLInputElement>("[data-wavr-editor='sonar-enabled']")!;
+    const frequency = shadow.querySelector<HTMLInputElement>("[data-wavr-editor='complexity']")!;
+    const label = shadow.querySelector<HTMLLabelElement>(`label[for="${frequency.id}"]`)!;
+
+    expect(sonar.checked).toBe(true);
+    expect(sonar.parentElement!.hidden).toBe(false);
+    expect(frequency.hidden).toBe(false);
+    expect(label.textContent).toBe("Wave frequency");
+    sonar.click();
+    expect(frequency.hidden).toBe(true);
+    expect(label.hidden).toBe(true);
+    expect(handle.getConfig().layers[0]?.sonarEnabled).toBe(false);
+    expect(handle.getConfig().layers[1]).toEqual(halo.layers[0]);
+    expect(onChange).toHaveBeenLastCalledWith(handle.getConfig());
+    sonar.click();
+    expect(handle.getConfig()).toStrictEqual(config);
+    expect(frequency.hidden).toBe(false);
+    expect(frequency.value).toBe(String(resonance.layers[0]?.complexity));
+    handle.destroy();
+  });
+
+  it("syncs Sonar on load and clears it when switching to another shader", () => {
+    const handle = mountWavrEditor(document.body, { config: halo });
+    const shadow = document.querySelector("[data-wavr-editor='root']")!.shadowRoot!;
+    const sonar = shadow.querySelector<HTMLInputElement>("[data-wavr-editor='sonar-enabled']")!;
+    const type = shadow.querySelector<HTMLSelectElement>("[data-wavr-editor='type']")!;
+    const complexity = shadow.querySelector<HTMLInputElement>("[data-wavr-editor='complexity']")!;
+
+    handle.update({ layers: [{ ...resonance.layers[0]!, sonarEnabled: false }] });
+    expect(sonar.checked).toBe(false);
+    expect(complexity.hidden).toBe(true);
+    type.value = "halo";
+    type.dispatchEvent(new Event("change"));
+    expect(sonar.parentElement!.hidden).toBe(true);
+    expect(complexity.hidden).toBe(false);
+    expect(shadow.querySelector(`label[for="${complexity.id}"]`)?.textContent).toBe("Complexity");
+    expect(handle.getConfig().layers[0]).not.toHaveProperty("sonarEnabled");
     handle.destroy();
   });
 });

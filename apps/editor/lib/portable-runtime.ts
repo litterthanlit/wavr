@@ -5,6 +5,7 @@ import {
   POINTER_OMEGA,
   PRESENCE_OMEGA_IN,
   PRESENCE_OMEGA_OUT,
+  RIPPLE_DURATION,
   SNAP_PRESENCE,
   effectiveBlend,
 } from "@wavr/core";
@@ -50,6 +51,7 @@ export function portableModule(settings: PortableSettings, language: PortableLan
   const bang = t("!");
   const uses = (uniform: string) => shader.uniforms.has(uniform);
   const pointer = settings.mouseReact > 0;
+  const sonar = uses("u_sonarEnabled") && settings.sonarEnabled;
   const blend = effectiveBlend(settings.softness);
 
   const colors = settings.colors.map((c) => `  [${c.map(jsNumber).join(", ")}],`).join("\n");
@@ -220,10 +222,28 @@ const spring = (s${t(": { value: number; velocity: number }")}, target${t(": num
   };
 `;
 
-  const paletteUniforms = [
+  const sonarSetup = `
+  // A click restarts one wave. Its age follows real seconds, even on a scroll-linked canvas.
+  const uRippleTime = uniform("u_rippleTime");
+  const uRippleOrigin = uniform("u_rippleOrigin");
+  let hitAt = -Infinity;
+  const hit = (event${t(": MouseEvent")}) => {
+    const rect = canvas.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return;
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = 1 - (event.clientY - rect.top) / rect.height;
+    gl.uniform2f(uRippleOrigin, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)));
+    hitAt = performance.now();
+  };
+  canvas.addEventListener("click", hit);
+`;
+
+  const setupUniforms = [
     uses("u_paletteTexture") &&
       `  gl.uniform1i(uniform("u_paletteTexture"), 0);\n  gl.uniform2f(uniform("u_paletteDomain"), 1 / SPAN, REACH / SPAN);`,
     uses("u_colors") && `  gl.uniform3fv(uniform("u_colors"), COLORS.flat());`,
+    uses("u_sonarEnabled") && `  gl.uniform1f(uniform("u_sonarEnabled"), ${sonar ? 1 : 0});`,
+    uses("u_rippleTime") && !sonar && `  gl.uniform1f(uniform("u_rippleTime"), ${RIPPLE_DURATION});`,
   ].filter(Boolean).join("\n");
 
   const start = `// Draws the gradient into \`canvas\` until the function it returns is called.
@@ -265,7 +285,7 @@ ${settings.displayP3 ? `  // The colours are Display P3: present them so where t
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-${paletteUniforms}
+${setupUniforms}
   const uTime = uniform("u_time");
   const uResolution = uniform("u_resolution");
 
@@ -284,7 +304,7 @@ ${paletteUniforms}
   });
   observer.observe(canvas);
   resize();
-${pointer ? pointerSetup : ""}
+${pointer ? pointerSetup : ""}${sonar ? sonarSetup : ""}
   let raf = 0;
   let time = 0;
   let last = performance.now();
@@ -292,7 +312,7 @@ ${pointer ? pointerSetup : ""}
   const draw = () => {
     gl.uniform1f(uTime, time);
     gl.uniform2f(uResolution, canvas.width, canvas.height);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+${sonar ? `    gl.uniform1f(uRippleTime, Math.min(${RIPPLE_DURATION}, (performance.now() - hitAt) / 1000));\n` : ""}    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   const render = () => {
     raf = requestAnimationFrame(render);
@@ -314,7 +334,7 @@ ${pointer ? "    steer(dt);\n" : ""}    draw();
   return () => {
     cancelAnimationFrame(raf);
     observer.disconnect();
-${pointer ? `    canvas.removeEventListener("pointerenter", aim);
+${sonar ? `    canvas.removeEventListener("click", hit);\n` : ""}${pointer ? `    canvas.removeEventListener("pointerenter", aim);
     canvas.removeEventListener("pointermove", aim);
     canvas.removeEventListener("pointerdown", aim);
     canvas.removeEventListener("pointerleave", leave);
@@ -366,9 +386,17 @@ export function indentCode(code: string, indent: string): string {
  * has a `//` inside a string.
  */
 export function compactCode(code: string): string {
-  return code
+  const script = code
     .split("\n")
     .map((line) => line.replace(/\/\/.*$/, "").trim())
     .filter((line) => line !== "")
     .join("\n");
+
+  // Reserve room for URL escaping and the element wrapper in the standalone
+  // player's size budget. Only squeeze generated GLSL, never JS strings or
+  // the #version line. Leave + and - alone so unary signs can't become ++/--.
+  if (script.length < 17_500) return script;
+  return script.replace(/(#version 300 es\n)([^`]+)/g, (_, version, shader) =>
+    version + shader.replace(/\s*([,;:*/(){}=])\s*/g, "$1"),
+  );
 }

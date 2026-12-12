@@ -258,10 +258,7 @@ export function storeToConfig(state: GradientState): GradientConfig {
 }
 
 function layerParamsToConfig(l: LayerParams): GradientConfig["layers"][number] {
-  // Schema LayerConfig has exactly: type, colors, speed, complexity, scale,
-  // distortion, softness, fill, focus, opacity, blendMode, depth. Skip: visible, imageData,
-  // imageScale, imageOffset, distortionMap*, imageBlendMode, imageBlendOpacity,
-  // mask*, textMask* — all layer-extension fields (editor-only).
+  // Skip editor-only extensions such as visibility, image data and masks.
   return {
     type: l.gradientType as GradientType,
     colors: l.colors.map((c) => [...c] as [number, number, number]),
@@ -272,6 +269,7 @@ function layerParamsToConfig(l: LayerParams): GradientConfig["layers"][number] {
     softness: l.softness,
     fill: l.fill,
     focus: l.focus,
+    ...(l.gradientType === "resonance" && l.sonarEnabled === false && { sonarEnabled: false }),
     opacity: l.opacity,
     blendMode: l.blendMode as SchemaBlendMode,
     depth: l.depth,
@@ -415,6 +413,7 @@ function layerConfigToParams(l: GradientConfig["layers"][number]): LayerParams {
     softness: l.softness,
     fill: l.fill,
     focus: l.focus,
+    sonarEnabled: l.sonarEnabled,
     colors: l.colors.map((c) => [...c] as [number, number, number]),
     opacity: l.opacity,
     blendMode: l.blendMode as CoreBlendMode,

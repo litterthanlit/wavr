@@ -41,8 +41,10 @@ export interface PortableState {
   toneMapMode?: number;
   /** "display-p3": the colours are Display P3, and the canvas presents them so (default "srgb"). */
   colorProfile?: ColorProfile;
-  /** Pointer reactivity, 0..1. 0 (the default here) leaves the pointer code out. */
+  /** Hover reactivity, 0..1. 0 (the default here) leaves the pointer warp out. */
   mouseReact?: number;
+  /** Resonance's ambient and click waves, independent of hover (default on). */
+  sonarEnabled?: boolean;
   /** Anti-banding noise (default on, strength 1 = half a level either way). */
   debandEnabled?: boolean;
   debandStrength?: number;
@@ -68,6 +70,7 @@ export interface PortableSettings {
   /** The colours are Display P3 values. */
   displayP3: boolean;
   mouseReact: number;
+  sonarEnabled: boolean;
   /** Strength of the anti-banding noise in 8-bit levels, 0 = off. */
   deband: number;
 }
@@ -104,6 +107,7 @@ export function resolvePortableSettings(state: PortableState): PortableSettings 
     toneMapMode: toneMapMode >= 0 && toneMapMode <= 2 ? toneMapMode : 1,
     displayP3: state.colorProfile === "display-p3",
     mouseReact: clamp(finite(state.mouseReact, 0), 0, 1),
+    sonarEnabled: gradientType === "resonance" && state.sonarEnabled !== false,
     deband: state.debandEnabled === false ? 0 : Math.max(0, finite(state.debandStrength, 1)),
   };
 }
@@ -287,6 +291,9 @@ function uniformDeclarations(colorCount: number): Record<string, string> {
     u_mouseSmooth: "uniform vec2 u_mouseSmooth;",
     u_mouseVelocity: "uniform vec2 u_mouseVelocity;",
     u_mousePresence: "uniform float u_mousePresence;",
+    u_sonarEnabled: "uniform float u_sonarEnabled;",
+    u_rippleOrigin: "uniform vec2 u_rippleOrigin;",
+    u_rippleTime: "uniform float u_rippleTime;",
   };
 }
 

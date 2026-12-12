@@ -265,6 +265,7 @@ interface EmbedConfig {
   scale: number;
   distortion: number;
   softness?: number;
+  sonarEnabled?: boolean;
   brightness?: number;
   saturation?: number;
   hueShift?: number;
@@ -300,6 +301,7 @@ export function generateEmbedConfig(state: ExportableState & {
   };
 
   // Only include non-default values to keep config small
+  if (state.gradientType === "resonance" && state.sonarEnabled === false) config.sonarEnabled = false;
   if (state.brightness !== undefined && state.brightness !== 1.0) config.brightness = +state.brightness.toFixed(2);
   if (state.saturation !== undefined && state.saturation !== 1.0) config.saturation = +state.saturation.toFixed(2);
   if (state.hueShift) config.hueShift = Math.round(state.hueShift);

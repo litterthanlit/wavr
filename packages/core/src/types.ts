@@ -13,6 +13,8 @@ export interface LayerConfig {
   softness?: number;
   fill?: number;
   focus?: number;
+  /** Resonance's ambient and click-triggered waves. Defaults to true. */
+  sonarEnabled?: boolean;
   opacity?: number;
   blendMode?: BlendMode;
   depth?: number;
@@ -103,7 +105,7 @@ export interface GradientHandle {
   setMouse(x: number, y: number): void;
   /** The pointer entered (true) or left (false); the mouse effects ease in or out. attachPointer calls this. */
   setPointerActive(active: boolean): void;
-  /** Starts a click ripple at (x, y), 0..1 with y up. Draws when `ripple` is enabled in the config. */
+  /** Starts a click ripple at (x, y), 0..1 with y up. Drives Resonance sonar and the optional ripple effect. */
   triggerRipple(x: number, y: number): void;
   setTime(t: number): void;
   setSpeed(multiplier: number): void;

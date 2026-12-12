@@ -403,6 +403,27 @@ describe("render loop and the pointer", () => {
     expect(frame(stateWith({ playing: false })).layer.uniforms.u_mousePresence).toBe(0);
   });
 
+  it("paused: Sonar follows the click and draws one settled frame without a post ring", () => {
+    const layer = createLayer({ gradientType: "resonance" });
+    const state = stateWith({ layers: [layer], playing: false, rippleEnabled: true });
+    const { run, engine, draws, programOf, setState } = loopSetup(state);
+    const clouds = () => [...draws].reverse().find(d => programOf(d)?.gradientId === GRADIENT_TYPE_IDS.resonance)!;
+    engine.triggerRipple(0.28, 0.63);
+    expect(run(2, 300)).toBe(2);
+    expect(clouds().uniforms.u_sonarEnabled).toBe(1);
+    expect(clouds().uniforms.u_rippleOrigin).toEqual([0.28, 0.63]);
+    expect(draws.at(-1)?.uniforms.u_rippleEnabled).toBe(0);
+    run(5, 300);
+    expect(clouds().uniforms.u_rippleTime).toBe(RIPPLE_DURATION);
+    expect(run(2)).toBe(0);
+
+    setState({ ...state, layers: [{ ...layer, sonarEnabled: false }] });
+    run(1);
+    expect(clouds().uniforms.u_sonarEnabled).toBe(0);
+    engine.triggerRipple(0.2, 0.5);
+    expect(run(5)).toBe(0);
+  });
+
   it("paused: a click ripple plays out in real time and then stops drawing", () => {
     const state = stateWith({ playing: false, rippleEnabled: true });
     const { run, engine, draws, programOf } = loopSetup(state);

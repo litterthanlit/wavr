@@ -10,6 +10,7 @@ import ColorInput from "@/components/ui/ColorInput";
 import GradientBar from "@/components/ui/GradientBar";
 import { MAX_STOPS, barPalette, insertStop, reverseStops, sameStops, stopPosition, type Rgb } from "@/lib/color-stops";
 import Toggle from "@/components/ui/Toggle";
+import { Switch } from "@/components/litt/switch";
 import Section from "@/components/ui/Section";
 import Segmented from "@/components/ui/Segmented";
 import Disclosure from "@/components/ui/Disclosure";
@@ -220,6 +221,8 @@ export default function GradientPanel() {
   );
   const activeLayer = store.layers[store.activeLayerIndex];
   const isImageType = store.gradientType === "image";
+  const isResonance = store.gradientType === "resonance";
+  const sonarEnabled = activeLayer.sonarEnabled !== false;
   const [choosingType, setChoosingType] = useState(false);
   const typeTrigger = React.useRef<HTMLButtonElement>(null);
   const pickerId = React.useId();
@@ -293,6 +296,15 @@ export default function GradientPanel() {
           )}
         </div>
         <p className="text-litt-caption font-normal leading-snug text-litt-fg-subtle">{look?.description}</p>
+        {isResonance && (
+          <Switch
+            label="Sonar"
+            description={sonarEnabled ? "Click or tap the clouds to pull a wave inward." : "Clouds breathe without waves."}
+            align="end"
+            checked={sonarEnabled}
+            onCheckedChange={sonarEnabled => store.setDiscrete({ sonarEnabled })}
+          />
+        )}
       </Section>
 
       {isImageType && (
@@ -375,7 +387,9 @@ export default function GradientPanel() {
       <Section title="Motion and shape">
         <Slider label="Speed" value={store.speed} min={0} max={2} step={0.01} format={times} onChange={(v) => store.set({ speed: v })} onCommit={() => store.commitSet()} />
         <Slider label="Scale" value={store.scale} min={0.2} max={4} step={0.01} format={times} onChange={(v) => store.set({ scale: v })} onCommit={() => store.commitSet()} />
-        <Slider label={shape?.complexity ?? "Complexity"} value={store.complexity} min={1} max={8} step={1} onChange={(v) => store.set({ complexity: v })} onCommit={() => store.commitSet()} />
+        {(!isResonance || sonarEnabled) && (
+          <Slider label={shape?.complexity ?? "Complexity"} value={store.complexity} min={1} max={8} step={1} onChange={(v) => store.set({ complexity: v })} onCommit={() => store.commitSet()} />
+        )}
         <Slider label={shape?.distortion ?? "Distortion"} value={store.distortion} min={0} max={1} step={0.01} onChange={(v) => store.set({ distortion: v })} onCommit={() => store.commitSet()} />
         <Slider label="Softness" value={store.softness} min={0} max={1} step={0.01} onChange={(v) => store.set({ softness: v })} onCommit={() => store.commitSet()} />
       </Section>

@@ -43,6 +43,7 @@ export {
   POINTER_OMEGA,
   PRESENCE_OMEGA_IN,
   PRESENCE_OMEGA_OUT,
+  RIPPLE_DURATION,
   SNAP_PRESENCE,
 } from "./pointer";
 export {

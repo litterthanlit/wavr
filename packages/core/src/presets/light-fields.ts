@@ -160,7 +160,7 @@ export const skyChamber: GradientConfig = {
   realBloomEnabled: false,
 };
 
-// Pressure waves travelling through cobalt mist.
+// Four pressure waves travel through the clouds with each slow breath.
 export const resonance: GradientConfig = {
   layers: [{
     type: "resonance",
@@ -171,7 +171,7 @@ export const resonance: GradientConfig = {
     distortion: 0.55,
     softness: 0.5,
   }],
-  grain: 0.06,
+  grain: 0,
   toneMapMode: 0,
   colorProfile: "display-p3",
   hdrHeadroom: 1,

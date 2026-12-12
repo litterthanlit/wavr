@@ -140,6 +140,13 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
 }
 
 describe("editor scene document adapter", () => {
+  it("preserves disabled sonar when reopening a saved Resonance scene", () => {
+    const layer = createLayer({ gradientType: "resonance", sonarEnabled: false });
+    const scene = storeToSceneDocument(minimalState({ layers: [layer] }));
+    const { patch } = importSceneDocumentJson(sceneDocumentToJson(scene));
+    expect(patch.layers?.[0]?.sonarEnabled).toBe(false);
+  });
+
   it("exports schema-owned editor state as a valid scene document", () => {
     const layer = createLayer({
       gradientType: "halo",

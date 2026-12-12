@@ -138,7 +138,10 @@ export function mountWavrEditor(
   }
 
   const speed = slider("speed", "0", "2", "0.01");
+  const sonarEnabled = el("input", { type: "checkbox", role: "switch", "data-wavr-editor": "sonar-enabled" });
   const complexity = slider("complexity", "1", "8", "1");
+  complexity.id = "wavr-complexity";
+  const complexityLabel = el("label", { class: "wavr-ed-label", for: complexity.id });
   const scale = slider("scale", "0.2", "3", "0.01");
   const distortion = slider("distortion", "0", "1", "0.01");
   const vignette = el("input", {
@@ -169,6 +172,9 @@ export function mountWavrEditor(
 
   typeSelect.addEventListener("change", () => {
     applyConfig(patchActiveLayer(current, { type: typeSelect.value as GradientType }), true);
+  });
+  sonarEnabled.addEventListener("change", () => {
+    applyConfig(patchActiveLayer(current, { sonarEnabled: sonarEnabled.checked }), true);
   });
   vignette.addEventListener("input", () => {
     applyConfig(patchConfig(current, { vignette: Number(vignette.value) }), true);
@@ -237,6 +243,8 @@ export function mountWavrEditor(
 
   const bloomRow = el("label", { class: "wavr-ed-check" });
   bloomRow.append(bloomEnabled, document.createTextNode("Bloom"));
+  const sonarRow = el("label", { class: "wavr-ed-check" });
+  sonarRow.append(sonarEnabled, document.createTextNode("Sonar"));
 
   panel.append(
     head,
@@ -248,7 +256,8 @@ export function mountWavrEditor(
     colorWrap,
     el("span", { class: "wavr-ed-label" }, "Speed"),
     speed,
-    el("span", { class: "wavr-ed-label" }, "Complexity"),
+    sonarRow,
+    complexityLabel,
     complexity,
     el("span", { class: "wavr-ed-label" }, "Scale"),
     scale,
@@ -278,6 +287,11 @@ export function mountWavrEditor(
       input.value = rgbToHex(color);
     });
     speed.value = String(layer.speed ?? 0.4);
+    const resonance = layer.type === "resonance";
+    sonarRow.hidden = !resonance;
+    sonarEnabled.checked = layer.sonarEnabled !== false;
+    complexityLabel.textContent = resonance ? "Wave frequency" : "Complexity";
+    complexityLabel.hidden = complexity.hidden = resonance && !sonarEnabled.checked;
     complexity.value = String(layer.complexity ?? 3);
     scale.value = String(layer.scale ?? 1);
     distortion.value = String(layer.distortion ?? 0.3);

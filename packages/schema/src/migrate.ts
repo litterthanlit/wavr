@@ -259,6 +259,8 @@ function migrateLayer(
     if (k in layer) out[k] = layer[k];
   }
 
+  if (out.type === "resonance" && layer.sonarEnabled === false) out.sonarEnabled = false;
+
   // Drop layer-extension fields (Spec 0002 territory)
   const drop = [
     "visible", "gradientType",

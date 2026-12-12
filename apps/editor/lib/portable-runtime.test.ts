@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { PALETTE_SIZE, bakePalette, effectiveBlend, paletteDomain } from "@wavr/core";
 import {
+  RIPPLE_DURATION,
   createPointerState,
   pointerVelocity,
   setPointerPresent,
@@ -259,6 +260,41 @@ describe.each<PortableLanguage>(["js", "ts"])("generated runtime (%s)", (languag
     });
   });
 
+  describe("Resonance sonar", () => {
+    it("responds to clicks without hover or animation and expires on real time", () => {
+      const run = launch({ gradientType: "resonance", speed: 0 }, language, { scrollLinked: true });
+      run.step(100);
+      expect(Object.keys(run.canvasListeners)).toEqual(["click"]);
+      expect(run.last()).toMatchObject({ u_sonarEnabled: 1, u_rippleTime: RIPPLE_DURATION });
+
+      run.canvasListeners.click({ clientX: 170, clientY: 110 });
+      run.step(500);
+      expect(run.last()).toMatchObject({ u_time: 0, u_rippleOrigin: [0.25, 0.75], u_rippleTime: 0.4 });
+
+      run.canvasListeners.click({ clientX: 490, clientY: 290 });
+      run.step(600);
+      expect(run.last()).toMatchObject({ u_rippleOrigin: [0.75, 0.25], u_rippleTime: 0.1 });
+      run.step(3000);
+      expect(run.last().u_rippleTime).toBe(RIPPLE_DURATION);
+      run.stop?.();
+      expect(run.canvasListeners).toEqual({});
+    });
+
+    it("leaves hover independent when sonar is off, and skips other gradients", () => {
+      const off = launch({ gradientType: "resonance", sonarEnabled: false, mouseReact: 0.6 }, language);
+      off.step(100);
+      expect(off.last()).toMatchObject({ u_sonarEnabled: 0, u_rippleTime: RIPPLE_DURATION });
+      expect(off.canvasListeners.click).toBeUndefined();
+      expect(off.canvasListeners.pointermove).toBeDefined();
+
+      const other = launch({ gradientType: "aperture", sonarEnabled: true }, language);
+      other.step(100);
+      expect(other.canvasListeners.click).toBeUndefined();
+      expect(other.last()).not.toHaveProperty("u_sonarEnabled");
+      expect(other.last()).not.toHaveProperty("u_rippleTime");
+    });
+  });
+
   describe("pointer", () => {
     it("is not wired up at all when the pointer is off", () => {
       const run = launch({ mouseReact: 0 }, language);
@@ -360,5 +396,14 @@ describe("indentCode", () => {
 describe("compactCode", () => {
   it("drops comments, indentation and blank lines, and nothing else", () => {
     expect(compactCode("// header\nconst a = 1; // one\n\n  if (a) {\n    run();\n  }\n")).toBe("const a = 1;\nif (a) {\nrun();\n}");
+  });
+
+  it("compacts large player shaders while keeping GLSL tokens and JS strings intact", () => {
+    const header = "const source = `#version 300 es\n";
+    const body = "float x = y - -z;\n";
+    const footer = "`;\nconst label = 'a = b';";
+    expect(compactCode(header + body.repeat(1000) + footer)).toBe(
+      header + "float x=y - -z;".repeat(1000) + footer,
+    );
   });
 });

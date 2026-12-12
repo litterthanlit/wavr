@@ -19,7 +19,7 @@ export const MAX_POINTER_STEP = 0.25;
 export const MAX_POINTER_SPEED = 6;
 /** Pointer speed (canvas heights per second) at which motion-driven effects reach full strength. Keep in step with MOUSE_SPEED_REF in mouse.glsl. */
 export const POINTER_SPEED_REF = 1.5;
-/** Seconds a click ripple lives. Keep in step with RIPPLE_LIFE in post.glsl. */
+/** Seconds a click ripple lives. Keep in step with post.glsl and resonanceGradient in gradients.glsl. */
 export const RIPPLE_DURATION = 1.6;
 /** Trail energy removed per 60 Hz frame on top of the multiplicative decay, so 8-bit energy reaches zero instead of stalling. */
 export const TRAIL_FLOOR_PER_FRAME = 0.0025;

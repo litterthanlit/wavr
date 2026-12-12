@@ -27,6 +27,7 @@ export function presetToStorePatch(config: GradientConfig): PresetData {
     brightness: resolved.brightness,
     saturation: resolved.saturation,
   };
+  if (layer.gradientType === "resonance") data.sonarEnabled = layer.sonarEnabled;
   if (config.layers[0]?.softness !== undefined) data.softness = layer.softness;
 
   for (const [field, keys] of Object.entries(CONFIG_FIELD_STATE_KEYS)) {

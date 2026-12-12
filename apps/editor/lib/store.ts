@@ -130,6 +130,7 @@ export interface GradientState {
   softness: number;
   fill: number;
   focus: number;
+  sonarEnabled?: boolean;
   colors: [number, number, number][];
 
   // Actions
@@ -180,7 +181,7 @@ export interface GradientState {
 // These legacy top-level controls mirror the active layer. Only the layer
 // belongs in history. Actions are filtered by type when taking a snapshot.
 const LAYER_FIELDS = [
-  "gradientType", "speed", "complexity", "scale", "distortion", "softness", "fill", "focus", "colors",
+  "gradientType", "speed", "complexity", "scale", "distortion", "softness", "fill", "focus", "sonarEnabled", "colors",
 ] as const satisfies readonly (keyof GradientState & keyof LayerParams)[];
 const HISTORY_EXCLUDE_KEYS = new Set<keyof GradientState>(["playing", "customGLSL", ...LAYER_FIELDS]);
 
@@ -350,8 +351,9 @@ function editorPatch(state: GradientState, patch: Partial<GradientState>): Parti
   if (!keys.length) return patch;
 
   const changes = pickFields(patch, keys);
-  if (patch.gradientType && patch.softness === undefined) {
-    changes.softness = defaultSoftnessForType(patch.gradientType);
+  if (patch.gradientType) {
+    changes.softness ??= defaultSoftnessForType(patch.gradientType);
+    changes.sonarEnabled = patch.gradientType === "resonance" ? patch.sonarEnabled !== false : undefined;
   }
   const layers = state.layers.slice();
   const index = state.activeLayerIndex;
@@ -478,13 +480,7 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     const current = useGradientStore.getState();
     pushHistory(takeSnapshot(current));
     const look = randomLook(Math.random, current.colorProfile);
-    const newLayers = current.layers.map((l, i) =>
-      i === current.activeLayerIndex ? { ...l, ...look } : l
-    );
-    rawSet({
-      layers: newLayers,
-      ...deriveActiveLayerFields(newLayers, current.activeLayerIndex),
-    });
+    rawSet(editorPatch(current, look));
   },
 
   undo: () => {

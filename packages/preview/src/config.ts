@@ -38,8 +38,10 @@ export function patchActiveLayer(
   patch: Partial<LayerConfig>,
 ): GradientConfig {
   const next = cloneConfig(config);
-  const layer = activeLayer(next);
-  next.layers = [{ ...layer, ...patch }, ...next.layers.slice(1)];
+  const layer = { ...activeLayer(next), ...patch };
+  // Omitting the default restores the original preset when Sonar is turned back on.
+  if (layer.type !== "resonance" || layer.sonarEnabled !== false) delete layer.sonarEnabled;
+  next.layers = [layer, ...next.layers.slice(1)];
   return next;
 }
 

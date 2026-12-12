@@ -80,6 +80,14 @@ function randomConfig(rand: () => number): GC {
 // ---------- Round-trip gate #1: 100 random configs -------------------------
 
 describe("encodeUrl / decodeUrl — round-trip (gate 1)", () => {
+  it("omits default and irrelevant sonar settings from shared URLs", () => {
+    const resonance = { ...DEFAULT_CONFIG.layers[0]!, type: "resonance" as const };
+    const encode = (layer: GC["layers"][number]) => encodeUrl({ ...DEFAULT_CONFIG, layers: [layer] });
+    expect(encode({ ...resonance, sonarEnabled: true })).toBe(encode(resonance));
+    expect(encode({ ...DEFAULT_CONFIG.layers[0]!, sonarEnabled: false })).toBe(encodeUrl(DEFAULT_CONFIG));
+    expect(decodeUrl(encode({ ...resonance, sonarEnabled: false })).layers[0]!.sonarEnabled).toBe(false);
+  });
+
   it("round-trips 100 random configs deep-equal", () => {
     const rand = mulberry32(42);
     for (let i = 0; i < 100; i++) {

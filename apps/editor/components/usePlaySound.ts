@@ -44,11 +44,11 @@ export function usePlaySound(gallery: Gallery, playing: boolean, getTime: () => 
     // Hold one chord even when the editor timeline animates the palette.
     const state = useGradientStore.getState();
     const edit = roomTone(state.colors);
-    const source = state.layers.find(layer => layer.visible && layer.gradientType === "resonance");
+    const source = state.layers.find(layer => layer.visible && layer.gradientType === "resonance" && layer.sonarEnabled !== false);
     const editSpeed = state.customGLSL ? 0 : source?.speed ?? 0;
     const waveSpeed = (room: GalleryRoom) => {
       const layer = room.state.layers[0];
-      return layer.gradientType === "resonance" ? layer.speed : 0;
+      return layer.gradientType === "resonance" && layer.sonarEnabled !== false ? layer.speed : 0;
     };
     const tones = new WeakMap<GalleryRoom, RoomTone>();
     const tone = (room: GalleryRoom) => {
