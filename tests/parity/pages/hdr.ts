@@ -22,7 +22,7 @@ export interface HdrRun {
 
 declare global {
   interface Window {
-    __wavrHdr: (config: GradientConfig, headroom: number) => Promise<HdrRun>;
+    __wavrHdr: (config: GradientConfig, headroom: number, outgoingStops?: number) => Promise<HdrRun>;
   }
 }
 
@@ -38,7 +38,7 @@ function halfToFloat(h: number): number {
   return sign * 2 ** (exponent - 15) * (1 + fraction / 1024);
 }
 
-window.__wavrHdr = async (config, headroom) => {
+window.__wavrHdr = async (config, headroom, outgoingStops) => {
   const empty: HdrRun = { width: WIDTH, height: HEIGHT, sdr: [], hdr: [] };
   if (!navigator.gpu || !(await navigator.gpu.requestAdapter())) return { ...empty, unsupported: true };
 
@@ -64,6 +64,12 @@ window.__wavrHdr = async (config, headroom) => {
 
   engine.setElapsedTime(1);
   engine.setHdrOutput(output);
+  if (outgoingStops !== undefined) {
+    if (!engine.freezeOutgoing({ ...state, hdrHeadroom: outgoingStops })) {
+      throw new Error("hdr page: could not freeze outgoing edit");
+    }
+    Object.assign(state, { outgoingWeight: 0.5 });
+  }
   if (!engine.render(state) || !engine.isPresentingHdr()) throw new Error("hdr page: the live frame did not go to the HDR output");
 
   // The frame just presented, read back in the same task.

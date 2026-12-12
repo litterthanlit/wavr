@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Where the canvas's HDR output stands (Canvas sets it, the Effects panel
- * shows it): "off" while the scene asks for no headroom or the screen can't
+ * shows it): "off" while the submitted frame is standard range or the screen can't
  * show HDR, "starting" while the WebGPU output is being made, "on" while
  * frames go through it, "unsupported" where the browser has no extended-range
  * WebGPU canvas, "lost" after its GPU device went away.

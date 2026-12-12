@@ -24,6 +24,28 @@ function setup(edit = initial) {
 }
 
 describe("Gallery in Play", () => {
+  it("requests HDR for the programme without changing the original SDR edit", () => {
+    const edit = { ...local, hdrHeadroom: 0 };
+    const { gallery, sample } = setup(edit);
+    expect(gallery.wantsHdr()).toBe(true);
+    expect(sample(0).hdrHeadroom).toBe(0);
+    sample(24);
+    expect(sample(27).hdrHeadroom).toBe(rooms[0].state.hdrHeadroom);
+    gallery.stop();
+    expect(gallery.wantsHdr()).toBe(false);
+    expect(sample(31).hdrHeadroom).toBe(0);
+  });
+
+  it("keeps a brighter edit from overlighting the destination", () => {
+    const { sample } = setup({ ...local, hdrHeadroom: 3 });
+    sample(0);
+    sample(24);
+    expect(sample(29.99).hdrHeadroom).toBe(sample(30).hdrHeadroom);
+    const a = rooms[0].state;
+    const b = { ...rooms[1].state, hdrHeadroom: 2 };
+    expect(blendRooms(a, b, 0.5).hdrHeadroom).toBe((a.hdrHeadroom + 2) / 2);
+  });
+
   it("only mixes compatible single-layer rooms", () => {
     const skip = new Set<string>(["layers", "realBloomEnabled", ...GALLERY_BLENDED_KEYS]);
     const globals = (room: EngineState) => Object.entries(room).filter(([key]) => !skip.has(key));
