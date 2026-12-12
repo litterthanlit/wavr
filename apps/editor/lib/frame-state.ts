@@ -1,7 +1,7 @@
 import type { GradientEngine } from "@wavr/core";
 import type { GradientState } from "./store";
 import { getEditorPerformanceSettings, type EditorPerformanceSettings } from "./performance-settings";
-import { interpolateKeyframes, normalizeTimelineTime } from "./timeline";
+import { sampleTimeline, normalizeTimelineTime } from "./timeline";
 
 /**
  * Applies a performance mode's engine settings: pixel ratio, frame cap and how
@@ -38,13 +38,16 @@ export function withPerformanceMode(state: GradientState): GradientState {
  */
 export function applyTimeline(state: GradientState, timelineTime: number): GradientState {
   if (!state.timelineEnabled || state.keyframes.length === 0) return state;
-  const interpolated = interpolateKeyframes(
-    state.keyframes,
-    timelineTime,
-    state.timelineDuration,
-    state.timelinePlaybackMode,
-  );
-  return interpolated ? { ...state, ...interpolated } : state;
+  const time = normalizeTimelineTime(timelineTime, state.timelineDuration, state.timelinePlaybackMode);
+  const { globals, layers } = sampleTimeline(state.keyframes, time, state.activeLayerIndex);
+  return {
+    ...state,
+    ...globals,
+    ...layers[state.activeLayerIndex],
+    layers: layers.length ? state.layers.map((layer, index) =>
+      layers[index] ? { ...layer, ...layers[index] } : layer
+    ) : state.layers,
+  };
 }
 
 const CURSOR_INTERVAL_MS = 1000 / 15;
@@ -73,7 +76,7 @@ export function createFrameSource(read: () => GradientState) {
       // mode can otherwise create a new bloom override on every idle tick.
       if (state !== baseInput || !baseFrame) {
         baseInput = state;
-        baseFrame = withPerformanceMode(state);
+        baseFrame = withPerformanceMode(applyTimeline(state, cursor));
       }
       return baseFrame;
     }

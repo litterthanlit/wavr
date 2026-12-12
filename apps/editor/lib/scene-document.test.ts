@@ -265,8 +265,8 @@ describe("editor scene document adapter", () => {
       timelineDuration: 12,
       timelinePlaybackMode: "bounce",
       keyframes: [
-        { time: 0, params: { speed: 0.2, brightness: 1 } },
-        { time: 4, params: { speed: 0.8, brightness: 1.4, noiseIntensity: 0.65 } },
+        { time: 0, layers: { 0: { speed: 0.2 } }, params: { brightness: 1 } },
+        { time: 4, layers: { 0: { speed: 0.8 } }, params: { brightness: 1.4, noiseIntensity: 0.65 } },
       ],
     });
   });
@@ -353,8 +353,8 @@ describe("editor scene document adapter", () => {
       timelineDuration: 14,
       timelinePlaybackMode: "once",
       keyframes: [
-        { time: 1, params: { distortion: 0.15, hueShift: 12 } },
-        { time: 6, params: { distortion: 0.55, hueShift: -20 } },
+        { time: 1, layers: { 0: { distortion: 0.15 } }, params: { hueShift: 12 } },
+        { time: 6, layers: { 0: { distortion: 0.55 } }, params: { hueShift: -20 } },
       ],
     });
   });

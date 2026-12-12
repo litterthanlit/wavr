@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { pickFields } from "./pick-fields";
 import { LayerParams, BlendMode, ColorProfile, createLayer, MAX_LAYERS } from "@wavr/core";
-import { Keyframe, KeyframeParams, PlaybackMode, KEYFRAMEABLE_PARAMS, interpolateKeyframes } from "./timeline";
+import { Keyframe, PlaybackMode, GLOBAL_KEYS, LAYER_KEYS, bindLegacyFrame, remapFrames } from "./timeline";
 import { defaultSoftnessForType, lookPatch, randomLook } from "./gradient-types";
 import { INITIAL_EFFECTS, INITIAL_LAYER_PARAMS } from "./initial-scene";
 import {
@@ -434,9 +434,13 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     // HDR) without naming them is sRGB and standard range, whatever the scene
     // it is loaded over.
     const bringsColors = Array.isArray(input.layers) || input.colors !== undefined;
-    const preset = bringsColors
+    let preset = bringsColors
       ? { ...input, colorProfile: input.colorProfile ?? "srgb", hdrHeadroom: input.hdrHeadroom ?? 0 }
       : input;
+    if (preset.keyframes) {
+      const index = preset.activeLayerIndex ?? current.activeLayerIndex;
+      preset = { ...preset, keyframes: preset.keyframes.map(frame => bindLegacyFrame(frame, index)) };
+    }
     pushHistory(takeSnapshot(current));
     if (Array.isArray(preset.layers)) {
       const nextLayers = preset.layers.map((layer) => createLayer(layer));
@@ -539,8 +543,12 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     flushPending();
     pushHistory(takeSnapshot(current));
     const newLayers = current.layers.filter((_, i) => i !== index);
-    const newIndex = Math.min(current.activeLayerIndex, newLayers.length - 1);
+    const order = current.layers.map((_, i) => i).filter(i => i !== index);
+    const newIndex = current.activeLayerIndex === index
+      ? Math.min(index, newLayers.length - 1)
+      : order.indexOf(current.activeLayerIndex);
     rawSet({
+      keyframes: remapFrames(current.keyframes, order),
       layers: newLayers,
       activeLayerIndex: newIndex,
       ...deriveActiveLayerFields(newLayers, newIndex),
@@ -608,13 +616,13 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     markPushPoint();
     flushPending();
     pushHistory(takeSnapshot(current));
-    const newLayers = [...current.layers];
-    const [moved] = newLayers.splice(from, 1);
-    newLayers.splice(to, 0, moved);
-    const newIndex = current.activeLayerIndex === from
-      ? to
-      : current.activeLayerIndex;
+    const order = current.layers.map((_, i) => i);
+    order.splice(from, 1);
+    order.splice(to, 0, from);
+    const newLayers = order.map(index => current.layers[index]);
+    const newIndex = order.indexOf(current.activeLayerIndex);
     rawSet({
+      keyframes: remapFrames(current.keyframes, order),
       layers: newLayers,
       activeLayerIndex: newIndex,
       ...deriveActiveLayerFields(newLayers, newIndex),
@@ -731,17 +739,15 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     const current = useGradientStore.getState();
     flushPending();
     pushHistory(takeSnapshot(current));
-    const params: KeyframeParams = {};
-    for (const key of KEYFRAMEABLE_PARAMS) {
-      if (key in current) {
-        params[key] = current[key as keyof typeof current] as number;
-      }
-    }
-    const newKf: Keyframe = { time: current.timelinePosition, params };
-    // Replace existing keyframe at same time, or add new
-    const existing = current.keyframes.findIndex(
-      (kf) => Math.abs(kf.time - current.timelinePosition) < 0.05
-    );
+    const index = current.activeLayerIndex;
+    const time = current.timelinePosition;
+    const existing = current.keyframes.findIndex(kf => Math.abs(kf.time - time) < 0.05);
+    const previous = current.keyframes[existing];
+    const newKf: Keyframe = {
+      time: previous?.time ?? time,
+      params: pickFields(current, GLOBAL_KEYS),
+      layers: { ...previous?.layers, [index]: pickFields(current.layers[index], LAYER_KEYS) },
+    };
     const newKeyframes = [...current.keyframes];
     if (existing >= 0) {
       newKeyframes[existing] = newKf;
@@ -777,14 +783,3 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
 
 export function canUndo() { return past.length > 0 || pendingSnapshot !== null; }
 export function canRedo() { return future.length > 0; }
-
-export function getInterpolatedParams(): KeyframeParams | null {
-  const state = useGradientStore.getState();
-  if (!state.timelineEnabled || (state.keyframes as Keyframe[]).length === 0) return null;
-  return interpolateKeyframes(
-    state.keyframes as Keyframe[],
-    state.timelinePosition as number,
-    state.timelineDuration as number,
-    state.timelinePlaybackMode as PlaybackMode
-  );
-}

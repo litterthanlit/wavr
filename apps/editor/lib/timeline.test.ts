@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interpolateKeyframes, normalizeTimelineTime } from "./timeline";
+import { sampleTimeline, normalizeTimelineTime } from "./timeline";
 
 describe("timeline helpers", () => {
   it("normalizes loop playback time into the visible duration", () => {
@@ -24,13 +24,13 @@ describe("keyframe sampling", () => {
   ]);
 
   it("handles unsorted imports and preserves stable order at coincident markers", () => {
-    const at = (time: number) => interpolateKeyframes(keys, time, 10, "once")?.brightness;
+    const at = (time: number) => sampleTimeline(keys, time).globals.brightness;
     expect([0, 3, 4, 5, 9].map(at)).toEqual([2, 3, 5, 5.5, 6]);
   });
 
   it("picks up a replacement keyframe array without invalidating the old snapshot", () => {
     const revised = [...keys, { time: 5, params: { brightness: 8 } }];
-    expect(interpolateKeyframes(revised, 5, 10, "once")).toEqual({ brightness: 8 });
-    expect(interpolateKeyframes(keys, 5, 10, "once")).toEqual({ brightness: 5.5 });
+    expect(sampleTimeline(revised, 5).globals).toEqual({ brightness: 8 });
+    expect(sampleTimeline(keys, 5).globals).toEqual({ brightness: 5.5 });
   });
 });
