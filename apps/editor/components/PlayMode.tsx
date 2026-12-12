@@ -1,0 +1,123 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Preview } from "@/lib/frame-state";
+import { ArrowLeftIcon, PauseIcon, PlayIcon } from "@/components/litt/icons";
+import "./play-mode.css";
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)");
+
+export function usePlayMode() {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const from = useRef<DOMRect | undefined>(undefined);
+  const opener = useRef<HTMLElement | null>(null);
+  const active = preview !== null;
+
+  const enter = useCallback(() => {
+    const reduced = reducedMotion().matches;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    from.current = stage.current?.getBoundingClientRect();
+    setPreview({ playing: !reduced, reduced });
+  }, []);
+
+  const exit = useCallback(() => {
+    from.current = stage.current?.getBoundingClientRect();
+    setPreview(null);
+  }, []);
+
+  const toggle = useCallback(() => {
+    setPreview(mode => mode && { ...mode, playing: !mode.playing });
+  }, []);
+
+  // Measure before switching layouts, then animate only the compositor.
+  // The framebuffer and text masks resize once, even on a large display.
+  useLayoutEffect(() => {
+    const el = stage.current;
+    const rect = from.current;
+    from.current = undefined;
+    if (!el || !rect) return;
+    if (active) {
+      el.focus({ preventScroll: true });
+    } else {
+      const target = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>(".topbar-play");
+      target?.focus({ preventScroll: true });
+    }
+    const to = el.getBoundingClientRect();
+    if (reducedMotion().matches || !to.width || !to.height) return;
+    const animation = el.animate([
+      { transform: `translate(${rect.left - to.left}px, ${rect.top - to.top}px) scale(${rect.width / to.width}, ${rect.height / to.height})` },
+      { transform: "none" },
+    ], { duration: 400, easing: "cubic-bezier(.22, 1, .36, 1)" });
+    return () => animation.cancel();
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    const media = reducedMotion();
+    const update = () => setPreview(mode => mode && {
+      reduced: media.matches, playing: mode.playing && !media.matches,
+    });
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) exit();
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    media.addEventListener("change", update);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      media.removeEventListener("change", update);
+    };
+  }, [active, exit]);
+
+  return { preview, enter, exit, toggle, stage };
+}
+
+interface PlayControlsProps {
+  preview: Preview;
+  exit: () => void;
+  toggle: () => void;
+  pulse: () => void;
+}
+
+export function PlayControls({ preview, exit, toggle, pulse }: PlayControlsProps) {
+  const [idle, setIdle] = useState(false);
+  const [hint, setHint] = useState(true);
+  const canPulse = preview.playing && !preview.reduced;
+
+  useEffect(() => {
+    let timer: number;
+    const fade = () => {
+      setIdle(true);
+      setHint(false);
+    };
+    const wake = () => {
+      window.clearTimeout(timer);
+      setIdle(false);
+      timer = window.setTimeout(fade, 3000);
+    };
+    timer = window.setTimeout(fade, 3000);
+    const events = ["pointermove", "pointerdown", "keydown", "focusin"];
+    for (const event of events) window.addEventListener(event, wake);
+    return () => {
+      window.clearTimeout(timer);
+      for (const event of events) window.removeEventListener(event, wake);
+    };
+  }, []);
+
+  return (
+    <div className="play-controls" data-idle={idle && preview.playing} role="group" aria-label="Playback">
+      <button className="play-edit" onClick={exit} aria-keyshortcuts="Escape">
+        <ArrowLeftIcon /> Edit
+      </button>
+      <button className="play-motion" onClick={toggle}>
+        {preview.playing ? <><PauseIcon /> Pause</> : <><PlayIcon /> Resume</>}
+      </button>
+      {canPulse && (
+        <button className="play-pulse" aria-label="Pulse" onClick={() => { setHint(false); pulse(); }}>
+          <span className="pulse-ring" aria-hidden="true" />
+          {hint ? <><span className="pulse-click">Click to pulse</span><span className="pulse-tap">Tap to pulse</span></> : "Pulse"}
+        </button>
+      )}
+    </div>
+  );
+}

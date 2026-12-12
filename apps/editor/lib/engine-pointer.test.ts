@@ -341,6 +341,27 @@ describe("render loop and the pointer", () => {
     vi.unstubAllGlobals();
   });
 
+  it("restores engine time and discards a preview pulse without starting another loop", () => {
+    const state = stateWith({ playing: true, rippleEnabled: true });
+    const { run, engine, frame } = loopSetup(state);
+    run(3);
+    const start = engine.getElapsedTime();
+    for (let i = 0; i < 10; i++) {
+      const restore = engine.beginPreview();
+      run(1, 200);
+      expect(engine.getElapsedTime()).toBe(start);
+      engine.triggerRipple(0.5, 0.5);
+      run(2, 100);
+      expect(engine.getElapsedTime()).toBeGreaterThan(start);
+      expect(frame(state).post.uniforms.u_rippleEnabled).toBe(1);
+      restore();
+      run(1, 200);
+      expect(engine.getElapsedTime()).toBe(start);
+      expect(frame(state).post.uniforms.u_rippleEnabled).toBe(0);
+      expect(queue).toHaveLength(1);
+    }
+  });
+
   it("samples only frames admitted by the frame rate cap", () => {
     const { run, engine, sample } = loopSetup(stateWith({ playing: true }));
     engine.setMaxFrameRate(30);

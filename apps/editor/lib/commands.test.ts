@@ -11,7 +11,7 @@ import { EFFECT_SWITCHES } from "./effect-switches";
 
 function noopUi(): UiActions {
   return {
-    openExport: () => {},
+    openPlay: () => {}, openExport: () => {},
     openProjects: () => {},
     openShortcuts: () => {},
     setTab: () => {},

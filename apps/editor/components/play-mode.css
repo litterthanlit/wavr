@@ -1,0 +1,79 @@
+.editor-chrome { display: contents; }
+.editor-chrome > * { transition: opacity 240ms ease; }
+.editor-chrome[inert] > * { opacity: 0; }
+
+.play-stage {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform-origin: top left;
+  outline: none;
+}
+.play-stage[data-play="true"] { position: fixed; z-index: 70; }
+
+.play-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 71;
+  pointer-events: none;
+  color: white;
+  font: 500 12px/1.2 ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  --edge: clamp(12px, 2vw, 32px);
+}
+.play-controls button {
+  position: absolute;
+  top: max(var(--edge), env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: rgb(7 10 16 / 62%);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 320ms ease, background 160ms ease;
+}
+.play-controls button:hover { background: rgb(7 10 16 / 82%); }
+.play-controls button:focus-visible { outline: 2px solid white; box-shadow: 0 0 0 4px black; }
+.play-edit { left: max(var(--edge), env(safe-area-inset-left)); }
+.play-motion { right: max(var(--edge), env(safe-area-inset-right)); }
+.play-controls .play-pulse {
+  top: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(6vh, env(safe-area-inset-bottom));
+  white-space: nowrap;
+}
+.pulse-ring {
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  outline: 1px solid rgb(255 255 255 / 55%);
+  outline-offset: -5px;
+}
+.play-controls[data-idle="true"] button:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.play-controls[data-idle="true"] .play-edit:not(:focus-visible) { opacity: .65; pointer-events: auto; }
+.pulse-tap { display: none; }
+@media (pointer: coarse) {
+  .pulse-click { display: none; }
+  .pulse-tap { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-chrome > *, .play-controls button { transition: none; }
+}
+@media (max-width: 1150px) {
+  .topbar-label-fixed { display: none; }
+}
+@media (max-width: 480px) {
+  .topbar .topbar-secondary { display: none; }
+}

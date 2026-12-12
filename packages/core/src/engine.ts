@@ -412,6 +412,7 @@ export class GradientEngine {
    */
   private lastUniformValues = new Map<WebGLUniformLocation, number[]>();
   private elapsedTime = 0;
+  private resetDelta = false;
   private animationId: number | null = null;
   private maxPixelRatio = 1.5;
   private minFrameIntervalMs = 1000 / 60;
@@ -962,6 +963,25 @@ export class GradientEngine {
       (state.rippleEnabled && this.rippleAge < RIPPLE_DURATION) ||
       (state.trailEnabled && this.trailHot > 0)
     );
+  }
+
+  /** Preview borrows the live renderer without advancing the editor's clocks. */
+  beginPreview() {
+    const { elapsedTime, rotationAngle, rippleOriginX, rippleOriginY, rippleAge } = this;
+    this.resetMotionDelta();
+    return () => {
+      this.elapsedTime = elapsedTime;
+      this.rotationAngle = rotationAngle;
+      this.resetMotionDelta();
+      this.rippleOriginX = rippleOriginX;
+      this.rippleOriginY = rippleOriginY;
+      this.rippleAge = rippleAge;
+    };
+  }
+
+  resetMotionDelta() {
+    this.resetDelta = true;
+    this.rippleAge = RIPPLE_DURATION;
   }
 
   setElapsedTime(t: number) {
@@ -2326,7 +2346,8 @@ export class GradientEngine {
       const state = getState();
       lastRenderMs = nowMs;
       const now = nowMs / 1000;
-      const dt = now - lastTime;
+      const dt = this.resetDelta ? 0 : now - lastTime;
+      this.resetDelta = false;
       lastTime = now;
 
       // Real-time state: the pointer smoother and presence, the ripple, the

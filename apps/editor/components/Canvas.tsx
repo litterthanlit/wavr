@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { GradientEngine, attachPointer, type EngineMetrics } from "@wavr/core";
 import type { WebGPUHdrOutput } from "@wavr/core/webgpu-hdr-output";
 import { useGradientStore } from "@/lib/store";
 import { getEditorPerformanceSettings } from "@/lib/performance-settings";
-import { applyEnginePerformanceSettings, createFrameSource } from "@/lib/frame-state";
+import { applyEnginePerformanceSettings, createFrameSource, type Preview } from "@/lib/frame-state";
 import { createTextMaskSync } from "@/lib/text-mask";
 import { setHdrStatus } from "@/lib/hdr-status";
 import { useHdrDisplay } from "@/lib/useHdrDisplay";
@@ -18,11 +18,12 @@ function formatBytes(bytes: number): string {
 }
 
 interface CanvasProps {
+  preview: Preview | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
   onEngineReady?: (engine: GradientEngine) => void;
 }
 
-export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
+export default function Canvas({ preview, onCanvasReady, onEngineReady }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hdrCanvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GradientEngine | null>(null);
@@ -37,6 +38,19 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const degradedRef = useRef(false);
   const initErrorRef = useRef<string | null>(null);
+
+  const previewRef = useRef<Preview | null>(null);
+  const framesRef = useRef<ReturnType<typeof createFrameSource> | null>(null);
+  const inPlay = preview !== null;
+  useLayoutEffect(() => {
+    if (inPlay) return engineRef.current?.beginPreview();
+  }, [inPlay]);
+
+  useLayoutEffect(() => {
+    previewRef.current = preview;
+    framesRef.current?.setPreview(preview);
+    if (preview) engineRef.current?.resetMotionDelta();
+  }, [preview]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -133,6 +147,7 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
     };
 
     const frames = createFrameSource(useGradientStore.getState);
+    framesRef.current = frames;
     const getFrameState = () => {
       trackCompiling();
       return frames.sample(performance.now());
@@ -155,7 +170,14 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
     canvas.addEventListener("webglcontextlost", handleContextLost);
     canvas.addEventListener("webglcontextrestored", handleContextRestored);
     // The pointer reacts while it is over the canvas, not anywhere on the page.
-    const detachPointer = attachPointer(canvas, engine, { ripple: true });
+    const detachPointer = attachPointer(canvas, {
+      setMouse: (x, y) => engine.setMouse(x, y),
+      setPointerActive: active => engine.setPointerActive(active),
+      triggerRipple(x, y) {
+        const mode = previewRef.current;
+        if (!mode || (mode.playing && !mode.reduced)) engine.triggerRipple(x, y);
+      },
+    }, { ripple: true });
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const unsubscribe = useGradientStore.subscribe((state, prev) => {
@@ -279,7 +301,7 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
           <p className="rounded-litt-control bg-litt-surface-1/70 px-2 py-1 text-litt-small text-litt-fg-muted">Compiling shader...</p>
         </div>
       )}
-      {showStats && (
+      {!inPlay && showStats && (
         <div className="absolute bottom-4 left-4 text-litt-caption font-normal tabular-nums text-litt-fg-subtle bg-litt-surface-1/70 px-2 py-1 rounded-litt-control">
           {fps} FPS
           {metrics && (
@@ -290,7 +312,7 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
       )}
       <Toast
         message={toastMsg ?? ""}
-        visible={toastMsg !== null}
+        visible={!inPlay && toastMsg !== null}
         onDismiss={() => setToastMsg(null)}
       />
     </div>

@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
+import { usePlayMode, PlayControls } from "@/components/PlayMode";
 import Canvas from "@/components/Canvas";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
@@ -72,8 +73,21 @@ export default function EditorPage() {
   }, []);
   const scene3DEnabled = useGradientStore((state) => state.scene3DEnabled);
 
+  const getTime = useCallback(() => engineRef.current?.getElapsedTime() ?? 0, []);
+  const { preview, enter, exit, toggle, stage } = usePlayMode();
+  const inPlay = preview !== null;
+
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (inPlay) {
+        if (e.key === "Escape") exit();
+        if (e.key === " " && !(e.target instanceof HTMLButtonElement)) {
+          e.preventDefault();
+          if (!e.repeat) toggle();
+        }
+        return;
+      }
       const isMeta = e.metaKey || e.ctrlKey;
 
       // ⌘K / Ctrl-K — open palette. Must come *before* the INPUT/SELECT/TEXTAREA
@@ -98,6 +112,11 @@ export default function EditorPage() {
         return;
       }
 
+      if (e.key === "f" && !isMeta && !e.altKey && !e.repeat &&
+          !exportOpen && !projectsOpen && !paletteOpen && !shortcutsOpen) {
+        enter();
+        return;
+      }
       switch (e.key) {
         case " ":
           e.preventDefault();
@@ -131,7 +150,7 @@ export default function EditorPage() {
         }
       }
     },
-    []
+    [inPlay, enter, exit, toggle, exportOpen, projectsOpen, paletteOpen, shortcutsOpen]
   );
 
   useEffect(() => {
@@ -174,26 +193,34 @@ export default function EditorPage() {
     // Edge to edge: the canvas is the product, so it gets the whole window.
     // dvh, so a phone's browser bars don't push the timeline off screen.
     <div className="h-dvh w-full flex flex-col overflow-hidden bg-litt-canvas">
-      <TopBar
-        onExport={() => setExportOpen(true)}
-        onShowShortcuts={() => setShortcutsOpen(true)}
-        onProjects={() => setProjectsOpen(true)}
-        onOpenPalette={() => setPaletteOpen(true)}
-      />
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="editor-chrome" inert={inPlay}>
+        <TopBar
+          onPlay={enter}
+          onExport={() => setExportOpen(true)}
+          onShowShortcuts={() => setShortcutsOpen(true)}
+          onProjects={() => setProjectsOpen(true)}
+          onOpenPalette={() => setPaletteOpen(true)}
+        />
+      </div>
+      <div className="flex flex-1 min-h-0">
         <div className="flex-1 min-w-0 flex flex-col min-h-0">
-          <div className="relative flex flex-1 min-h-0 overflow-hidden">
-            <Canvas
-              onCanvasReady={handleCanvasReady}
-              onEngineReady={handleEngineReady}
-            />
-            {scene3DEnabled && (
-              <Scene3DCanvas onCanvasReady={handleSceneCanvasReady} onCaptureReady={handleSceneCaptureReady} />
-            )}
+          <div className="relative flex flex-1 min-h-0">
+            <div ref={stage} className="play-stage" data-play={inPlay} tabIndex={-1} aria-label="Shader preview">
+              <Canvas
+                preview={preview}
+                onCanvasReady={handleCanvasReady}
+                onEngineReady={handleEngineReady}
+              />
+              {scene3DEnabled && (
+                <Scene3DCanvas getTime={getTime} previewPlaying={preview?.playing} onCanvasReady={handleSceneCanvasReady} onCaptureReady={handleSceneCaptureReady} />
+              )}
+            </div>
           </div>
-          <Timeline />
+          <div className="editor-chrome" inert={inPlay}><Timeline /></div>
         </div>
-        <Sidebar activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
+        <div className="editor-chrome" inert={inPlay}>
+          <Sidebar activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
+        </div>
       </div>
       {exportMounted && (
         <LazyExportModal
@@ -222,6 +249,7 @@ export default function EditorPage() {
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
           ui={{
+            openPlay: enter,
             openExport: () => setExportOpen(true),
             openProjects: () => setProjectsOpen(true),
             openShortcuts: () => setShortcutsOpen(true),
@@ -229,9 +257,15 @@ export default function EditorPage() {
           }}
         />
       )}
-      <MobileDrawer activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
-      {onboardingNeeded && <LazyOnboarding />}
-      <LazyToaster />
+      <div className="editor-chrome" inert={inPlay}>
+        <MobileDrawer activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
+        {onboardingNeeded && <LazyOnboarding />}
+        <LazyToaster />
+      </div>
+      {preview && (
+        <PlayControls preview={preview} exit={exit} toggle={toggle}
+          pulse={() => engineRef.current?.triggerRipple(0.5, 0.5)} />
+      )}
     </div>
   );
 }

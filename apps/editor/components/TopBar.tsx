@@ -6,6 +6,7 @@ import {
   CheckIcon,
   CommandIcon,
   DownloadIcon,
+  ExpandIcon,
   FolderIcon,
   HelpIcon,
   LinkIcon,
@@ -31,6 +32,7 @@ import {
 } from "@/components/lazy";
 
 interface TopBarProps {
+  onPlay: () => void;
   onExport: () => void;
   onShowShortcuts: () => void;
   onProjects: () => void;
@@ -57,7 +59,7 @@ function Tooltips({ children }: { children: ReactElement }) {
   return Provider ? <Provider>{children}</Provider> : children;
 }
 
-export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPalette }: TopBarProps) {
+export default function TopBar({ onPlay, onExport, onShowShortcuts, onProjects, onOpenPalette }: TopBarProps) {
   const playing = useGradientStore(state => state.playing);
   const undoEnabled = useGradientStore(canUndo);
   const redoEnabled = useGradientStore(canRedo);
@@ -93,20 +95,20 @@ export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPa
 
         <div className="topbar-group">
           <Tip label="Randomize" shortcut="R">
-            <Button size="sm" variant="ghost" icon={<SparkleIcon />} onClick={randomize} aria-label="Randomize" className="topbar-collapse">
+            <Button size="sm" variant="ghost" icon={<SparkleIcon />} onClick={randomize} aria-label="Randomize" className="topbar-collapse topbar-secondary">
               <span className="topbar-label">Randomize</span>
             </Button>
           </Tip>
-          <Tip label={playing ? "Pause" : "Play"} shortcut="Space">
+          <Tip label={playing ? "Pause motion" : "Resume motion"} shortcut="Space">
             <Button
               size="sm"
               variant="ghost"
               icon={playing ? <PauseIcon /> : <PlayIcon />}
               onClick={() => set({ playing: !playing })}
-              aria-label={playing ? "Pause" : "Play"}
+              aria-label={playing ? "Pause motion" : "Resume motion"}
               className="topbar-collapse"
             >
-              <span className="topbar-label topbar-label-fixed">{playing ? "Pause" : "Play"}</span>
+              <span className="topbar-label topbar-label-fixed">{playing ? "Pause motion" : "Resume motion"}</span>
             </Button>
           </Tip>
         </div>
@@ -167,7 +169,7 @@ export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPa
               onPointerEnter={preloadUrlCodec}
               onFocus={preloadUrlCodec}
               aria-label={linkCopied ? "Link copied" : "Share"}
-              className="topbar-collapse"
+              className="topbar-collapse topbar-secondary"
             >
               <span className="topbar-label">{linkCopied ? "Copied" : "Share"}</span>
             </Button>
@@ -184,6 +186,11 @@ export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPa
               className="topbar-collapse"
             >
               <span className="topbar-label">Projects</span>
+            </Button>
+          </Tip>
+          <Tip label="Play" shortcut="F">
+            <Button size="sm" variant="ghost" icon={<ExpandIcon />} onClick={onPlay} aria-label="Play" className="topbar-play">
+              Play
             </Button>
           </Tip>
           <Tip label="Export" shortcut="E">
