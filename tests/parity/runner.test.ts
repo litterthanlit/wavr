@@ -144,6 +144,15 @@ test.describe("parity", () => {
     }
   });
 
+  test("dissolves a layered custom edit into a preset and restores the edit", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const aperture = fixtures.find(fixture => fixture.name === "aperture")!;
+    const result = await page!.evaluate(config => window.__wavrDissolve(config), aperture.config);
+    expect(result.contrast).toBeGreaterThan(32);
+    expect(result.error).toBeLessThanOrEqual(1);
+    expect(result.restored).toBe(true);
+  });
+
   test.afterAll(async () => {
     await page?.context().close();
   });

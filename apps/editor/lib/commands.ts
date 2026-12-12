@@ -42,6 +42,7 @@ export interface Command {
 }
 
 export interface UiActions {
+  openPlay: () => void;
   openExport: () => void;
   openProjects: () => void;
   openShortcuts: () => void;
@@ -86,8 +87,16 @@ export function getCommands(ui: UiActions): Command[] {
 
   // ── Playback ────────────────────────────────────────────────────────────
   commands.push({
+    id: "playback.immersive",
+    label: "Play full window",
+    group: "Playback",
+    keywords: ["immersive", "fullscreen", "preview"],
+    shortcut: "F",
+    run: ui.openPlay,
+  });
+  commands.push({
     id: "playback.toggle",
-    label: state.playing ? "Pause" : "Play",
+    label: state.playing ? "Pause motion" : "Resume motion",
     group: "Playback",
     keywords: ["play", "pause", "toggle"],
     shortcut: "Space",

@@ -8,6 +8,8 @@ export const PRESETS = [
   "ganzfeld",
   "cove",
   "emberCove",
+  "chamber",
+  "skyChamber",
   "halo",
   "iceHalo",
   "corona",

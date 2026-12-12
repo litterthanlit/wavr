@@ -9,6 +9,8 @@ import { getEditorPerformanceSettings } from "@/lib/performance-settings";
 import type { ParticleField, Scene3DState, SceneObject3D } from "@/lib/scene3d";
 
 interface Scene3DCanvasProps {
+  previewPlaying?: boolean;
+  getTime: () => number;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   /**
    * Receives a function that renders the scene right now and returns its
@@ -89,20 +91,22 @@ function SceneInvalidator({ enabled, scene }: { enabled: boolean; scene: Scene3D
 }
 
 function ScenePrimitive({
+  getTime,
   object,
   mouseReact,
   pointerRef,
 }: {
+  getTime: () => number;
   object: SceneObject3D;
   mouseReact: number;
   pointerRef: MutableRefObject<ScenePointer>;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    const time = clock.elapsedTime;
+    const time = getTime();
     const pointer = pointerRef.current;
     mesh.rotation.x = object.rotation[0] + time * object.motionSpeed * 0.35;
     mesh.rotation.y = object.rotation[1] + time * object.motionSpeed;
@@ -132,10 +136,12 @@ function ScenePrimitive({
 }
 
 function ParticleFieldView({
+  getTime,
   field,
   pointerRef,
   particleScale,
 }: {
+  getTime: () => number;
   field: ParticleField;
   pointerRef: MutableRefObject<ScenePointer>;
   particleScale: number;
@@ -155,12 +161,13 @@ function ParticleFieldView({
     return values;
   }, [count, field.depth, field.spread]);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     const points = pointsRef.current;
     if (!points) return;
     const pointer = pointerRef.current;
-    points.rotation.y = clock.elapsedTime * field.speed * 0.12;
-    points.rotation.z = Math.sin(clock.elapsedTime * field.speed * 0.4) * 0.08;
+    const time = getTime();
+    points.rotation.y = time * field.speed * 0.12;
+    points.rotation.z = Math.sin(time * field.speed * 0.4) * 0.08;
     points.position.x = pointer.x * field.mouseReact * 0.5;
     points.position.y = pointer.y * field.mouseReact * 0.35;
   });
@@ -183,10 +190,12 @@ function ParticleFieldView({
 }
 
 function SceneContents({
+  getTime,
   scene,
   pointerRef,
   particleScale,
 }: {
+  getTime: () => number;
   scene: Scene3DState;
   pointerRef: MutableRefObject<ScenePointer>;
   particleScale: number;
@@ -197,10 +206,10 @@ function SceneContents({
       <directionalLight position={[3, 4, 5]} intensity={scene.lights.directional} />
       <group>
         {scene.objects.map((object) => (
-          <ScenePrimitive key={object.id} object={object} mouseReact={scene.interaction.mouseReact} pointerRef={pointerRef} />
+          <ScenePrimitive getTime={getTime} key={object.id} object={object} mouseReact={scene.interaction.mouseReact} pointerRef={pointerRef} />
         ))}
         {scene.particles.map((field) => (
-          <ParticleFieldView key={field.id} field={field} pointerRef={pointerRef} particleScale={particleScale} />
+          <ParticleFieldView getTime={getTime} key={field.id} field={field} pointerRef={pointerRef} particleScale={particleScale} />
         ))}
       </group>
     </>
@@ -223,10 +232,10 @@ function SceneCaptureBridge({ onCaptureReady }: { onCaptureReady?: (capture: Sce
   return null;
 }
 
-export default function Scene3DCanvas({ onCanvasReady, onCaptureReady }: Scene3DCanvasProps) {
+export default function Scene3DCanvas({ getTime, previewPlaying, onCanvasReady, onCaptureReady }: Scene3DCanvasProps) {
   const enabled = useGradientStore((state) => state.scene3DEnabled);
   const scene = useGradientStore((state) => state.scene3D);
-  const playing = useGradientStore((state) => state.playing);
+  const editorPlaying = useGradientStore((state) => state.playing);
   const performanceMode = useGradientStore((state) => state.performanceMode);
   const performance = getEditorPerformanceSettings(performanceMode);
   const effectiveDpr = performanceMode === "quality"
@@ -286,9 +295,9 @@ export default function Scene3DCanvas({ onCanvasReady, onCaptureReady }: Scene3D
         }}
       >
         <SceneInvalidator enabled={enabled} scene={scene} />
-        <SceneRenderLoop enabled={enabled} playing={playing} maxFps={effectiveMaxFps} />
+        <SceneRenderLoop enabled={enabled} playing={previewPlaying ?? editorPlaying} maxFps={effectiveMaxFps} />
         <PointerSmoother pointerRef={pointerRef} />
-        <SceneContents scene={scene} pointerRef={pointerRef} particleScale={performance.particleScale} />
+        <SceneContents getTime={getTime} scene={scene} pointerRef={pointerRef} particleScale={performance.particleScale} />
         <SceneCaptureBridge onCaptureReady={onCaptureReady} />
       </R3FCanvas>
     </div>

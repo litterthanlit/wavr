@@ -3,7 +3,7 @@ import { getCommands, type UiActions } from "./commands";
 import { toMenuGroups } from "./command-groups";
 import { filter } from "@/components/litt/command-menu";
 
-const ui: UiActions = { openExport: () => {}, openProjects: () => {}, openShortcuts: () => {}, setTab: () => {} };
+const ui: UiActions = { openPlay: () => {}, openExport: () => {}, openProjects: () => {}, openShortcuts: () => {}, setTab: () => {} };
 
 /** The labels litt's command menu shows for a query, over the live registry. */
 function search(query: string): string[] {

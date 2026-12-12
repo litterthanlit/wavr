@@ -13,11 +13,12 @@
 // __wavrReady also compiles the layer program of every gradient type (see the
 // warmup loop), so it rejects if any shader fails to compile.
 
-import { GRADIENT_TYPES, createGradient, type GradientConfig, type GradientHandle } from "@wavr/core";
+import { GradientEngine, resolveConfig, GRADIENT_TYPES, createGradient, type GradientConfig, type GradientHandle } from "@wavr/core";
 
 declare global {
   interface Window {
     __wavrReady: Promise<void>;
+    __wavrDissolve: (config: GradientConfig) => { contrast: number; error: number; restored: boolean };
     __wavrRender: (config: GradientConfig, time: number) => Promise<Uint8Array>;
   }
 }
@@ -137,3 +138,34 @@ const ready = (async () => {
 });
 
 window.__wavrReady = ready;
+
+// Exercise the actual post shader and texture binding. A custom shader on two
+// layers should survive a passage through a built-in room unmodified.
+window.__wavrDissolve = (config) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 32;
+  const engine = new GradientEngine(canvas);
+  try {
+    const state = resolveConfig(config);
+    const edit = { ...state, layers: [...state.layers, ...state.layers] };
+    const custom = engine.setCustomShader("return vec3(uv.x, uv.y, 0.1);");
+    if (!custom.success) throw new Error(custom.error);
+    const a = engine.capturePixels(edit);
+    if (!engine.freezeOutgoing(edit)) throw new Error("Missing outgoing frame");
+    const room = { ...state, builtinOnly: true };
+    const b = engine.capturePixels(room);
+    const mid = engine.capturePixels({ ...room, outgoingWeight: 0.5 });
+    engine.releaseOutgoing();
+    const after = engine.capturePixels(edit);
+    let error = 0;
+    let contrast = 0;
+    for (let i = 0; i < mid.length; i++) {
+      error = Math.max(error, Math.abs(mid[i]! - (a[i]! + b[i]!) / 2));
+      contrast = Math.max(contrast, Math.abs(a[i]! - b[i]!));
+    }
+    return { contrast, error, restored: after.every((value, i) => value === a[i]) };
+  } finally {
+    engine.destroy();
+  }
+};

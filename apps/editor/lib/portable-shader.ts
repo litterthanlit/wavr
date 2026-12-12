@@ -318,6 +318,11 @@ const STANDARD_RANGE: Record<string, string> = {
   peakShoulder: "vec3 peakShoulder(vec3 c, float knee) { return highlightShoulder(c, knee); }",
 };
 
+// Pointer-free exports keep Chamber centred without shipping mouse uniforms.
+const POINTER_OFF: Record<string, string> = {
+  mouseEye: "vec2 mouseEye() { return vec2(0.0); }",
+};
+
 /** Order the constants appear in, with a comment per group. */
 const CONSTANT_GROUPS: { comment: string; names: string[] }[] = [
   { comment: "Look: edit and reload", names: ["SPEED", "SCALE", "COMPLEXITY", "DISTORTION", "SOFTNESS", "FILL", "FOCUS", "COLOR_COUNT"] },
@@ -357,7 +362,7 @@ export function buildPortableShader(settings: PortableSettings, parts: ShaderPar
   ];
   // Exports are standard range: the engine's HDR helpers collapse to white.
   for (const definition of pool) {
-    const standard = STANDARD_RANGE[definition.name];
+    const standard = STANDARD_RANGE[definition.name] ?? (pointer ? undefined : POINTER_OFF[definition.name]);
     if (standard) definition.text = definition.code = standard;
   }
   const byName = new Map<string, Definition[]>();

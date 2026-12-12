@@ -629,8 +629,8 @@ vec3 pulseGradient(vec2 uv, float time) {
 // Light fields
 // ============================================================
 // Coloured light in a space, after light installations: an opening of light in
-// a wall, a frame lit from its edges, a luminous ring in the dark, a backlit
-// wall. These add light rather
+// a wall, a frame lit from its edges, a room seen from its mouth, a luminous
+// ring in the dark, a backlit wall. These add light rather
 // than walk a palette: they work in linear light, where light sums, blurs and
 // spills as it does in a room (common.glsl, "Light"), and every glow is in
 // closed form (blurredBox(), exponentials) rather than a blur pass, so it is
@@ -1081,6 +1081,130 @@ vec3 coveGradient(vec2 uv, float time) {
 }
 #endif
 
+// Chamber: a room, seen from its mouth. The frame is the mouth; the side
+// walls, floor and ceiling run back from it to a far wall with an opening
+// full of light. The first stop is the room; the others are the light in the
+// opening, from its deep core (stop 1) out to its pale rim (the last stop), as
+// in aperture. The opening lights the room: each surface takes what it
+// receives from that rectangle of light (exactly: Lambert's formula), so the
+// walls glow beside the far wall and fall to dark toward the eye, and the
+// polished floor mirrors the opening. The eye drifts a little, slowly, so near
+// walls slide past the far one: the room has depth. Scale is the far wall's
+// size on screen (smaller is a deeper room), complexity the opening's size
+// (a window at 1, the whole far wall at 8), softness coves the room's corners
+// and lengthens the passage from rim to core, and distortion is the haze: the
+// opening's light hanging in the air in front of it.
+#if WAVR_GRADIENT == 30
+// One edge of Lambert's formula: what a point with normal `n` receives from
+// the edge of a glowing polygon that runs from direction `a` to direction `b`
+// (unit vectors from the point to the edge's two ends).
+float chamberEdge(vec3 a, vec3 b, vec3 n) {
+  vec3 x = cross(a, b);
+  float s = length(x);
+  return atan(s, dot(a, b)) * dot(x, n) / max(s, 1e-6);
+}
+
+// The irradiance (0..1) at `pos`, on a surface with normal `n`, from a
+// uniformly glowing rectangle spanning -halfSize..halfSize on the plane
+// z = `z`: Lambert's formula, exact. The rectangle lies inside the room's
+// section, so it never dips under a wall's horizon and needs no clipping.
+float chamberIrradiance(vec3 pos, vec3 n, vec2 halfSize, float z) {
+  vec3 v0 = normalize(vec3(-halfSize.x, -halfSize.y, z) - pos);
+  vec3 v1 = normalize(vec3(halfSize.x, -halfSize.y, z) - pos);
+  vec3 v2 = normalize(vec3(halfSize.x, halfSize.y, z) - pos);
+  vec3 v3 = normalize(vec3(-halfSize.x, halfSize.y, z) - pos);
+  float e = chamberEdge(v0, v1, n) + chamberEdge(v1, v2, n) + chamberEdge(v2, v3, n) + chamberEdge(v3, v0, n);
+  return abs(e) / 6.2831853;
+}
+#endif
+
+#if WAVR_GRADIENT == 30
+vec3 chamberGradient(vec2 uv, float time) {
+  float px = 1.0 / u_resolution.y;
+  vec2 p = centeredUV(uv);
+  float soft = clamp(u_softness, 0.0, 1.0);
+  float haze = clamp(u_distortion, 0.0, 1.0);
+  int last = max(u_colorCount - 1, 0);
+  int first = min(1, last);
+
+  // The room. Its mouth is the frame itself, CHAMBER_FOCAL in front of the
+  // eye; its far wall has the same shape and shows at `far` of the frame's
+  // size. One unit is the canvas height.
+  const float CHAMBER_FOCAL = 1.25;
+  vec2 room = vec2(0.5 * u_resolution.x / u_resolution.y, 0.5);
+  float far = clamp(0.4 * u_scale, 0.12, 0.85);
+  float zFar = CHAMBER_FOCAL / far;
+
+  // The eye drifts a little, slowly, so the near walls slide past the far one,
+  // and follows the pointer as a head would (mouseEye(), mouse.glsl), up to
+  // CHAMBER_LOOK of the way to the mouth's edge. It never leaves the mouth.
+  const float CHAMBER_LOOK = 0.6;
+  vec2 eye = vec2(0.07 * sin(time * 0.11), 0.035 * sin(time * 0.083 + 1.3))
+           + mouseEye() * CHAMBER_LOOK * max(0.8 * room - vec2(0.07, 0.035), 0.0);
+  vec3 dir = vec3(p - eye, CHAMBER_FOCAL);
+
+  // Where the ray from the eye meets the side walls (x), the floor or ceiling
+  // (y) and the far wall (z); the nearest is what we see.
+  vec2 side = mix(vec2(-1.0), vec2(1.0), step(0.0, dir.xy));
+  vec3 ts = vec3((side * room - eye) / (side * max(abs(dir.xy), 1e-6)), zFar / CHAMBER_FOCAL);
+  float t = min(min(ts.x, ts.y), ts.z);
+  vec3 pos = vec3(eye, 0.0) + dir * t;
+  float along = clamp((pos.z - CHAMBER_FOCAL) / (zFar - CHAMBER_FOCAL), 0.0, 1.0);
+
+  // Its normal. Softness coves the corners: near a junction the normals of the
+  // two surfaces blend, so the edge between them dissolves.
+  vec3 wts = exp(-(ts - t) / (mix(0.004, 0.22, soft * soft) * ts.z));
+  vec3 n = normalize(vec3(-side * wts.xy, -wts.z));
+  wts /= wts.x + wts.y + wts.z;
+
+  // The opening in the far wall: a knife edge, anti-aliased over about a
+  // pixel, softened by haze.
+  float size = mix(0.34, 1.0, clamp((u_complexity - 1.0) / 7.0, 0.0, 1.0));
+  vec2 halfOpen = room * size;
+  float minHalf = min(halfOpen.x, halfOpen.y);
+  vec2 q = eye + dir.xy * ts.z;
+  float d = sdRoundedBox(q, halfOpen, 0.0);
+  float open = 0.5 - 0.5 * erfApprox(d * far / (1.41421 * (0.6 * px + 0.01 * haze)));
+
+  // Its light, as in aperture: pale at the rim (the last stop), deepening to
+  // the core (stop 1) with the distance from the edges.
+  float breathe = 0.6 * sin(time * 0.21) + 0.4 * sin(time * 0.13 + 1.7);
+  vec2 inset = halfOpen - abs(q);
+  float lambda = mix(0.1, 0.5, soft) * minHalf * (1.0 + 0.2 * breathe);
+  float into = min(inset.x, inset.y) - lambda * log(1.0 + exp(-abs(inset.x - inset.y) / lambda));
+  vec3 light = lightStops(mix(float(last), float(first), 1.0 - exp(-max(into, 0.0) / lambda)), first, last);
+  light *= 1.0 + 0.07 * sin(time * 0.29 + 0.8);
+  // The colour the opening sends into the room.
+  vec3 mean = lightStops(mix(float(last), float(first), 0.6), first, last);
+
+  // What the room's surfaces receive from the opening, exactly, and from each
+  // other, roughly: more toward the far end, and on the far wall most beside
+  // the opening.
+  float bounce = 0.16 * size * (0.15 + 0.85 * along * along)
+               * mix(1.0, 1.6 * exp(-max(d, 0.0) / (0.9 * minHalf)), wts.z);
+  vec3 spill = mean * (2.6 * chamberIrradiance(pos, n, halfOpen, zFar) + bounce);
+
+  // The floor is polished: it mirrors the opening, blurred with the distance
+  // the light travels and stronger at a grazing angle.
+  float tr = (zFar - pos.z) / dir.z;
+  vec2 hit = vec2(pos.x + dir.x * tr, pos.y - dir.y * tr);
+  float mirror = blurredBox(hit, halfOpen, vec2((0.3 + 0.9 * tr / ts.z) * minHalf));
+  float fresnel = 0.05 + 0.95 * pow(1.0 - abs(dir.y) / length(dir), 5.0);
+  spill += mean * (0.9 * mirror * fresnel * wts.y * step(dir.y, 0.0));
+
+  // The room takes the light up as film does; it is darker toward the eye.
+  vec3 wall = srgbToLinear(u_colors[0]) * (0.5 + 0.5 * along);
+  vec3 col = lightToDisplay(mix(wall + (1.0 - exp(-spill)), light * framePeak(), open));
+
+  // Haze: the opening's light hangs in the air in front of it (as in
+  // aperture, the exact blur of the opening as it shows on screen).
+  vec2 shown = halfOpen * far;
+  vec2 spread = (0.9 * shown + 0.08) * mix(0.35, 1.0, haze);
+  float glow = blurredBox(p - eye * (1.0 - far), shown, spread) / blurredBox(vec2(0.0), shown, spread);
+  return mix(col, lightToDisplay(mean * framePeak()), haze * mix(0.7 * min(glow, 1.0), 0.25, open));
+}
+#endif
+
 // ============================================================
 // Image Gradient (type 8) — samples uploaded texture
 // ============================================================
@@ -1130,6 +1254,8 @@ vec3 computeGradient(vec2 uv, float time) {
   return pulseGradient(uv, time);
 #elif WAVR_GRADIENT == 29
   return coveGradient(uv, time);
+#elif WAVR_GRADIENT == 30
+  return chamberGradient(uv, time);
 #else
 #error Unknown WAVR_GRADIENT
 #endif
