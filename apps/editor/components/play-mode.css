@@ -131,3 +131,22 @@
 @media (prefers-reduced-motion: reduce) {
   .gallery-caption > * { transition: none; }
 }
+
+.play-controls .play-sound {
+  top: auto;
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+}
+.play-controls[data-idle="true"] .play-sound[aria-pressed="true"] {
+  opacity: .7;
+  pointer-events: auto;
+}
+.sound-error {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 48px);
+  text-shadow: 0 1px 4px black;
+}
+@media (max-width: 560px), (max-height: 400px) {
+  .play-controls .play-pulse { left: var(--edge); right: auto; transform: none; bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+}

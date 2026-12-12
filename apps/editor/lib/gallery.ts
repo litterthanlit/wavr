@@ -159,7 +159,24 @@ export class Gallery {
     return (this.index + this.direction + this.rooms.length) % this.rooms.length;
   }
 
+  // A local edit has no catalogue room. Keep frame-rate observers out of React.
+  private onPassage?: (from: GalleryRoom | undefined, to: GalleryRoom | undefined, mix: number) => void;
+
+  setPassageListener(listener?: Gallery["onPassage"]) {
+    this.onPassage = listener;
+  }
+
   sample(now: number, edit: GradientState, reduced: boolean, engine: Renderer): EngineState {
+    const frame = this.render(now, edit, reduced, engine);
+    this.onPassage?.(
+      this.rooms[this.index],
+      this.status.phase === "blend" ? this.rooms[this.destination()] : undefined,
+      this.fade ? easePassage(this.elapsed / this.fade) : 0,
+    );
+    return frame;
+  }
+
+  private render(now: number, edit: GradientState, reduced: boolean, engine: Renderer): EngineState {
     if (!this.rooms.length) return edit;
     this.renderer = engine;
     const delta = this.previous === undefined || !edit.playing ? 0 : Math.max(0, now - this.previous);
