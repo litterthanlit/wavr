@@ -172,10 +172,19 @@ describe("portable fragment shader", () => {
         expect(source).toContain("vec2 uv = mouseWarp(v_uv);");
         expect(source).toContain("const float MOUSE_REACT = 0.5;");
         expect(source).toMatch(/uniform vec2 u_mouseSmooth;/);
-        expect(source).toMatch(/uniform vec2 u_mouseVelocity;/);
+        // A style that doesn't bend the picture has no use for the pointer's velocity.
+        if (style !== "mouseWarpNone") expect(source).toMatch(/uniform vec2 u_mouseVelocity;/);
         expect(source).toMatch(/uniform float u_mousePresence;/);
       });
     }
+
+    it("chamber looks through the pointer's eye, and straight ahead when the pointer is off", () => {
+      const on = stripComments(shaderFor("chamber", { mouseReact: 0.5 }));
+      expect(on).toContain("if (MOUSE_REACT <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
+      const off = shaderFor("chamber", { mouseReact: 0 });
+      expect(off).toContain("vec2 mouseEye() { return vec2(0.0); }");
+      expect(off).not.toMatch(/u_mouse|MOUSE_REACT/);
+    });
 
     it("is left out entirely when the pointer is off", () => {
       const source = shaderFor("lightWall", { mouseReact: 0 });

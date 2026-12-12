@@ -27,7 +27,7 @@ describe("Gallery in Play", () => {
   it("only mixes compatible single-layer rooms", () => {
     const skip = new Set<string>(["layers", "realBloomEnabled", ...GALLERY_BLENDED_KEYS]);
     const globals = (room: EngineState) => Object.entries(room).filter(([key]) => !skip.has(key));
-    expect(rooms.length).toBe(9);
+    expect(rooms.length).toBe(10);
     for (const room of rooms) {
       expect(room.state.layers).toHaveLength(1);
       expect(room.state.colorProfile).toBe("display-p3");
@@ -42,13 +42,13 @@ describe("Gallery in Play", () => {
     const update = vi.fn();
     gallery.subscribe(update);
     expect(sample(0).layers).toBe(initial.layers);
-    expect(gallery.snapshot()).toMatchObject({ name: "Aperture", next: "Cove", seconds: 24 });
+    expect(gallery.snapshot()).toMatchObject({ name: "Aperture", next: "Chamber", seconds: 24 });
     sample(0.5);
     expect(update).toHaveBeenCalledTimes(1);
     expect(sample(24).layers).toBe(initial.layers);
     expect(sample(27).layers[1].opacity).toBe(0.5);
     expect(sample(30).layers).toBe(rooms[1].state.layers);
-    expect(gallery.snapshot().preset).toBe("cove");
+    expect(gallery.snapshot()).toMatchObject({ preset: "chamber", next: "Cove" });
     expect(engine.freezeOutgoing).not.toHaveBeenCalled();
   });
 
