@@ -1,8 +1,9 @@
-# Plan 004: Wavr has a gallery: full screen, no interface, a slow walk through rooms of light
+# Plan 004 · Shared room transitions and the public gallery
 
-> **December revision** · [Plan 008](008-immersive-experience.md) separates
-> the curated gallery from the current edit. G opens the gallery in a new tab.
-> View stays in the editor because a URL round trip can discard timeline data.
+> **December revision** · Steps 0–2 supply the room sequence for both surfaces.
+> Steps 3–8 add the standalone `/gallery` route for visitors. [Plan 008](008-immersive-experience.md)
+> owns Edit → Play → Gallery inside the editor. Its canvas stays mounted.
+> The public route’s entrance screen and engine belong only to direct visits.
 
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
@@ -12,7 +13,7 @@
 > maintain the index.
 >
 > **Drift check (run first)**:
-> `git diff --stat a104287..HEAD -- packages/core/src/engine.ts apps/editor/app apps/editor/lib/commands.ts apps/editor/lib/url.ts apps/editor/lib/url-sync.ts apps/editor/components/ShortcutsModal.tsx apps/editor/lib/engine-render-passes.test.ts CLAUDE.md`
+> `git diff --stat a104287..HEAD -- packages/core/src/engine.ts apps/editor/app/page.tsx apps/editor/app/sitemap.ts apps/editor/app/embed apps/editor/lib/url.ts apps/editor/lib/url-sync.ts apps/editor/lib/engine-render-passes.test.ts CLAUDE.md`
 > If any in-scope file changed since this plan was written, compare the
 > "Current state" excerpts against the live code before proceeding; on a
 > mismatch, treat it as a STOP condition. (Plan 003 changes `engine.ts` by one
@@ -36,21 +37,19 @@ exhibition". Today the only ways to see a scene are inside the editor, between
 a top bar, a sidebar and a timeline, or in `/embed`, which is a bare canvas for
 other sites.
 
-This plan adds `/gallery`: a dark threshold with one button, then nothing but
-light. It walks through Wavr's light-field presets, holds each for 80 seconds,
-and passes to the next over 30 seconds without a cut. No interface while you
-watch; a wall label fades in when the room changes or the pointer moves. From
-the editor, G opens the curated rooms in a separate tab.
+The public gallery starts with a dark entrance screen and one button. Each
+room holds for 24 seconds, then dissolves into the next over 6 seconds.
+A wall label fades in when the room changes or the pointer moves. Someone
+already working in Wavr can start the same sequence from their own shader
+with **Play → Gallery**, as described in 008.
 
 ## What it is (so you can judge the result)
 
-`plans/assets/004-gallery-run.jpg` is six screenshots of the working prototype
-(640×360, headless Chromium), left to right, top then bottom: the threshold;
-3 s after Enter (the first room rising out of the dark, label and Leave
-showing); 11 s in (the room, interface gone); 3 s into a passage asked for with
-the right arrow (both rooms in one frame); the next room; the label after Space
-("2 of 8 · holding"). The round "N" badge is Next's dev indicator, not part of
-the page.
+[Six screenshots](assets/004-gallery-run.jpg) show the original prototype in
+headless Chromium. Read across each row to see the entrance, the first room
+at 3 and 11 seconds, a manual transition halfway through its original
+6 seconds, the next room and the hold label. The round “N” is Next’s
+development indicator.
 
 `plans/assets/004-crossfade.jpg` is a passage from `aperture` to `emberCove` at
 0, 35, 70 and 100 percent, rendered by the engine as one frame with two layers.
@@ -68,31 +67,31 @@ The design, and why:
   the current one is still on screen. The cinematic bloom, which some rooms
   have and some don't, fades by amount (the engine field this plan adds)
   instead of switching.
-- **No interface.** The cursor hides. The label (room name, "3 of 10") shows
-  for 6 s on a room change or a pointer move, with a Leave button. The pointer
-  does not bend the picture (`mouseReact: 0`): a visitor watches.
-- **Keys.** Right/left arrows move on or back over 6 s (pressed during a
+- **Quiet public viewing.** Show the room name, position and Leave button for
+  6 seconds on a room change, tap or pointer move. Hide the idle cursor.
+  The public route keeps `mouseReact: 0`. Play adds its own pulse in 008.
+- **Keys.** Right/left arrows move on or back over 4 s (pressed during a
   passage, they hurry it; the picture never jumps). Space holds a room. Esc
   leaves full screen, which returns to the threshold.
 - **Accessibility.** With `prefers-reduced-motion: reduce` the rooms stand
   still and never advance by themselves; arrows still dissolve between them.
-  The label is `aria-live="polite"`. Nothing changes faster than a 6 s
-  dissolve, so there is no flashing. The screen is kept awake (Wake Lock)
-  only while inside.
+  The label is `aria-live="polite"`. Use a brief opacity change for manual
+  navigation with reduced motion and skip the arrival ramp. Keep the screen
+  awake only while inside.
 - **A shared scene.** A direct `/gallery#<state>` link shows the scene
   encoded in the hash, held, with the same arrival. Only supported fields
   survive the link.
 
-**What was and wasn't verified during planning.** All of the code this plan
-adds was written and run in a scratch copy of the repo at `a104287`:
-`lib/gallery.ts` and its 11 tests pass; the engine change and its test pass
-(16 tests in `engine-render-passes.test.ts`); `tsc --noEmit`, ESLint and
-`scripts/litt-classes.mjs --check` are clean for the new files; the page was
-driven in headless Chromium through Enter, a passage, a hold and Esc with no
-console or page errors, full screen engaged, and Esc returned to the threshold.
-**Not** verified: the editor entry points (Step 5), a real GPU, a phone, the
-shared-scene path with a real hash, Wake Lock (headless has no screen), and the
-litt.md score. The prototype ran before plan 003, so with 8 rooms.
+**Prototype evidence.** The original implementation ran in a scratch copy
+at `a104287`. The December update adds a twelfth test for the new timing.
+The revised interaction and accessibility checks still need a browser run.
+
+The original `lib/gallery.ts` passed all 11 tests. The engine change passed
+16 tests in `engine-render-passes.test.ts`. TypeScript, ESLint and the litt
+class check passed. Headless Chromium entered fullscreen, crossed rooms, held
+a room and exited without errors. The run covered eight rooms. Pending checks
+include the landing link, a real GPU, a phone, a shared hash, Wake Lock and
+the litt.md score.
 
 ## Current state
 
@@ -149,38 +148,6 @@ Excerpts from commit `a104287`.
   `iceHalo`, `corona`, `iceVeil`, `lightWall`, `lagoonWall`. All set
   `toneMapMode: 0` and `colorProfile: "display-p3"`; they differ in `grain`,
   `hdrHeadroom` and `realBloomEnabled`.
-
-- `apps/editor/app/editor/page.tsx` — the editor's key handler, a `switch` on
-  `e.key` that runs only outside inputs:
-
-  ```tsx
-        case "s":
-          if (!isMeta) toggleRenderStats();
-          break;
-        default: {
-          const tab = SIDEBAR_TABS.find((_, i) => e.key === String(i + 1));
-  ```
-
-- `apps/editor/lib/commands.ts` — the command palette's registry. The View
-  group has:
-
-  ```ts
-  commands.push({
-    id: "view.renderStats",
-    label: renderStatsShown() ? "Hide render stats" : "Show render stats",
-    group: "View",
-    keywords: ["fps", "performance", "debug", "stats", "frame rate"],
-    shortcut: "S",
-    run: toggleRenderStats,
-  });
-  ```
-
-- `apps/editor/components/ShortcutsModal.tsx` — the list:
-
-  ```ts
-    { keys: ["S"], action: "Show or hide render stats" },
-    { keys: ["⌘Z"], action: "Undo" },
-  ```
 
 - `apps/editor/app/page.tsx` (landing) — the hero's one primary button:
 
@@ -243,9 +210,6 @@ Rules from `CLAUDE.md` that apply (quoted or paraphrased closely):
 - `apps/editor/lib/gallery.test.ts` (create, from `plans/assets/004-gallery.test.ts.txt`)
 - `apps/editor/app/gallery/page.tsx` (create, from `plans/assets/004-gallery-page.tsx.txt`)
 - `apps/editor/app/gallery/layout.tsx` (create: metadata only)
-- `apps/editor/lib/gallery-link.ts` (create)
-- `apps/editor/lib/commands.ts`, `apps/editor/app/editor/page.tsx`,
-  `apps/editor/components/ShortcutsModal.tsx` (the editor's entry points)
 - `apps/editor/app/page.tsx` (one link on the landing), `apps/editor/app/sitemap.ts`
 - `CLAUDE.md`
 - `plans/README.md` (your status row)
@@ -266,11 +230,16 @@ Rules from `CLAUDE.md` that apply (quoted or paraphrased closely):
 - Work on the branch you were given; if none, `advisor/004-gallery-mode`.
 - Commits in the repo's style (sentence case, imperative, no prefix), for
   example: `Let a scene fade the cinematic bloom`, `Add the gallery's
-  programme`, `Add the gallery`, `Open the gallery from the editor`,
+  programme`, `Add the gallery`, `Link the public gallery from the landing page`,
   `Document the gallery`.
 - Do NOT push or open a PR unless the operator instructed it.
 
 ## Steps
+
+Steps 0–2 can land as a first PR. Run lint, tests and build before handing
+the shared code to 008. Keep this plan in progress until Step 8. When
+resuming, compare against that first PR for drift in the shared code.
+Verify the engine and programme tests before continuing at Step 3.
 
 ### Step 0: Baseline
 
@@ -339,7 +308,11 @@ id the catalogue lacks is skipped, which is how plan 003's rooms join later),
 `galleryRooms()`, the walk (`startWalk`, `stepWalk`, `skipWalk`, `passage`),
 `blendRooms(a, b, mix)` and `galleryFrame(rooms, walk, now, arrived, playing)`.
 
-**Verify**: `pnpm --filter editor test -- gallery` → 11 tests pass. One of
+Both surfaces use the timing constants in this module. The 8-second
+arrival ramp is only for direct visits. The timing test checks the start,
+midpoint and end of an automatic dissolve and the 4-second manual skip.
+
+**Verify** that `pnpm --filter editor test -- gallery` passes all 12 tests. One of
 them ("only holds rooms a passage can blend") fails if a listed preset has more
 than one layer or differs from the others in a global the passage does not
 blend; if it fails for a room that plan 003 added, STOP and report which key
@@ -367,7 +340,13 @@ export default function GalleryLayout({ children }: { children: React.ReactNode 
 }
 ```
 
-Read `page.tsx` before going on; what each part is for:
+Adapt the copied prototype for the public route. Count only visible
+seconds so returning to a hidden tab never skips a room. In reduced motion,
+start on the fully lit still, disable auto-advance and shorten manual fades.
+Provide touch equivalents for the arrow and hold keys. Reveal controls on
+tap and keyboard focus, and keep them visible while keyboard focus is inside.
+
+Read `page.tsx` before going on. Check these behaviours.
 
 - The first effect creates the engine once (in a ref), sizes the canvas only
   through `engine.resize`, and destroys it on unmount. Pixel ratio up to 2, 60
@@ -389,7 +368,7 @@ ESLint and `tsc --noEmit` for the editor).
 The prototype's threshold is a single column, left-aligned, centred in the
 window: a small line "Wavr gallery", the title "Light, slowly.", one sentence,
 the Enter button, a line of key hints, and a ghost link "Back to Wavr". Keep
-that structure and wording unless the litt check objects. If a litt.md clone is
+that structure with the revised copy in the page template. If a litt.md clone is
 available, run the score command from the table.
 
 **Verify**: score 90 or above, or, with no clone available, confirm by reading
@@ -398,33 +377,10 @@ sentence case; no class names a colour outside `litt-*` tokens except
 `bg-black` (the room is black before light, deliberately not a theme colour);
 gaps are multiples of 4px. Report which of the two you did.
 
-### Step 5: Open the gallery from the editor
+### Step 5 · Link the public gallery
 
-Create `apps/editor/lib/gallery-link.ts` with an `openGallery()` helper.
-Open `/gallery` synchronously from the user gesture in a separate tab with
-`noopener`. Keep the original editor mounted, including local images and
-keyframes. Do not copy its hash into the gallery.
-
-- `apps/editor/lib/commands.ts`: import `openGallery` and add, right after
-  the `view.renderStats` command:
-
-  ```ts
-  commands.push({
-    id: "view.gallery",
-    label: "Explore gallery in new tab",
-    group: "View",
-    keywords: ["gallery", "rooms", "exhibition"],
-    shortcut: "G",
-    run: openGallery,
-  });
-  ```
-
-- In `apps/editor/app/editor/page.tsx`, bind an unmodified G to
-  `openGallery()`. Ignore key repeats, handled events, focused controls,
-  text entry and open dialogs.
-
-- `apps/editor/components/ShortcutsModal.tsx`: add after the `S` entry:
-  `{ keys: ["G"], action: "Explore gallery in new tab" },`
+Keep this route independent of editor navigation. [008](008-immersive-experience.md)
+handles the **Gallery** command and **G** inside Play.
 
 - In `apps/editor/app/page.tsx`, put a quieter link beside the hero's
   editor action. Keep one accent fill on the landing page.
@@ -438,10 +394,8 @@ keyframes. Do not copy its hash into the gallery.
 - `apps/editor/app/sitemap.ts`: add an entry for `${baseUrl}/gallery`
   (`changeFrequency: "monthly"`, `priority: 0.8`), shaped like the others.
 
-**Verify**: `pnpm lint && pnpm --filter editor test` → exit 0. If
-`commands.test.ts` or `command-groups.test.ts` fails on a pinned list that now
-has one more command, extend that expectation with `view.gallery` and say so
-in your report; if it fails for another reason, STOP.
+**Verify** that `pnpm lint && pnpm --filter editor test` exits 0 and the
+landing link points to `/gallery`.
 
 ### Step 6: See it run
 
@@ -458,15 +412,14 @@ one; otherwise ask the operator to, and list these checks for them).
    `plans/assets/004-gallery-run.jpg`; the browser console has no errors.
 2. Enter: the window goes full screen and the first room rises from black; the
    label and Leave show, then fade after about 6 s and the cursor disappears.
-3. Right arrow: within 6 s the picture has become the next room, with no cut
+3. Right arrow: within 4 s the picture has become the next room, with no cut
    and no blank frame; the label names the new room and "2 of N".
 4. Space: the label shows "· holding". Space again: it goes.
 5. Esc: full screen ends and the threshold is back. Enter again works.
-6. Leave an unsaved edit and two keyframes in the editor. Press G with
-   focus on the page. A new tab opens on the gallery. Enter starts the
-   curated sequence. Close the tab and verify that the edit, keyframes
-   and undo history are intact. Separately, open a supported single scene
-   directly at `/gallery#<state>` and verify it stays on that scene.
+6. Open a supported single scene directly at `/gallery#<state>`. Confirm it
+   stays on that scene. Try a touch device, keyboard focus, reduced motion
+   and a hidden tab. Check that normal playback spends 24 visible seconds
+   in a room and 6 crossing to the next.
 7. The landing page's "Explore gallery" link opens `/gallery`.
 
 ### Step 7: Document it
@@ -487,8 +440,8 @@ In `CLAUDE.md`:
   >   one layer and share every global the passage does not blend
   >   (`GALLERY_BLENDED_KEYS`); the test says which. The page has its own
   >   engine and never touches the store, except to read a shared scene from
-  >   the hash (`/gallery#<state>`). G in the editor opens the curated
-  >   sequence in a new tab. Gallery starts in standard range.
+  >   the hash (`/gallery#<state>`). The editor can reuse the same programme
+  >   in Play without navigating here. Gallery starts in standard range.
 
 **Verify**: `grep -c "/gallery" CLAUDE.md` → at least 2.
 
@@ -502,7 +455,7 @@ pnpm lint && pnpm test && pnpm build
 
 ## Test plan
 
-- `apps/editor/lib/gallery.test.ts` (new, 11 tests, provided): the programme
+- `apps/editor/lib/gallery.test.ts` (new, 12 tests, provided): the programme
   resolves in order; every room is blendable; the walk rests, advances, wraps,
   stays put without `advance` or with one room; a skip at rest starts a quick
   passage in either direction; a skip during a passage hurries it with no jump
@@ -521,7 +474,7 @@ pnpm lint && pnpm test && pnpm build
 ALL must hold:
 
 - [ ] `pnpm lint`, `pnpm test`, `pnpm build` exit 0
-- [ ] `apps/editor/lib/gallery.test.ts` exists and its 11 tests pass
+- [ ] `apps/editor/lib/gallery.test.ts` exists and its 12 tests pass
 - [ ] `grep -rn "realBloomAmount" packages --include=*.ts -l` prints only
       `packages/core/src/engine.ts`
 - [ ] `grep -rn "setInterval" apps/editor/app/gallery apps/editor/lib/gallery.ts`
@@ -562,10 +515,8 @@ Stop and report back (do not improvise) if:
   the frame's `hdrHeadroom` (which `blendRooms` already blends) and
   `lib/useHdrDisplay.ts`. It needs an HDR display to judge, so it is its own
   plan.
-- **Timing constants** (`GALLERY_HOLD_SECONDS` 80, `GALLERY_FADE_SECONDS` 30,
-  `GALLERY_SKIP_SECONDS` 6, `GALLERY_ARRIVAL_SECONDS` 8) are first guesses made
-  without sitting in front of it. Turrell's own cycles are slower. Tune them by
-  watching, on a real screen, in the dark.
+- **Timing** follows [008](008-immersive-experience.md). Compare the 30-second
+  cycle on a phone and a large display before tuning the shared constants.
 - **Adding a room**: add its preset id to `GALLERY_ROOM_IDS`. The test fails if
   it has more than one layer or a global that differs and is not blended; then
   either add that key to `GALLERY_BLENDED_KEYS` (numbers only) or leave the

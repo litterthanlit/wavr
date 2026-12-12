@@ -21,11 +21,11 @@ export const GALLERY_ROOM_IDS = [
 ] as const;
 
 /** Seconds spent in a room before the passage to the next begins. */
-export const GALLERY_HOLD_SECONDS = 80;
+export const GALLERY_HOLD_SECONDS = 24;
 /** Seconds a passage takes when the gallery moves on by itself. */
-export const GALLERY_FADE_SECONDS = 30;
+export const GALLERY_FADE_SECONDS = 6;
 /** Seconds a passage takes when the visitor asks for it. */
-export const GALLERY_SKIP_SECONDS = 6;
+export const GALLERY_SKIP_SECONDS = 4;
 /** Seconds the first room takes to come up out of the dark. */
 export const GALLERY_ARRIVAL_SECONDS = 8;
 

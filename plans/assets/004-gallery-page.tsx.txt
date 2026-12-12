@@ -196,8 +196,7 @@ export default function GalleryPage() {
             <p className="text-litt-small text-litt-fg-subtle">Wavr gallery</p>
             <h1 className="text-litt-display text-balance">Light, slowly.</h1>
             <p className="text-litt-reading text-litt-fg-muted">
-              A walk through rooms of light, each held for a minute or so. Best in a dark room, full screen, with
-              nothing else to do.
+              A walk through rooms of light, each flowing into the next. Best in a dark room, full screen.
             </p>
           </div>
           {error ? (
