@@ -13,7 +13,7 @@ import {
   type WavrSceneDocumentValue,
 } from "@wavr/schema";
 import type { GradientState } from "./store";
-import { KEYFRAMEABLE_PARAMS, type KeyframeParams } from "./timeline";
+import { timelineTracks, LAYER_KEYS, GLOBAL_KEYS, type Keyframe } from "./timeline";
 import { configToStorePatch, storeToConfig } from "./url-sync";
 
 export type StoreToSceneDocumentOptions = Omit<SceneDocumentFromConfigOptions, "performanceProfile"> & {
@@ -52,7 +52,7 @@ export interface SceneDocumentImportResult {
   patch: Partial<GradientState>;
 }
 
-const GLOBAL_TIMELINE_PATHS: Partial<Record<keyof KeyframeParams, string>> = {
+const GLOBAL_TIMELINE_PATHS: Record<typeof GLOBAL_KEYS[number], string> = {
   brightness: "globals.brightness",
   saturation: "globals.saturation",
   hueShift: "globals.hueShift",
@@ -60,96 +60,54 @@ const GLOBAL_TIMELINE_PATHS: Partial<Record<keyof KeyframeParams, string>> = {
   noiseIntensity: "postEffects.noise.params.intensity",
 };
 
-const LAYER_TIMELINE_PARAMS = new Set<keyof KeyframeParams>([
-  "speed",
-  "complexity",
-  "scale",
-  "distortion",
-]);
-
 function trackIdFromPath(path: string): string {
   const slug = path.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "");
   return `track-${slug}`;
 }
 
-function targetPathForParam(param: keyof KeyframeParams, activeLayerIndex: number): string | null {
-  if (LAYER_TIMELINE_PARAMS.has(param)) {
-    return `layers.layer-${activeLayerIndex + 1}.source.gradient.${param}`;
-  }
-  return GLOBAL_TIMELINE_PATHS[param] ?? null;
-}
-
 function timelineFromState(state: GradientState): WavrSceneDocumentValue["timeline"] {
-  const tracks: WavrSceneDocumentValue["timeline"]["tracks"] = [];
-  const sortedKeyframes = [...state.keyframes].sort((a, b) => a.time - b.time);
-
-  for (const param of KEYFRAMEABLE_PARAMS) {
-    const targetPath = targetPathForParam(param, state.activeLayerIndex);
-    if (!targetPath) continue;
-
-    const keyframes = sortedKeyframes.flatMap((keyframe) => {
-      const value = keyframe.params[param];
-      if (typeof value !== "number") return [];
-      return [{
-        time: Math.max(0, keyframe.time),
-        value,
-        easing: "ease" as const,
-      }];
-    });
-
-    if (keyframes.length === 0) continue;
-
-    tracks.push({
-      id: trackIdFromPath(targetPath),
-      targetPath,
-      valueType: "number",
-      keyframes,
-    });
-  }
-
   return {
     duration: Math.max(1, state.timelineDuration),
     playback: state.timelinePlaybackMode,
-    tracks,
+    tracks: timelineTracks(state.keyframes, state.activeLayerIndex).map(track => {
+      const targetPath = track.layer === undefined
+        ? GLOBAL_TIMELINE_PATHS[track.key]
+        : `layers.layer-${track.layer + 1}.source.gradient.${track.key}`;
+      return {
+        id: trackIdFromPath(targetPath),
+        targetPath,
+        valueType: "number",
+        keyframes: track.points.map(({ time, value }) => ({
+          time: Math.max(0, time), value, easing: "ease",
+        })),
+      };
+    }),
   };
 }
 
-function paramForTargetPath(path: string): keyof KeyframeParams | null {
-  const globalEntry = Object.entries(GLOBAL_TIMELINE_PATHS)
-    .find(([, targetPath]) => targetPath === path);
-  if (globalEntry) return globalEntry[0] as keyof KeyframeParams;
+function readTimeline(scene: WavrSceneDocumentValue) {
+  const byTime = new Map<number, Keyframe>();
+  let activeLayerIndex: number | undefined;
+  for (const { targetPath, keyframes } of scene.timeline.tracks) {
+    const global = GLOBAL_KEYS.find(key => GLOBAL_TIMELINE_PATHS[key] === targetPath);
+    const index = scene.layers.findIndex(layer => targetPath.startsWith(`layers.${layer.id}.source.gradient.`));
+    const local = LAYER_KEYS.find(key => targetPath === `layers.${scene.layers[index]?.id}.source.gradient.${key}`);
+    if (!global && (!local || index < 0)) continue;
 
-  const layerMatch = path.match(/^layers\.layer-\d+\.source\.gradient\.(speed|complexity|scale|distortion)$/);
-  return layerMatch ? layerMatch[1] as keyof KeyframeParams : null;
-}
-
-function activeLayerIndexFromTimeline(timeline: WavrSceneDocumentValue["timeline"]): number | undefined {
-  for (const track of timeline.tracks) {
-    const match = track.targetPath.match(/^layers\.layer-(\d+)\./);
-    if (!match) continue;
-    return Math.max(0, Number(match[1]) - 1);
-  }
-  return undefined;
-}
-
-function keyframesFromTimeline(timeline: WavrSceneDocumentValue["timeline"]) {
-  const byTime = new Map<number, KeyframeParams>();
-
-  for (const track of timeline.tracks) {
-    const param = paramForTargetPath(track.targetPath);
-    if (!param) continue;
-
-    for (const keyframe of track.keyframes) {
-      if (typeof keyframe.value !== "number") continue;
-      const params = byTime.get(keyframe.time) ?? {};
-      params[param] = keyframe.value;
-      byTime.set(keyframe.time, params);
+    for (const { time, value } of keyframes) {
+      if (typeof value !== "number") continue;
+      const frame: Keyframe = byTime.get(time) ?? { time, params: {} };
+      if (global) {
+        frame.params[global] = value;
+      } else if (local) {
+        activeLayerIndex ??= index;
+        const layers = frame.layers ??= {};
+        (layers[index] ??= {})[local] = value;
+      }
+      byTime.set(time, frame);
     }
   }
-
-  return [...byTime.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([time, params]) => ({ time, params }));
+  return { activeLayerIndex, keyframes: [...byTime.values()].sort((a, b) => a.time - b.time) };
 }
 
 export function storeToSceneDocument(
@@ -177,8 +135,7 @@ export function sceneDocumentToStorePatch(document: WavrSceneDocumentValue): Par
   const parsed = parseSceneDocument(document);
   const config = GradientConfig.parse(gradientConfigFromSceneDocument(parsed));
   const patch = configToStorePatch(config);
-  const keyframes = keyframesFromTimeline(parsed.timeline);
-  const activeLayerIndex = activeLayerIndexFromTimeline(parsed.timeline);
+  const { keyframes, activeLayerIndex } = readTimeline(parsed);
 
   patch.timelineEnabled = keyframes.length > 0;
   patch.timelineDuration = parsed.timeline.duration;

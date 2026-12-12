@@ -48,9 +48,9 @@ Ship each row independently where possible. Record the PR beside each completed 
 
 ### B · Repair motion and make sharing predictable
 
-**Reproduce** in a fresh editor with **Projects → Import JSON** and [the Aperture test scene](assets/008-aperture-scale.json). Pause, seek to 0, 4 and 8 seconds, then play from zero. The test scene reduces the audit export to its scale track and rounds the second keyframe to 8s.
+**Regression check** in a fresh editor with **Projects → Import JSON** and [the Aperture test scene](assets/008-aperture-scale.json). Pause, seek to 0, 4 and 8 seconds, then play from zero. The test scene reduces the audit export to its scale track and rounds the second keyframe to 8s.
 
-| Seconds | Expected Scale | Current value sent to the shader |
+| Seconds | Expected Scale | Before B1 |
 | ---: | ---: | ---: |
 | 0 | 1.15× | 0.20× |
 | 4 | 0.675× | 0.20× |
@@ -60,11 +60,11 @@ The browser showed the small opening even after seeking back to zero. A separate
 
 **B1 · Render the sampled frame**
 
-- [ ] Add a failing test around [applyTimeline](../apps/editor/lib/frame-state.ts) and the [layer uniforms](../packages/core/src/engine.ts#L1839-L1842). The sampler writes Scale at the top level, while the engine reads `layer.scale`. Test the recorded `u_scale` for all three times.
-- [ ] Bind each layer track to its target at authoring or import. Preserve that identity through selection, reorder, undo and [JSON round trips](../apps/editor/lib/scene-document.ts). The current importer groups values by time alone. Test two layers keyed at the same time. Keep global effects separate.
-- [ ] Apply speed, complexity, scale and distortion to a copy of the target layer. Sample on paused seeks as well as playback in [createFrameSource](../apps/editor/lib/frame-state.ts). Keep base edits separate from sampled values. Verify that changing a paused value and adding a keyframe still works.
+- [x] Record the Aperture shader’s `u_scale` at all three times in [timeline-render.test.ts](../apps/editor/lib/timeline-render.test.ts). Paused seeks, playback and capture sampling now match the expected column.
+- [x] Bind layer tracks at authoring or import. Preserve simultaneous keys through selection, reorder, undo, removal and scene JSON round trips. Sample global effects independently.
+- [x] Apply speed, complexity, scale and distortion to copies of targeted layers. Keep base edits separate until the artist adds a keyframe. Cover Loop, Bounce and Once boundaries.
 
-**Pass** when the table matches during paused seeks, playback in both modes and capture, only the targeted layer changes, and Loop, Bounce and Once still behave at their boundaries.
+Manual check still pending. Import the scene above and compare the visible opening while seeking and playing. Repeat in immersive Play once A lands.
 
 **B2 · Make links and exports predictable**
 
