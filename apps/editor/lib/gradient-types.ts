@@ -28,6 +28,11 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
     description: `Light pouring in from every edge of the frame round a dark core. ${LIGHT_FIELD_PALETTE_ROLES.cove}`,
   },
   {
+    value: "chamber",
+    label: "Chamber",
+    description: `A room lit by an opening in its far wall. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
+  },
+  {
     value: "halo",
     label: "Halo",
     description: "A ring of light in a dark room. Colours run from the room to the hottest light.",

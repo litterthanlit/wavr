@@ -124,6 +124,43 @@ export const emberCove: GradientConfig = {
   realBloomEnabled: false,
 };
 
+// A room of rose light: an opening in the far wall, pale at its rim, lights
+// the walls beside it and lies mirrored on the floor.
+export const chamber: GradientConfig = {
+  layers: [{
+    type: "chamber",
+    colors: LIGHT_FIELD_PALETTES.chamber,
+    speed: 0.5,
+    complexity: 5,
+    scale: 1,
+    distortion: 0.3,
+    softness: 0.5,
+  }],
+  grain: 0,
+  toneMapMode: 0,
+  colorProfile: "display-p3",
+  hdrHeadroom: 1.5,
+  realBloomEnabled: false,
+};
+
+// The far wall is all sky: a field of blue light at the end of a coved room.
+export const skyChamber: GradientConfig = {
+  layers: [{
+    type: "chamber",
+    colors: [[0.027, 0.039, 0.122], [0.145, 0.314, 1], [0.353, 0.549, 1], [0.851, 0.929, 1]],
+    speed: 0.5,
+    complexity: 8,
+    scale: 1.1,
+    distortion: 0.5,
+    softness: 0.7,
+  }],
+  grain: 0,
+  toneMapMode: 0,
+  colorProfile: "display-p3",
+  hdrHeadroom: 1,
+  realBloomEnabled: false,
+};
+
 // A loop of rose light in a dark, hazy room; its ends burn white.
 export const halo: GradientConfig = {
   layers: [{
