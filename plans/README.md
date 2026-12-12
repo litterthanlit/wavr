@@ -1,5 +1,11 @@
 # Implementation Plans
 
+**Start with [008 · Immersive viewing and reliable motion](008-immersive-experience.md)**
+for the December audit, the proposed delivery order and a reproducible timeline
+case. It coordinates plans 003–007 and revises how 004 opens from the editor.
+
+## Original scope
+
 Written on 2026-11-10 against commit `e7b88af`, for one request: make Wavr able
 to produce the look of a reference clip, a rounded card that glows from its
 edges round a dark core ("smooth, James Turrell-esque") and holds that look
@@ -20,6 +26,7 @@ and update your row when done.
 | [005](005-gallery-hdr.md) | The gallery's light is brighter than white on an HDR screen | P1 | S | 004 | TODO |
 | [006](006-chamber-pointer-eye.md) | In Chamber, the pointer is your head | P2 | S | 003 | TODO |
 | [007](007-gallery-sound.md) | The gallery can be heard: a held chord per room, off unless asked for | P3 | S | 004 | TODO |
+| [008](008-immersive-experience.md) | Immersive viewing, timeline playback, sharing and mobile controls | P1 | L | A, B and D can start now | TODO |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale — finding fixed independently or approach abandoned)
 

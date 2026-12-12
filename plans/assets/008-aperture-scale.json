@@ -1,0 +1,134 @@
+{
+  "version": "wavr.scene.v1",
+  "meta": {
+    "name": "Aperture scale test"
+  },
+  "canvas": {
+    "width": 1305,
+    "height": 897,
+    "colorSpace": "display-p3",
+    "background": "transparent"
+  },
+  "globals": {
+    "colorSpace": "linear",
+    "brightness": 1,
+    "saturation": 1,
+    "grain": 0.03,
+    "vignette": 0,
+    "chromaticAberration": 0,
+    "hueShift": 0,
+    "radialBlur": 0,
+    "mouseReact": 0.5,
+    "oklabEnabled": true,
+    "toneMapMode": 0,
+    "hdrHeadroom": 1.5
+  },
+  "assets": {},
+  "layers": [
+    {
+      "id": "layer-1",
+      "name": "Layer 1",
+      "kind": "shader",
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "blendMode": "normal",
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "source": {
+        "kind": "gradient",
+        "gradient": {
+          "type": "aperture",
+          "colors": [
+            [
+              0.253,
+              0.261,
+              0.41
+            ],
+            [
+              0.392,
+              0.506,
+              1
+            ],
+            [
+              0.625,
+              0.509,
+              0.998
+            ],
+            [
+              0.827,
+              0.568,
+              0.998
+            ],
+            [
+              0.864,
+              0.732,
+              1
+            ]
+          ],
+          "speed": 0.3,
+          "complexity": 2,
+          "scale": 0.2,
+          "distortion": 0.12,
+          "softness": 0.9,
+          "fill": 0.5,
+          "focus": 0.5,
+          "opacity": 1,
+          "blendMode": "normal",
+          "depth": 0
+        }
+      },
+      "effects": []
+    }
+  ],
+  "postEffects": [
+    {
+      "id": "realBloom",
+      "type": "realBloom",
+      "enabled": true,
+      "params": {
+        "enabled": true
+      }
+    },
+    {
+      "id": "deband",
+      "type": "deband",
+      "enabled": true,
+      "params": {
+        "enabled": true,
+        "strength": 1
+      }
+    }
+  ],
+  "timeline": {
+    "duration": 10,
+    "playback": "loop",
+    "tracks": [
+      {
+        "id": "track-layers-layer-1-source-gradient-scale",
+        "targetPath": "layers.layer-1.source.gradient.scale",
+        "valueType": "number",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 1.15,
+            "easing": "ease"
+          },
+          {
+            "time": 8,
+            "value": 0.2,
+            "easing": "ease"
+          }
+        ]
+      }
+    ]
+  },
+  "interactions": [],
+  "exportProfiles": [],
+  "performanceProfile": "auto"
+}
