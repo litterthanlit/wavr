@@ -352,6 +352,22 @@ describe("lazy URL codec", () => {
     vi.restoreAllMocks();
   });
 
+  it("ignores playhead ticks but writes edits that also seek", async () => {
+    const { replaceState } = stubWindow("");
+    const { sync, store } = await freshModules();
+    const dispose = sync.initializeUrlSync();
+    try {
+      store.getState().setTimelinePosition(2);
+      await sync.__flushForTests();
+      expect(replaceState).not.toHaveBeenCalled();
+      store.setState({ brightness: 1.2, timelinePosition: 3 });
+      await sync.__flushForTests();
+      expect(replaceState).toHaveBeenCalledOnce();
+    } finally {
+      dispose();
+    }
+  });
+
   it("applies an empty hash synchronously without loading the codec", async () => {
     stubWindow("");
     const { sync, store } = await freshModules();

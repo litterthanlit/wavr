@@ -8,7 +8,8 @@
  * editor page.
  */
 
-import { useGradientStore, canUndo, canRedo, GradientState, type PerformanceMode } from "./store";
+import { useGradientStore, canUndo, canRedo, type GradientState } from "./store";
+import type { PerformanceMode } from "./performance-settings";
 import { copyShareUrl } from "./url";
 import { PRESETS } from "./presets";
 import { MAX_LAYERS } from "@wavr/core";

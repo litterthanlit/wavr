@@ -15,21 +15,25 @@ interface CustomGLSLPanelProps {
 }
 
 export default function CustomGLSLPanel({ engineRef }: CustomGLSLPanelProps) {
-  const store = useGradientStore();
-  const [code, setCode] = useState(store.customGLSL ?? DEFAULT_TEMPLATE);
+  const [code, setCode] = useState(() => useGradientStore.getState().customGLSL ?? DEFAULT_TEMPLATE);
   const [status, setStatus] = useState<{ ok: boolean; message: string }>({ ok: true, message: "Ready" });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync store → local state when store changes externally (e.g., project load)
   useEffect(() => {
-    const unsub = useGradientStore.subscribe((state) => {
-      if (state.customGLSL === null && code !== DEFAULT_TEMPLATE) {
+    const unsub = useGradientStore.subscribe((state, previous) => {
+      if (state.customGLSL === previous.customGLSL) return;
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (state.customGLSL === null) {
         setCode(DEFAULT_TEMPLATE);
         setStatus({ ok: true, message: "Ready" });
       }
     });
-    return unsub;
-  }, [code]);
+    return () => {
+      unsub();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
 
   const compile = useCallback((newCode: string) => {
     const engine = engineRef.current;
@@ -38,7 +42,7 @@ export default function CustomGLSLPanel({ engineRef }: CustomGLSLPanelProps) {
     if (!newCode.trim()) {
       const result = engine.setCustomShader(null);
       if (result.success) {
-        useGradientStore.getState().set({ customGLSL: null } as Partial<ReturnType<typeof useGradientStore.getState>>);
+        useGradientStore.getState().set({ customGLSL: null });
         setStatus({ ok: true, message: "Ready" });
       }
       return;
@@ -46,7 +50,7 @@ export default function CustomGLSLPanel({ engineRef }: CustomGLSLPanelProps) {
 
     const result = engine.setCustomShader(newCode);
     if (result.success) {
-      useGradientStore.getState().set({ customGLSL: newCode } as Partial<ReturnType<typeof useGradientStore.getState>>);
+      useGradientStore.getState().set({ customGLSL: newCode });
       setStatus({ ok: true, message: "Compiled OK" });
     } else {
       setStatus({ ok: false, message: result.error ?? "Unknown error" });
@@ -60,11 +64,12 @@ export default function CustomGLSLPanel({ engineRef }: CustomGLSLPanelProps) {
   };
 
   const handleReset = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
     setCode(DEFAULT_TEMPLATE);
     const engine = engineRef.current;
     if (engine) {
       engine.setCustomShader(null);
-      useGradientStore.getState().set({ customGLSL: null } as Partial<ReturnType<typeof useGradientStore.getState>>);
+      useGradientStore.getState().set({ customGLSL: null });
     }
     setStatus({ ok: true, message: "Ready" });
   };

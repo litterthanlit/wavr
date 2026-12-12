@@ -320,7 +320,8 @@ describe("render loop and the pointer", () => {
     });
     const setupResult = setup();
     let current = state;
-    setupResult.engine.startLoop(() => current);
+    const sample = vi.fn(() => current);
+    setupResult.engine.startLoop(sample);
     /** Runs `count` animation frames `ms` apart and returns how many of them drew. */
     const run = (count: number, ms = 1000 / 60 + 0.5) => {
       let drew = 0;
@@ -332,12 +333,21 @@ describe("render loop and the pointer", () => {
       }
       return drew;
     };
-    return { ...setupResult, run, setState: (next: EngineState) => { current = next; } };
+    return { ...setupResult, run, sample, setState: (next: EngineState) => { current = next; } };
   }
 
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("samples only frames admitted by the frame rate cap", () => {
+    const { run, engine, sample } = loopSetup(stateWith({ playing: true }));
+    engine.setMaxFrameRate(30);
+    sample.mockClear();
+    expect(run(120, 10)).toBe(30);
+    expect(sample).toHaveBeenCalledTimes(30);
+    expect(engine.getElapsedTime()).toBeCloseTo(1.2);
   });
 
   it("paused: draws the first frame (startLoop draws it at once), then idles", () => {

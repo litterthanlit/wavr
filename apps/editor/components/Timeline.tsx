@@ -1,7 +1,8 @@
 "use client";
 
 import { useGradientStore } from "@/lib/store";
-import { PlaybackMode } from "@/lib/timeline";
+import { useEditorFields } from "@/lib/useEditorFields";
+import type { PlaybackMode } from "@/lib/timeline";
 import { Button } from "@/components/litt/button";
 import { PlusIcon, XIcon } from "@/components/litt/icons";
 import Segmented from "@/components/ui/Segmented";
@@ -15,8 +16,23 @@ const MODE_OPTIONS: { value: PlaybackMode; label: string }[] = [
 
 const DURATION_OPTIONS = [5, 10, 20, 30].map((s) => ({ value: String(s), label: `${s}s` }));
 
+// Playback only moves these two elements. Keep the markers and controls
+// independent of the cursor, even for long, densely keyed projects.
+function TimeReadout({ duration }: { duration: number }) {
+  const seconds = useGradientStore(state => state.timelinePosition.toFixed(1));
+  return <span className="text-litt-caption font-normal text-litt-fg-subtle tabular-nums">{seconds}s / {duration}s</span>;
+}
+
+function Playhead({ duration }: { duration: number }) {
+  const position = useGradientStore(state => state.timelinePosition);
+  return <div className="absolute top-0 bottom-0 w-0.5 bg-litt-fg z-10" style={{ left: `${position / duration * 100}%` }} />;
+}
+
 export default function Timeline() {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "timelineEnabled", "timelineDuration", "timelinePlaybackMode", "keyframes",
+    "addKeyframe", "removeKeyframe", "setTimelineDuration", "setTimelinePlaybackMode", "setTimelinePosition", "toggleTimeline",
+  );
 
   if (!store.timelineEnabled) {
     return (
@@ -28,11 +44,7 @@ export default function Timeline() {
     );
   }
 
-  const keyframes = store.keyframes as import("@/lib/timeline").Keyframe[];
-  const timelinePosition = store.timelinePosition as number;
-  const timelineDuration = store.timelineDuration as number;
-  const timelinePlaybackMode = store.timelinePlaybackMode as PlaybackMode;
-  const progress = (timelinePosition / timelineDuration) * 100;
+  const { keyframes, timelineDuration, timelinePlaybackMode } = store;
 
   return (
     <div className="border-t border-litt-line bg-litt-surface-1 shrink-0">
@@ -45,9 +57,7 @@ export default function Timeline() {
         <Button size="sm" variant="ghost" icon={<PlusIcon />} onClick={store.addKeyframe}>
           Keyframe
         </Button>
-        <span className="text-litt-caption font-normal text-litt-fg-subtle tabular-nums">
-          {timelinePosition.toFixed(1)}s / {timelineDuration}s
-        </span>
+        <TimeReadout duration={timelineDuration} />
         <div className="flex-1" />
         <div className="w-56">
           <Segmented label="Playback" value={timelinePlaybackMode} options={MODE_OPTIONS} onChange={store.setTimelinePlaybackMode} />
@@ -74,11 +84,7 @@ export default function Timeline() {
             store.setTimelinePosition(x * timelineDuration);
           }}
         >
-          {/* Playhead */}
-          <div
-            className="absolute top-0 bottom-0 w-0.5 bg-litt-fg z-10"
-            style={{ left: `${progress}%` }}
-          />
+          <Playhead duration={timelineDuration} />
 
           {/* Keyframe markers */}
           {keyframes.map((kf, i) => {

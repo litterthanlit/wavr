@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { pickFields } from "./pick-fields";
 import { LayerParams, BlendMode, ColorProfile, createLayer, MAX_LAYERS } from "@wavr/core";
 import { Keyframe, KeyframeParams, PlaybackMode, KEYFRAMEABLE_PARAMS, interpolateKeyframes } from "./timeline";
 import { defaultSoftnessForType, lookPatch, randomLook } from "./gradient-types";
@@ -19,69 +20,7 @@ import {
 // should produce a back-history entry, continuous `set` should not.
 import { markPushPoint } from "./url-sync";
 
-export type PerformanceMode = "auto" | "quality" | "battery";
-
-/**
- * How sharp the layers are drawn (GradientEngine.setRenderScale): a fixed
- * fraction of the canvas, or one the engine adapts between 1 and `minScale`
- * to hold `targetFps`. The global effects and exports are always full size.
- * The floor stays at 0.6 because masks and text masks are drawn at this scale
- * too (the engine keeps text masks at 0.8 or above), and below that edges that
- * are hard in the gradient start to show steps.
- */
-export type RenderScaleSetting =
-  | { mode: "fixed"; scale: number }
-  | { mode: "adaptive"; minScale: number; targetFps: number };
-
-export interface EditorPerformanceSettings {
-  maxPixelRatio: number;
-  maxFrameRate: number;
-  renderScale: RenderScaleSetting;
-  sceneDprCap: number;
-  sceneMaxFps: number;
-  realBloom: "preserve" | "off";
-  particleScale: number;
-  powerPreference: WebGLPowerPreference;
-}
-
-export function getEditorPerformanceSettings(mode: PerformanceMode): EditorPerformanceSettings {
-  switch (mode) {
-    case "quality":
-      return {
-        maxPixelRatio: 2,
-        maxFrameRate: 60,
-        renderScale: { mode: "fixed", scale: 1 },
-        sceneDprCap: 2,
-        sceneMaxFps: 60,
-        realBloom: "preserve",
-        particleScale: 1,
-        powerPreference: "high-performance",
-      };
-    case "battery":
-      return {
-        maxPixelRatio: 1,
-        maxFrameRate: 30,
-        renderScale: { mode: "fixed", scale: 0.75 },
-        sceneDprCap: 1,
-        sceneMaxFps: 30,
-        realBloom: "off",
-        particleScale: 0.45,
-        powerPreference: "low-power",
-      };
-    case "auto":
-    default:
-      return {
-        maxPixelRatio: 1.5,
-        maxFrameRate: 45,
-        renderScale: { mode: "adaptive", minScale: 0.6, targetFps: 45 },
-        sceneDprCap: 1.5,
-        sceneMaxFps: 45,
-        realBloom: "preserve",
-        particleScale: 1,
-        powerPreference: "low-power",
-      };
-  }
-}
+import type { PerformanceMode } from "./performance-settings";
 
 export interface GradientState {
   // Layers
@@ -238,21 +177,12 @@ export interface GradientState {
   setTimelinePlaybackMode: (mode: PlaybackMode) => void;
 }
 
-// Keys excluded from undo snapshots
-const HISTORY_EXCLUDE_KEYS: (keyof GradientState)[] = [
-  "playing", "set", "setDiscrete", "commitSet", "setColor", "addColor", "removeColor",
-  "loadPreset", "setLook", "randomize", "undo", "redo",
-  "addLayer", "removeLayer", "selectLayer", "setLayerParam", "setLayerOpacity",
-  "setLayerBlendMode", "toggleLayerVisibility", "moveLayer",
-  "setLayerImage",
-  "setScene3D", "addSceneObject", "updateSceneObject", "removeSceneObject",
-  "selectSceneObject", "addParticleField", "updateParticleField", "removeParticleField",
-  "toggleTimeline", "addKeyframe", "removeKeyframe", "setTimelinePosition",
-  "setTimelineDuration", "setTimelinePlaybackMode",
-  // Derived fields
+// These legacy top-level controls mirror the active layer. Only the layer
+// belongs in history. Actions are filtered by type when taking a snapshot.
+const LAYER_FIELDS = [
   "gradientType", "speed", "complexity", "scale", "distortion", "softness", "fill", "focus", "colors",
-  "customGLSL",
-];
+] as const satisfies readonly (keyof GradientState & keyof LayerParams)[];
+const HISTORY_EXCLUDE_KEYS = new Set<keyof GradientState>(["playing", "customGLSL", ...LAYER_FIELDS]);
 
 type Snapshot = Record<string, unknown>;
 
@@ -268,7 +198,7 @@ function deepCopyLayers(layers: LayerParams[]): LayerParams[] {
 function takeSnapshot(state: GradientState): Snapshot {
   const snap: Record<string, unknown> = {};
   for (const key of Object.keys(state) as (keyof GradientState)[]) {
-    if (HISTORY_EXCLUDE_KEYS.includes(key) || typeof state[key] === "function") continue;
+    if (HISTORY_EXCLUDE_KEYS.has(key) || typeof state[key] === "function") continue;
     const val = state[key];
     if (key === "layers") {
       snap[key] = deepCopyLayers(val as LayerParams[]);
@@ -310,20 +240,8 @@ function getActiveLayer(state: { layers: LayerParams[]; activeLayerIndex: number
   return state.layers[state.activeLayerIndex] ?? state.layers[0];
 }
 
-// Derive active layer fields for backward compatibility
 function deriveActiveLayerFields(layers: LayerParams[], activeLayerIndex: number) {
-  const layer = layers[activeLayerIndex] ?? layers[0];
-  return {
-    gradientType: layer.gradientType,
-    speed: layer.speed,
-    complexity: layer.complexity,
-    scale: layer.scale,
-    distortion: layer.distortion,
-    softness: layer.softness,
-    fill: layer.fill,
-    focus: layer.focus,
-    colors: layer.colors,
-  };
+  return pickFields(layers[activeLayerIndex] ?? layers[0], LAYER_FIELDS);
 }
 
 const initialLayer = createLayer(INITIAL_LAYER_PARAMS);
@@ -425,41 +343,20 @@ function flushPending() {
   }
 }
 
-// Map layer param keys to top-level state keys for backward compatibility
-const LAYER_PARAM_KEYS: (keyof LayerParams)[] = [
-  "gradientType", "speed", "complexity", "scale", "distortion", "softness", "fill", "focus", "colors",
-];
+/** Convert a flat edit into one atomic update for the controls and renderer.
+ * Global edits retain the layer array so layer subscribers can stay idle. */
+function editorPatch(state: GradientState, patch: Partial<GradientState>): Partial<GradientState> {
+  const keys = LAYER_FIELDS.filter(key => Object.hasOwn(patch, key));
+  if (!keys.length) return patch;
 
-function applyToActiveLayer(
-  state: GradientState,
-  partial: Partial<GradientState>,
-  rawSet: (p: Partial<GradientState>) => void,
-) {
-  const layerUpdates: Partial<LayerParams> = {};
-  const globalUpdates: Partial<GradientState> = {};
-  let hasLayerUpdates = false;
-
-  for (const [key, value] of Object.entries(partial)) {
-    if (LAYER_PARAM_KEYS.includes(key as keyof LayerParams)) {
-      layerUpdates[key as keyof LayerParams] = value as never;
-      hasLayerUpdates = true;
-    } else {
-      (globalUpdates as Record<string, unknown>)[key] = value;
-    }
+  const changes = pickFields(patch, keys);
+  if (patch.gradientType && patch.softness === undefined) {
+    changes.softness = defaultSoftnessForType(patch.gradientType);
   }
-
-  if (hasLayerUpdates) {
-    if (layerUpdates.gradientType && layerUpdates.softness === undefined) {
-      layerUpdates.softness = defaultSoftnessForType(layerUpdates.gradientType);
-    }
-    const newLayers = state.layers.map((l, i) =>
-      i === state.activeLayerIndex ? { ...l, ...layerUpdates } : l
-    );
-    globalUpdates.layers = newLayers;
-    Object.assign(globalUpdates, deriveActiveLayerFields(newLayers, state.activeLayerIndex));
-  }
-
-  rawSet(globalUpdates);
+  const layers = state.layers.slice();
+  const index = state.activeLayerIndex;
+  layers[index] = { ...layers[index], ...changes };
+  return { ...patch, layers, ...deriveActiveLayerFields(layers, index) };
 }
 
 export const useGradientStore = create<GradientState>((rawSet) => ({
@@ -469,7 +366,7 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     if (pendingSnapshot === null) {
       pendingSnapshot = takeSnapshot(useGradientStore.getState());
     }
-    applyToActiveLayer(useGradientStore.getState(), partial, rawSet);
+    rawSet(editorPatch(useGradientStore.getState(), partial));
   },
 
   commitSet: () => {
@@ -482,7 +379,7 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     flushPending();
     const current = useGradientStore.getState();
     pushHistory(takeSnapshot(current));
-    applyToActiveLayer(current, partial, rawSet);
+    rawSet(editorPatch(current, partial));
   },
 
   setColor: (index, color) => {
@@ -562,30 +459,8 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
       return;
     }
 
-    // Presets apply to the active layer's gradient params + global effects
-    const layerUpdates: Partial<LayerParams> = {};
-    const globalUpdates: Partial<GradientState> = {};
-    for (const [key, value] of Object.entries(preset)) {
-      if (LAYER_PARAM_KEYS.includes(key as keyof LayerParams)) {
-        layerUpdates[key as keyof LayerParams] = value as never;
-      } else {
-        (globalUpdates as Record<string, unknown>)[key] = value;
-      }
-    }
-    if (globalUpdates.scene3D) {
-      globalUpdates.scene3D = cloneScene3D(globalUpdates.scene3D);
-    }
-    if (layerUpdates.gradientType && layerUpdates.softness === undefined) {
-      layerUpdates.softness = defaultSoftnessForType(layerUpdates.gradientType);
-    }
-    const newLayers = current.layers.map((l, i) =>
-      i === current.activeLayerIndex ? { ...l, ...layerUpdates } : l
-    );
-    rawSet({
-      ...globalUpdates,
-      layers: newLayers,
-      ...deriveActiveLayerFields(newLayers, current.activeLayerIndex),
-    });
+    const patch = preset.scene3D ? { ...preset, scene3D: cloneScene3D(preset.scene3D) } : preset;
+    rawSet(editorPatch(current, patch));
   },
 
   setLook: (type) => {
@@ -886,7 +761,8 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   setTimelinePosition: (time) => {
-    rawSet({ timelinePosition: Math.max(0, time) });
+    const position = Math.max(0, time);
+    if (position !== useGradientStore.getState().timelinePosition) rawSet({ timelinePosition: position });
   },
 
   setTimelineDuration: (duration) => {

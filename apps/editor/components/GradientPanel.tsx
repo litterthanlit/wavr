@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
 import { useGradientStore } from "@/lib/store";
+import { useEditorFields } from "@/lib/useEditorFields";
+import React, { useState } from "react";
 import Select from "@/components/ui/Select";
 import Slider from "@/components/ui/Slider";
 import { em, px, radiansAsDegrees, times } from "@/lib/units";
@@ -201,7 +202,11 @@ function ShapeMaskControls({
 }
 
 export default function GradientPanel() {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "layers", "activeLayerIndex", "colorProfile", "colors", "oklabEnabled",
+    "gradientType", "complexity", "distortion", "fill", "focus", "scale", "softness", "speed",
+    "commitSet", "removeColor", "set", "setColor", "setDiscrete", "setLayerImage", "setLayerParam", "setLook",
+  );
   const activeLayer = store.layers[store.activeLayerIndex];
   const isImageType = store.gradientType === "image";
   const [selectedStop, setSelectedStop] = useState(0);

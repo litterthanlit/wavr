@@ -1,6 +1,6 @@
 "use client";
 
-import { useGradientStore } from "@/lib/store";
+import { useEditorFields } from "@/lib/useEditorFields";
 import { MAX_LAYERS, BlendMode, LayerParams } from "@wavr/core";
 import Slider from "@/components/ui/Slider";
 import { LazyCombobox } from "@/components/lazy";
@@ -69,7 +69,10 @@ const BLEND_GROUPS: { label: string; options: { value: BlendMode; label: string 
 const BLEND_MODES = BLEND_GROUPS.flatMap((group) => group.options);
 
 export default function LayerPanel() {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "activeLayerIndex", "colorProfile", "layers", "parallaxEnabled",
+    "addLayer", "commitSet", "removeLayer", "selectLayer", "set", "setLayerBlendMode", "setLayerOpacity", "toggleLayerVisibility",
+  );
 
   return (
     <div className="flex flex-col gap-3 p-4">

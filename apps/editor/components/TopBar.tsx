@@ -58,8 +58,10 @@ function Tooltips({ children }: { children: ReactElement }) {
 }
 
 export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPalette }: TopBarProps) {
-  const store = useGradientStore();
-  const { playing, randomize, set, undo, redo } = store;
+  const playing = useGradientStore(state => state.playing);
+  const undoEnabled = useGradientStore(canUndo);
+  const redoEnabled = useGradientStore(canRedo);
+  const { randomize, set, undo, redo } = useGradientStore.getState();
   const { theme, cycleTheme } = useTheme();
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -78,12 +80,12 @@ export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPa
           <span className="topbar-logo mr-1 text-litt-body font-litt-title text-litt-fg">Wavr</span>
           <div className="topbar-divider" />
           <Tip label="Undo" shortcut="⌘Z">
-            <Button iconOnly size="sm" variant="ghost" onClick={undo} disabled={!canUndo()} aria-label="Undo">
+            <Button iconOnly size="sm" variant="ghost" onClick={undo} disabled={!undoEnabled} aria-label="Undo">
               <UndoIcon />
             </Button>
           </Tip>
           <Tip label="Redo" shortcut="⇧⌘Z">
-            <Button iconOnly size="sm" variant="ghost" onClick={redo} disabled={!canRedo()} aria-label="Redo">
+            <Button iconOnly size="sm" variant="ghost" onClick={redo} disabled={!redoEnabled} aria-label="Redo">
               <RedoIcon />
             </Button>
           </Tip>
@@ -158,7 +160,7 @@ export default function TopBar({ onExport, onShowShortcuts, onProjects, onOpenPa
               variant="ghost"
               icon={linkCopied ? <CheckIcon /> : <LinkIcon />}
               onClick={async () => {
-                await copyShareUrl(store);
+                await copyShareUrl(useGradientStore.getState());
                 setLinkCopied(true);
                 setTimeout(() => setLinkCopied(false), 2000);
               }}

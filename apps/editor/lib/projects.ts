@@ -1,4 +1,5 @@
-import { GradientState, type PerformanceMode } from "./store";
+import type { GradientState } from "./store";
+import type { PerformanceMode } from "./performance-settings";
 import { ColorProfile, LayerParams, RETIRED_GLOBALS, currentGradientType } from "@wavr/core";
 import { Keyframe, PlaybackMode } from "./timeline";
 import { cloneScene3D, type Scene3DState } from "./scene3d";

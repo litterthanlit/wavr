@@ -1,6 +1,8 @@
 "use client";
 
+import { useEditorFields } from "@/lib/useEditorFields";
 import type { ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useGradientStore } from "@/lib/store";
 import Section from "@/components/ui/Section";
 import Toggle from "@/components/ui/Toggle";
@@ -26,10 +28,12 @@ function Caption({ children, live }: { children: ReactNode; live?: boolean }) {
 }
 
 export default function EffectsPanel() {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "commitSet", "grain", "hdrHeadroom", "mouseReact", "realBloomEnabled", "set", "setDiscrete",
+  );
   const hdrDisplay = useHdrDisplay();
   const hdrStatus = useHdrStatus();
-  const extras = sceneExtrasOn(store);
+  const extras = useGradientStore(useShallow(sceneExtrasOn));
   const commit = () => store.commitSet();
   // The sliders stop above zero: off belongs to the switch, and a slider that
   // reached zero would unmount mid-drag.

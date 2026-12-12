@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { Canvas as R3FCanvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { attachPointer } from "@wavr/core";
-import { getEditorPerformanceSettings, useGradientStore } from "@/lib/store";
+import { useGradientStore } from "@/lib/store";
+import { getEditorPerformanceSettings } from "@/lib/performance-settings";
 import type { ParticleField, Scene3DState, SceneObject3D } from "@/lib/scene3d";
 
 interface Scene3DCanvasProps {
