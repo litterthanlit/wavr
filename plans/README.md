@@ -24,7 +24,7 @@ and update your row when done.
 | [002](002-redraw-on-resize.md) | A Wavr canvas never shows a blank frame while it is resized | P1 | S | — | DONE (commits `07916f8`, `2acceab`, `5264728`; reviewed) |
 | [003](003-chamber-light-field.md) | Wavr has a Chamber look: a room of light, seen in depth | P1 | M | — | Implemented, real GPU check pending |
 | [004](004-gallery-mode.md) | Shared room transitions and the public gallery | P1 | M | — (gains two rooms from 003) | TODO |
-| [005](005-gallery-hdr.md) | The gallery's light is brighter than white on an HDR screen | P1 | S | 004 | TODO |
+| [005](005-gallery-hdr.md) | The gallery's light is brighter than white on an HDR screen | P1 | S | 004 | Editor Gallery implemented, physical HDR check pending |
 | [006](006-chamber-pointer-eye.md) | In Chamber, the pointer is your head | P2 | S | 003 | Implemented, real GPU check pending |
 | [007](007-gallery-sound.md) | The gallery can be heard: a held chord per room, off unless asked for | P3 | S | 004 | TODO |
 | [008](008-immersive-experience.md) | Edit → Play → Gallery, motion, sharing and mobile controls | P1 | L | A, B1 and D can start now | TODO |

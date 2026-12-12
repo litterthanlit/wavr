@@ -91,6 +91,8 @@ export class Gallery {
     return () => { this.listeners.delete(listener); };
   };
   snapshot = () => this.status;
+  // Warm up the output during the first hold, even for an SDR edit.
+  wantsHdr = () => this.rooms.some(room => room.state.hdrHeadroom > 0);
   showingEdit = () => this.overlay > 0;
 
   private publish(status: GalleryStatus) {
@@ -233,7 +235,7 @@ export class Gallery {
       const mix = easePassage(this.elapsed / this.fade);
       this.overlay = local ? 1 - mix : 0;
       const frame = local
-        ? { ...next.state, outgoingWeight: 1 - mix, hdrHeadroom: Math.max(base.hdrHeadroom, next.state.hdrHeadroom) }
+        ? { ...next.state, outgoingWeight: 1 - mix }
         : blendRooms(base, next.state, mix);
       return this.present(frame, edit);
     } catch {

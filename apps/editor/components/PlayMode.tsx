@@ -5,6 +5,7 @@ import type { Gallery } from "@/lib/gallery";
 import type { Preview } from "@/lib/frame-state";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, PauseIcon, PlayIcon } from "@/components/litt/icons";
 import { usePlaySound } from "./usePlaySound";
+import { useHdrStatus } from "@/lib/hdr-status";
 import "./play-mode.css";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -85,6 +86,7 @@ interface PlayControlsProps {
 
 export function PlayControls({ preview, exit, toggle, pulse, gallery, toggleGallery }: PlayControlsProps) {
   const room = useSyncExternalStore(gallery.subscribe, gallery.snapshot, gallery.snapshot);
+  const hdr = useHdrStatus() === "on";
   const failed = room.phase === "error";
   const active = room.phase !== "off" && !failed;
   const [idle, setIdle] = useState(false);
@@ -139,6 +141,7 @@ export function PlayControls({ preview, exit, toggle, pulse, gallery, toggleGall
           {room.next && (
             <>
               <div className="gallery-next" aria-hidden="true">
+                {hdr && "HDR · "}
                 {room.phase === "waiting" ? "Preparing" : room.phase === "blend" ? "Transition" : "Next"}
                 {room.phase !== "blend" && ` · ${room.next}`}
                 {room.seconds !== undefined && ` in ${room.seconds}s`}

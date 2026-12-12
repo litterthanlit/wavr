@@ -85,6 +85,21 @@ test.describe("HDR output", () => {
     }
   });
 
+  test("preserves a brighter frozen edit without boosting the incoming room", async ({ page }) => {
+    const config = APERTURE("display-p3");
+    const outgoing = await render(config, 3);
+    test.skip(outgoing.unsupported === true, "this browser has no WebGPU adapter");
+    const incoming = await render(config, 1);
+    const mid = await page.evaluate(c => window.__wavrHdr(c, 1, 3), config);
+    let error = 0;
+    for (let i = 0; i < mid.hdr.length; i++) {
+      const expected = (outgoing.hdr[i] + incoming.hdr[i]) / 2;
+      error = Math.max(error, Math.abs(mid.hdr[i] - expected));
+    }
+    expect(Math.max(...mid.hdr)).toBeGreaterThan(Math.max(...incoming.hdr));
+    expect(error).toBeLessThan(1 / 255);
+  });
+
   test("shines the light four times brighter at two stops, and leaves the wall as it is", async () => {
     const result = await render(APERTURE(), 2);
     test.skip(result.unsupported === true, "this browser has no WebGPU adapter");

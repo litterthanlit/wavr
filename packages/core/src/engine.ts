@@ -460,6 +460,7 @@ export class GradientEngine {
   private lastFrameHdr = false;
   private hdrTarget: ColorTarget | null = null;
   private outgoing: ColorTarget | null = null;
+  private outgoingPeak = 1;
   private outgoingProfile: ColorProfile = "srgb";
   private hdrPackProgram: WebGLProgram | null = null;
   private hdrPackUniforms: UniformMap = {};
@@ -2304,7 +2305,10 @@ export class GradientEngine {
     this.outgoingProfile = profile;
     this.outgoing = this.createColorTarget(width, height);
     try {
-      if (this.render(state, this.outgoing.fbo)) return true;
+      if (this.render(state, this.outgoing.fbo)) {
+        this.outgoingPeak = this.framePeak;
+        return true;
+      }
     } catch (error) {
       this.releaseOutgoing();
       throw error;
@@ -2318,6 +2322,7 @@ export class GradientEngine {
     this.gl.deleteFramebuffer(this.outgoing.fbo);
     this.gl.deleteTexture(this.outgoing.texture);
     this.outgoing = null;
+    this.outgoingPeak = 1;
   }
 
   private createColorTarget(width: number, height: number): ColorTarget {
@@ -2369,7 +2374,9 @@ export class GradientEngine {
         ["u_source", "u_range", "u_tile"],
       );
     }
-    const range = displayPeak(this.framePeak);
+    // A frozen edit is already lit. Reserve enough transport range for both
+    // images without boosting the incoming room until the dissolve ends.
+    const range = displayPeak(Math.max(this.framePeak, this.outgoingPeak));
     const u = this.hdrPackUniforms;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
