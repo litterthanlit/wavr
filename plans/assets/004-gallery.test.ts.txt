@@ -39,6 +39,19 @@ describe("gallery walk", () => {
     expect(stepWalk(walk, GALLERY_HOLD_SECONDS, 3, true)).toMatchObject({ room: 2, next: 0 });
   });
 
+  it("gives a room 24 seconds, blends for six and skips in four on request", () => {
+    const start = startWalk(0);
+    expect(stepWalk(start, 23.99, rooms.length, true)).toBe(start);
+    const transition = stepWalk(start, 24, rooms.length, true);
+    expect(transition.next).toBe(1);
+    expect(easePassage(passage(transition, 24))).toBe(0);
+    expect(easePassage(passage(transition, 27))).toBeCloseTo(0.5);
+    expect(stepWalk(transition, 30, rooms.length, true)).toMatchObject({ room: 1, next: null });
+    const skip = skipWalk(start, 2, rooms.length, 1);
+    expect(passage(skip, 4)).toBeCloseTo(0.5);
+    expect(stepWalk(skip, 6, rooms.length, true)).toMatchObject({ room: 1, next: null });
+  });
+
   it("stays put when it may not advance, or has one room", () => {
     const walk = startWalk(0);
     expect(stepWalk(walk, 1e6, 3, false)).toBe(walk);
