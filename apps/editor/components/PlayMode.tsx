@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import type { Gallery } from "@/lib/gallery";
 import type { Preview } from "@/lib/frame-state";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, PauseIcon, PlayIcon } from "@/components/litt/icons";
+import { usePlaySound } from "./usePlaySound";
 import "./play-mode.css";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -88,6 +89,7 @@ export function PlayControls({ preview, exit, toggle, pulse, gallery, toggleGall
   const active = room.phase !== "off" && !failed;
   const [idle, setIdle] = useState(false);
   const [hint, setHint] = useState(true);
+  const sound = usePlaySound(gallery, preview.playing);
   const canPulse = preview.playing && !preview.reduced;
 
   useEffect(() => {
@@ -121,6 +123,11 @@ export function PlayControls({ preview, exit, toggle, pulse, gallery, toggleGall
       <button className="play-gallery" onClick={toggleGallery} aria-keyshortcuts="G">
         {failed ? "Retry gallery" : active ? "Stop gallery" : "Gallery"}
       </button>
+      <button className="play-sound" onClick={sound.toggle} aria-keyshortcuts="M"
+        aria-label="Sound" aria-pressed={sound.enabled}>
+        Sound {sound.enabled ? "on" : "off"}
+      </button>
+      {sound.failed && <span className="sound-error" role="alert">Sound unavailable</span>}
       {room.phase === "loading" && <div className="gallery-caption" role="status">Preparing gallery…</div>}
       {failed && <div className="gallery-caption" role="alert">Room unavailable</div>}
       {active && room.name && (

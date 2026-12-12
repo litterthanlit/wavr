@@ -130,3 +130,27 @@ describe("Gallery in Play", () => {
     }
   });
 });
+
+it("tracks the local dissolve, skip and return to Play on the visual clock", () => {
+  const { gallery, sample } = setup(local);
+  const passage = vi.fn();
+  gallery.setPassageListener(passage);
+  sample(0);
+  expect(passage).toHaveBeenLastCalledWith(undefined, undefined, 0);
+  sample(24);
+  sample(27);
+  expect(passage).toHaveBeenLastCalledWith(undefined, rooms[0], 0.5);
+  sample(30);
+  expect(passage).toHaveBeenLastCalledWith(rooms[0], undefined, 0);
+  gallery.skip(1);
+  sample(31);
+  sample(33);
+  expect(passage).toHaveBeenLastCalledWith(rooms[0], rooms[1], 0.5);
+  gallery.stop();
+  sample(34);
+  expect(passage).toHaveBeenLastCalledWith(undefined, undefined, 0);
+  gallery.setPassageListener();
+  passage.mockClear();
+  sample(35);
+  expect(passage).not.toHaveBeenCalled();
+});
