@@ -124,13 +124,12 @@ export const emberCove: GradientConfig = {
   realBloomEnabled: false,
 };
 
-// A room of rose light: an opening in the far wall, pale at its rim, lights
-// the walls beside it and lies mirrored on the floor.
+// Rose light travels down a vaulted hall and reflects in the pool.
 export const chamber: GradientConfig = {
   layers: [{
     type: "chamber",
     colors: LIGHT_FIELD_PALETTES.chamber,
-    speed: 0.5,
+    speed: 0.56,
     complexity: 5,
     scale: 1,
     distortion: 0.3,
@@ -143,18 +142,36 @@ export const chamber: GradientConfig = {
   realBloomEnabled: false,
 };
 
-// The far wall is all sky: a field of blue light at the end of a coved room.
+// Blue light fills the arch at the end of the hall.
 export const skyChamber: GradientConfig = {
   layers: [{
     type: "chamber",
     colors: [[0.027, 0.039, 0.122], [0.145, 0.314, 1], [0.353, 0.549, 1], [0.851, 0.929, 1]],
-    speed: 0.5,
+    speed: 0.44,
     complexity: 8,
     scale: 1.1,
     distortion: 0.5,
     softness: 0.7,
   }],
   grain: 0,
+  toneMapMode: 0,
+  colorProfile: "display-p3",
+  hdrHeadroom: 1,
+  realBloomEnabled: false,
+};
+
+// Pressure waves travelling through cobalt mist.
+export const resonance: GradientConfig = {
+  layers: [{
+    type: "resonance",
+    colors: LIGHT_GRADIENT_PALETTES.resonance,
+    speed: 0.65,
+    complexity: 5,
+    scale: 1,
+    distortion: 0.55,
+    softness: 0.5,
+  }],
+  grain: 0.06,
   toneMapMode: 0,
   colorProfile: "display-p3",
   hdrHeadroom: 1,
@@ -235,12 +252,12 @@ export const iceVeil: GradientConfig = {
   realBloomEnabled: true,
 };
 
-// Magenta, coral and lavender light drifting behind frosted glass.
+// Magenta, coral and lavender light moving through curved glass.
 export const lightWall: GradientConfig = {
   layers: [{
     type: "lightWall",
     colors: LIGHT_FIELD_PALETTES.lightWall,
-    speed: 0.4,
+    speed: 0.46,
     complexity: 5,
     scale: 1,
     distortion: 0.4,
@@ -250,15 +267,16 @@ export const lightWall: GradientConfig = {
   toneMapMode: 0,
   colorProfile: "display-p3",
   hdrHeadroom: 1,
+  realBloomEnabled: false,
 };
 
 export const lagoonWall: GradientConfig = {
   layers: [{
     type: "lightWall",
     colors: [[0.05, 0.12, 0.35], [0.1, 0.45, 0.95], [0.2, 0.85, 0.9], [0.55, 0.4, 1]],
-    speed: 0.4,
+    speed: 0.36,
     complexity: 4,
-    scale: 1,
+    scale: 0.83,
     distortion: 0.5,
     softness: 0.8,
   }],

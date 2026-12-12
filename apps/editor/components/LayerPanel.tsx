@@ -1,11 +1,16 @@
 "use client";
 
+import { useId, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { useGradientStore } from "@/lib/store";
+import { layerPreset } from "@/lib/presets/match";
+import type { SidebarTab } from "@/lib/types";
 import { useEditorFields } from "@/lib/useEditorFields";
 import { MAX_LAYERS, BlendMode, LayerParams } from "@wavr/core";
 import Slider from "@/components/ui/Slider";
 import { LazyCombobox } from "@/components/lazy";
 import { Button } from "@/components/litt/button";
-import { EyeIcon, EyeOffIcon, PlusIcon, XIcon } from "@/components/litt/icons";
+import { EyeIcon, EyeOffIcon, PlusIcon, XIcon, LayersIcon, ChevronRightIcon } from "@/components/litt/icons";
 import { gradientTypeLabel } from "@/lib/gradient-types";
 import { cssColor } from "@/lib/css-color";
 
@@ -68,19 +73,70 @@ const BLEND_GROUPS: { label: string; options: { value: BlendMode; label: string 
 
 const BLEND_MODES = BLEND_GROUPS.flatMap((group) => group.options);
 
-export default function LayerPanel() {
+interface LayerPanelProps {
+  activeTab: SidebarTab;
+  onTabChange: (tab: SidebarTab) => void;
+}
+
+export default function LayerPanel({ activeTab, onTabChange }: LayerPanelProps) {
+  const panelId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const names = useGradientStore(useShallow(state => state.layers.map(layer =>
+    layerPreset(layer, state)?.name ?? `Custom ${gradientTypeLabel(layer.gradientType)}`
+  )));
+  const browsing = activeTab === "presets";
+  const { activeLayerIndex, colorProfile, layers } = useEditorFields("activeLayerIndex", "colorProfile", "layers");
+  const layer = layers[activeLayerIndex];
+  const name = names[activeLayerIndex];
+  return (
+    <div className="layer-switcher min-h-0 overflow-y-auto border-b border-litt-line">
+      <div className="flex h-14 items-center justify-between gap-2 px-3">
+        <button
+          type="button"
+          className="flex h-11 min-w-0 items-center gap-2 rounded-litt-control text-litt-small text-litt-fg hover:text-litt-fg-muted"
+          onClick={() => onTabChange(browsing ? "gradient" : "presets")}
+          aria-label={browsing ? `Edit ${name}` : `Browse presets, current layer ${name}`}
+        >
+          <span
+            aria-hidden="true"
+            className="size-6 shrink-0 rounded-litt-control"
+            style={{ background: `linear-gradient(135deg, ${layer.colors.map(color => cssColor(color, colorProfile)).join(", ")})` }}
+          />
+          <span className="truncate font-litt-title">{name}</span>
+          <span className="shrink-0 text-litt-caption text-litt-fg-muted">{browsing ? "Edit" : "Change"}</span>
+          <ChevronRightIcon className="shrink-0" />
+        </button>
+        <Button
+          size="sm"
+          variant={expanded ? "secondary" : "ghost"}
+          icon={<LayersIcon />}
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+        >
+          Layers {layers.length}
+        </Button>
+      </div>
+      <div id={panelId} hidden={!expanded}>
+        {expanded && <LayerStack names={names} />}
+      </div>
+    </div>
+  );
+}
+
+function LayerStack({ names }: { names: string[] }) {
   const store = useEditorFields(
     "activeLayerIndex", "colorProfile", "layers", "parallaxEnabled",
     "addLayer", "commitSet", "removeLayer", "selectLayer", "set", "setLayerBlendMode", "setLayerOpacity", "toggleLayerVisibility",
   );
 
   return (
-    <div className="flex flex-col gap-3 p-4">
+    <div className="flex flex-col gap-3 px-4 pb-4">
       <div className="flex justify-between items-center">
-        <span className="text-litt-small text-litt-fg-muted">Layers</span>
+        <span className="text-litt-small text-litt-fg-muted">Layer stack</span>
         {store.layers.length < MAX_LAYERS && (
           <Button size="sm" variant="ghost" icon={<PlusIcon />} onClick={() => store.addLayer()}>
-            Add
+            Add layer
           </Button>
         )}
       </div>
@@ -88,7 +144,7 @@ export default function LayerPanel() {
       <div className="flex flex-col gap-2">
         {(store.layers as LayerParams[]).map((layer, i) => {
           const selected = i === store.activeLayerIndex;
-          const name = gradientTypeLabel(layer.gradientType);
+          const name = names[i];
           return (
             <div
               key={i}

@@ -8,6 +8,7 @@ export const PRESET_OPTIONS: { id: string; label: string }[] = [
   { id: "ganzfeld", label: "Ganzfeld" },
   { id: "cove", label: "Cove" },
   { id: "chamber", label: "Chamber" },
+  { id: "resonance", label: "Resonance" },
   { id: "halo", label: "Halo" },
   { id: "corona", label: "Corona" },
   { id: "lightWall", label: "Light wall" },

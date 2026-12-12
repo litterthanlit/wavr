@@ -144,13 +144,31 @@ test.describe("parity", () => {
     }
   });
 
+  test("turns through the room and restores the flat edit in both orientations", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const aperture = fixtures.find(fixture => fixture.name === "aperture")!;
+    for (const [width, height] of [[144, 80], [80, 144]] as const) {
+      const result = await page!.evaluate(
+        params => window.__wavrRoom(params.config, params.width, params.height),
+        { config: aperture.config, width, height },
+      );
+      expect(result.changed).toBeGreaterThan(100);
+      expect(result.seam).toBeLessThanOrEqual(1);
+      expect(result.restored).toBe(true);
+    }
+  });
+
   test("dissolves a layered custom edit into a preset and restores the edit", async () => {
     test.skip(Boolean(skipReason), skipReason ?? "");
     const aperture = fixtures.find(fixture => fixture.name === "aperture")!;
-    const result = await page!.evaluate(config => window.__wavrDissolve(config), aperture.config);
-    expect(result.contrast).toBeGreaterThan(32);
-    expect(result.error).toBeLessThanOrEqual(1);
-    expect(result.restored).toBe(true);
+    for (const spatial of [false, true]) {
+      const result = await page!.evaluate(
+        ({ config, spatial }) => window.__wavrDissolve(config, spatial), { config: aperture.config, spatial },
+      );
+      expect(result.contrast).toBeGreaterThan(32);
+      expect(result.error).toBeLessThanOrEqual(1);
+      expect(result.restored).toBe(true);
+    }
   });
 
   test.afterAll(async () => {

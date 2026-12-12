@@ -3,6 +3,7 @@
 import { useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { GradientEngine, attachPointer, type EngineMetrics } from "@wavr/core";
 import { attachHdrOutput } from "@/lib/attach-hdr-output";
+import { RoomCamera } from "@/lib/room-camera";
 import type { Gallery } from "@/lib/gallery";
 import { useGradientStore } from "@/lib/store";
 import { getEditorPerformanceSettings } from "@/lib/performance-settings";
@@ -45,10 +46,26 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
 
   const previewRef = useRef<Preview | null>(null);
   const framesRef = useRef<ReturnType<typeof createFrameSource> | null>(null);
+  const camera = useRef<RoomCamera | null>(null);
+  const spatial = preview?.spatial;
+  const reduced = preview?.reduced;
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !spatial) return;
+    const view = new RoomCamera();
+    camera.current = view;
+    const detach = view.attach(canvas, !!reduced);
+    return () => {
+      detach();
+      camera.current = null;
+    };
+  }, [spatial, reduced]);
+
   const inPlay = preview !== null;
   useLayoutEffect(() => {
     if (!inPlay) return;
     const restore = engineRef.current?.beginPreview();
+    void gallery.open(useGradientStore.getState());
     return () => {
       gallery.stop();
       restore?.();
@@ -166,7 +183,7 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
       const now = performance.now();
       const edit = frames.sample(now);
       const mode = previewRef.current;
-      const frame = mode ? gallery.sample(now / 1000, edit, mode.reduced, engine) : edit;
+      const frame = mode ? gallery.sample(now / 1000, edit, mode.reduced, engine, camera.current) : edit;
       if (overlay !== gallery.overlay) {
         overlay = gallery.overlay;
         stage?.style.setProperty("--scene-opacity", String(overlay));
@@ -197,7 +214,7 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
       setPointerActive: active => engine.setPointerActive(active),
       triggerRipple(x, y) {
         const mode = previewRef.current;
-        if (!mode || (mode.playing && !mode.reduced)) engine.triggerRipple(x, y);
+        if (!mode || (mode.playing && !mode.reduced && !camera.current?.suppressClick)) engine.triggerRipple(x, y);
       },
     }, { ripple: true });
     document.addEventListener("visibilitychange", handleVisibilityChange);

@@ -47,6 +47,10 @@ export interface EngineState {
   builtinOnly?: boolean;
   realBloomAmount?: number;
   outgoingWeight?: number;
+  /** Live Play camera in radians, omitted for the flat editor and exports. */
+  roomYaw?: number;
+  roomPitch?: number;
+  roomDepth?: number;
   layers: LayerParams[];
   brightness: number;
   saturation: number;
@@ -146,6 +150,7 @@ export const GRADIENT_TYPE_IDS: Readonly<Record<LayerParams["gradientType"], num
   pulse: 28,
   cove: 29,
   chamber: 30,
+  resonance: 31,
 };
 
 const IMAGE_BLEND_MODE_MAP: Record<ImageBlendMode, number> = {
@@ -224,6 +229,7 @@ export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   // Phase 11: Shader Quality
   "u_toneMapMode",
   // Phase 11 Week 2: Ripple, Glow, Caustics
+  "u_roomLook", "u_roomDepth",
   "u_rippleOrigin", "u_rippleTime", "u_rippleEnabled", "u_rippleIntensity",
   "u_glowEnabled", "u_glowIntensity", "u_glowRadius",
   "u_causticEnabled", "u_causticIntensity",
@@ -2058,6 +2064,8 @@ export class GradientEngine {
     this.setf("u_feedbackDecay", state.feedbackDecay);
     this.seti("u_toneMapMode", state.toneMapMode);
     // Ripple (real seconds since the click)
+    this.setf("u_roomDepth", state.roomDepth ?? 0);
+    if (state.roomDepth) this.set2f("u_roomLook", state.roomYaw ?? 0, state.roomPitch ?? 0);
     this.setf("u_rippleEnabled", state.rippleEnabled && this.rippleAge < RIPPLE_DURATION ? 1.0 : 0.0);
     this.set2f("u_rippleOrigin", this.rippleOriginX, this.rippleOriginY);
     this.setf("u_rippleTime", this.rippleAge);
@@ -2178,6 +2186,14 @@ export class GradientEngine {
 
         this.useProgram(this.getLayerProgram(layer, state.builtinOnly));
         this.setLayerGlobals(state, mvp);
+        // Chamber has its own geometry. Steer its eye with the same camera
+        // controls as the circular room instead of projecting a second floor.
+        if (state.roomYaw !== undefined && layer.gradientType === "chamber") {
+          this.set2f("u_mouseSmooth", 0.5 + 0.5 * Math.sin(state.roomYaw * 2),
+            0.5 + 0.5 * Math.sin((state.roomPitch ?? 0) * 4));
+          this.setf("u_mousePresence", 1);
+          this.setf("u_mouseReact", 1);
+        }
         this.setLayerUniforms(layer, state.colorProfile);
         this.bindPalette(i, layer, state);
         this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);

@@ -70,10 +70,7 @@ export default function TopBar({ onPlay, onExport, onShowShortcuts, onProjects, 
   const themeLabel = theme === "system" ? "Auto" : theme === "light" ? "Light" : "Dark";
   const ThemeIcon = theme === "system" ? MonitorIcon : theme === "light" ? SunIcon : MoonIcon;
 
-  // litt buttons at the tool size. Labels sit beside their icons; on narrower
-  // screens only the icon shows (Export keeps its label down to 640px), so every
-  // button carries its name as aria-label. Export is the view's one primary
-  // action, its only accent fill; the rest are ghost.
+  // Play keeps its label even on the smallest phones.
   return (
     <Tooltips>
       <header className="topbar">
@@ -188,15 +185,10 @@ export default function TopBar({ onPlay, onExport, onShowShortcuts, onProjects, 
               <span className="topbar-label">Projects</span>
             </Button>
           </Tip>
-          <Tip label="Play" shortcut="F">
-            <Button size="sm" variant="ghost" icon={<ExpandIcon />} onClick={onPlay} aria-label="Play" className="topbar-play">
-              Play
-            </Button>
-          </Tip>
           <Tip label="Export" shortcut="E">
             <Button
               size="sm"
-              variant="primary"
+              variant="ghost"
               icon={<DownloadIcon />}
               onClick={onExport}
               onPointerEnter={preloadExportModal}
@@ -205,6 +197,11 @@ export default function TopBar({ onPlay, onExport, onShowShortcuts, onProjects, 
               className="topbar-collapse-primary"
             >
               <span className="topbar-label-primary">Export</span>
+            </Button>
+          </Tip>
+          <Tip label="Play full window" shortcut="F">
+            <Button size="sm" variant="primary" icon={<ExpandIcon />} onClick={onPlay} aria-label="Play" className="topbar-play">
+              Play
             </Button>
           </Tip>
         </div>

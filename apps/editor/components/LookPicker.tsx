@@ -5,7 +5,7 @@ import { ImageIcon } from "@/components/litt/icons";
 import type { GradientType } from "@wavr/core";
 import { GRADIENT_OPTIONS, lookThumbnail } from "@/lib/gradient-types";
 
-const COLUMNS = 5;
+const COLUMNS = 3;
 
 function keyTarget(key: string, i: number, count: number): number | null {
   const targets: Record<string, number> = {
@@ -39,8 +39,8 @@ export default function LookPicker({ value, onPick }: { value: GradientType; onP
   return (
     <div
       role="listbox"
-      aria-label="Look"
-      className="grid grid-cols-5 gap-2"
+      aria-label="Shader type"
+      className="grid grid-cols-3 gap-x-2 gap-y-3"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
       }}
@@ -63,28 +63,34 @@ export default function LookPicker({ value, onPick }: { value: GradientType; onP
             onFocus={() => setFocused(i)}
             onKeyDown={(e) => moveFocus(e, i)}
             onClick={() => onPick(option.value)}
-            className={`group relative block aspect-[4/3] overflow-hidden rounded-litt-control border bg-litt-surface-2
-              transition-colors duration-(--litt-dur-instant) ease-litt focus-visible:outline-offset-[3px] ${
-                checked
-                  ? "border-transparent ring-2 ring-litt-fg ring-offset-2 ring-offset-litt-surface-1"
-                  : "border-litt-line hover:border-litt-line-strong"
-              }`}
+            className="group min-w-0 cursor-pointer rounded-litt-control focus-visible:outline-offset-[3px]"
           >
-            {thumbnail ? (
-              // eslint-disable-next-line @next/next/no-img-element -- pre-rendered, already-sized WebPs (`pnpm thumbnails`); the optimizer would only re-encode them
-              <img
-                src={thumbnail}
-                alt=""
-                width={384}
-                height={288}
-                loading="lazy"
-                decoding="async"
-                className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300
-                  motion-safe:group-hover:scale-[1.04]"
-              />
-            ) : (
-              <ImageIcon className="absolute inset-0 m-auto text-litt-fg-subtle" />
-            )}
+            <span className={`relative block aspect-[16/9] overflow-hidden rounded-litt-control border bg-litt-surface-2
+                transition-colors duration-(--litt-dur-instant) ease-litt ${
+                  checked
+                    ? "border-transparent ring-2 ring-litt-fg ring-offset-2 ring-offset-litt-surface-1"
+                    : "border-litt-line group-hover:border-litt-line-strong"
+                }`}
+            >
+              {thumbnail ? (
+                // eslint-disable-next-line @next/next/no-img-element -- pre-rendered, already-sized WebPs (`pnpm thumbnails`); the optimizer would only re-encode them
+                <img
+                  src={thumbnail}
+                  alt=""
+                  width={384}
+                  height={288}
+                  loading="lazy"
+                  decoding="async"
+                  className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300
+                    motion-safe:group-hover:scale-[1.04]"
+                />
+              ) : (
+                <ImageIcon className="absolute inset-0 m-auto text-litt-fg-subtle" />
+              )}
+            </span>
+            <span className={`mt-1 block truncate text-litt-caption ${checked ? "font-litt-title text-litt-fg" : "text-litt-fg-muted"}`}>
+              {option.label}
+            </span>
           </button>
         );
       })}

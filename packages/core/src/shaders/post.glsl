@@ -146,6 +146,49 @@ vec3 sampleScene(vec2 uv) {
 }
 
 // ============================================================
+// Room view — intersect each viewing ray with a cylindrical light field.
+// A reflection across the floor continues the same wall. No extra scene
+// render, readback or allocation is needed, even during a two-layer fade.
+// ============================================================
+
+uniform vec2 u_roomLook;
+uniform float u_roomDepth;
+
+vec2 roomProjection(vec2 screen, out float floorDepth, out float distanceToWall) {
+  float aspect = u_resolution.x / u_resolution.y;
+  vec2 p = (screen - 0.5) * vec2(aspect, 1.0);
+  float yaw = u_roomLook.x, pitch = u_roomLook.y;
+  vec2 facing = vec2(sin(yaw), cos(yaw));
+  vec2 right = vec2(facing.y, -facing.x);
+  float focal = max(0.78, aspect * 0.34);
+  vec2 direction = right * p.x + facing * (cos(pitch) * focal - sin(pitch) * p.y);
+  float rise = sin(pitch) * focal + cos(pitch) * p.y;
+
+  // Lean as the viewer turns. Positive root of |eye + t * direction| = 1.
+  vec2 eye = vec2(0.105 * sin(yaw), 0.065 * cos(yaw));
+  float b = dot(eye, direction);
+  float a = dot(direction, direction);
+  float t = (sqrt(b * b + a * (1.0 - dot(eye, eye))) - b) / a;
+  vec2 wall = eye + t * direction;
+  float y = t * rise;
+  distanceToWall = t * length(direction);
+  float floorY = -0.31;
+  floorDepth = floorY - y;
+
+  // The wall wraps through the rear without a seam. Match the horizontal
+  // magnification to the canvas aspect so circles stay round at the front.
+  // Four bays around the viewer. The rounded extrema join adjacent bays
+  // with zero slope, avoiding hard seams even on asymmetric images.
+  float arc = asin(0.98 * 2.0 * wall.x * wall.y) / 1.37046;
+  float span = clamp(0.67 * aspect, 0.25, 2.0);
+  float u = 0.5 + 0.5 * arc * inversesqrt(mix(span * span, 1.0, arc * arc));
+  float v = floorY + abs(y - floorY);
+  v = (v - floorY) / 0.91;
+  // A soft cove overhead rather than stretching the top texel to infinity.
+  v = 1.0 - abs(1.0 - v);
+  return vec2(u, clamp(v, 0.0, 1.0));
+}
+
 // Main — global effects on the composited layers
 // ============================================================
 
@@ -213,6 +256,14 @@ void main() {
     // Refraction: displacement follows the slope of the ring, away from the centre.
     vec2 outward = fromClick / sqrt(dot(fromClick, fromClick) + 0.0004);
     uv += outward * (x * body * fade * width * 1.1 * u_rippleIntensity) / aspect;
+  }
+
+  float floorDepth = 0.0, wallDistance = 1.0;
+  vec2 surface = v_uv;
+  if (u_roomDepth > 0.0) {
+    vec2 projected = roomProjection(uv, floorDepth, wallDistance);
+    surface = mix(uv, projected, u_roomDepth);
+    uv = surface;
   }
 
   // Scene colour (with optional radial zoom blur)
@@ -511,7 +562,28 @@ void main() {
   }
 
   // Alpha is whatever the layers left (opacity and masks).
-  fragColor = vec4(outColor, sampleSceneRGBA(v_uv).a);
+  fragColor = vec4(outColor, sampleSceneRGBA(surface).a);
+  if (u_roomDepth > 0.0) {
+    // At a grazing angle the floor catches more of the wall. Scatter the
+    // reflection along the polished surface; keep bright HDR cores intact.
+    float falloff = 1.0 - 0.35 * smoothstep(0.92, 1.14, wallDistance);
+    // Light washing down the wall and a narrow contact shadow anchor the
+    // horizon. Its width remains smooth at phone resolution.
+    float joint = max(0.002, 2.0 / u_resolution.y);
+    float contact = exp(-abs(floorDepth) / joint);
+    float wash = exp(-abs(floorDepth) * 10.0);
+    vec3 room = fragColor.rgb * (falloff + 0.14 * wash - 0.15 * contact);
+    if (floorDepth > 0.0) {
+      float d = min(1.0, floorDepth * 2.4);
+      float roughness = (hash(gl_FragCoord.xy) - 0.5) * d;
+      vec2 spread = vec2(0.006 * roughness, (0.055 + roughness * 0.07) * d);
+      vec3 scatter = 0.5 * (sampleScene(surface + spread) + sampleScene(surface - spread));
+      room = mix(room, scatter, 0.38 * d);
+      float reflectance = (0.80 - 0.51 * sqrt(d)) + 0.045 * roughness;
+      room *= mix(1.0, reflectance, smoothstep(0.0, joint, floorDepth));
+    }
+    fragColor.rgb = mix(fragColor.rgb, room, u_roomDepth);
+  }
   if (u_storeP3) {
     // Convert the snapshot once, before the canvas changes primaries.
     // Same linear sRGB to Display P3 transform as palette.ts (columns here).
@@ -522,6 +594,7 @@ void main() {
     );
     fragColor.rgb = linearToSrgb(toP3 * srgbToLinear(max(outColor, 0.0)));
   }
+  // The snapshot already contains its own effects and camera projection.
   if (u_outgoingWeight > 0.0) {
     fragColor = mix(fragColor, textureLod(u_outgoing, v_uv, 0.0), u_outgoingWeight);
   }

@@ -75,31 +75,40 @@ export default function EditorPage() {
   const scene3DEnabled = useGradientStore((state) => state.scene3DEnabled);
 
   const getTime = useCallback(() => engineRef.current?.getElapsedTime() ?? 0, []);
-  const { preview, enter, exit, toggle, stage } = usePlayMode();
+  const { preview, enter, exit, toggle, toggleSpatial, stage } = usePlayMode();
   const inPlay = preview !== null;
   const [gallery] = useState(() => new Gallery());
   const showingEdit = useSyncExternalStore(gallery.subscribe, gallery.showingEdit, gallery.showingEdit);
   const toggleGallery = useCallback(() => {
-    void gallery.toggle(useGradientStore.getState());
-  }, [gallery]);
+    if (gallery.snapshot().phase === "error" || gallery.snapshot().phase === "off") {
+      void gallery.open(useGradientStore.getState());
+    } else if (!preview?.reduced) {
+      gallery.toggleTour();
+    }
+  }, [gallery, preview?.reduced]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (inPlay) {
-        if (e.key === "Escape") exit();
+        if (e.key === "Escape") {
+          exit();
+          return;
+        }
         if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
         if (e.key.toLowerCase() === "g") toggleGallery();
+        if (e.key.toLowerCase() === "v") toggleSpatial();
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           gallery.skip(e.key === "ArrowRight" ? 1 : -1);
         }
         if (e.key === " " && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
-          if (!e.repeat) toggle();
+          toggle();
         }
         return;
       }
+      if (exportOpen || projectsOpen || shortcutsOpen) return;
       const isMeta = e.metaKey || e.ctrlKey;
 
       // ⌘K / Ctrl-K — open palette. Must come *before* the INPUT/SELECT/TEXTAREA
@@ -110,8 +119,11 @@ export default function EditorPage() {
         return;
       }
 
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (paletteOpen) return;
+      const target = e.target;
+      if (target instanceof Element && target.closest(
+        'input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [role="listbox"]'
+      )) return;
 
       if (isMeta && e.shiftKey && e.key === "z") {
         e.preventDefault();
@@ -124,8 +136,11 @@ export default function EditorPage() {
         return;
       }
 
-      if (e.key === "f" && !isMeta && !e.altKey && !e.repeat &&
-          !exportOpen && !projectsOpen && !paletteOpen && !shortcutsOpen) {
+      if (isMeta || e.altKey || e.repeat) return;
+      if (target instanceof Element && target.closest(
+        'button, a, [role="switch"], [role="button"], [role="slider"], [role="tab"], [role="combobox"]'
+      ) && (e.key === " " || e.key.startsWith("Arrow"))) return;
+      if (e.key === "f") {
         enter();
         return;
       }
@@ -145,11 +160,6 @@ export default function EditorPage() {
         case "p":
           setProjectsOpen((prev) => !prev);
           break;
-        case "Escape":
-          setExportOpen(false);
-          setShortcutsOpen(false);
-          setProjectsOpen(false);
-          break;
         case "?":
           setShortcutsOpen((prev) => !prev);
           break;
@@ -162,7 +172,7 @@ export default function EditorPage() {
         }
       }
     },
-    [inPlay, enter, exit, toggle, gallery, toggleGallery, exportOpen, projectsOpen, paletteOpen, shortcutsOpen]
+    [inPlay, enter, exit, toggle, toggleSpatial, gallery, toggleGallery, exportOpen, projectsOpen, paletteOpen, shortcutsOpen]
   );
 
   useEffect(() => {
@@ -217,7 +227,7 @@ export default function EditorPage() {
       <div className="flex flex-1 min-h-0">
         <div className="flex-1 min-w-0 flex flex-col min-h-0">
           <div className="relative flex flex-1 min-h-0">
-            <div ref={stage} className="play-stage" data-play={inPlay} tabIndex={-1} aria-label="Shader preview">
+            <div ref={stage} className="play-stage" data-play={inPlay} data-spatial={preview?.spatial} tabIndex={-1} aria-label="Shader preview">
               <Canvas
                 gallery={gallery}
                 preview={preview}
@@ -234,7 +244,12 @@ export default function EditorPage() {
               )}
             </div>
           </div>
-          <div className="editor-chrome" inert={inPlay}><Timeline /></div>
+          <div className="editor-chrome" inert={inPlay}>
+            <div className="editor-tools">
+              <Timeline />
+              <MobileDrawer activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
+            </div>
+          </div>
         </div>
         <div className="editor-chrome" inert={inPlay}>
           <Sidebar activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
@@ -276,13 +291,20 @@ export default function EditorPage() {
         />
       )}
       <div className="editor-chrome" inert={inPlay}>
-        <MobileDrawer activeTab={activeTab} onTabChange={setActiveTab} engineRef={engineRef} />
         {onboardingNeeded && <LazyOnboarding />}
         <LazyToaster />
       </div>
       {preview && (
-        <PlayControls gallery={gallery} toggleGallery={toggleGallery} preview={preview} exit={exit} toggle={toggle}
-          pulse={() => engineRef.current?.triggerRipple(0.5, 0.5)} />
+        <PlayControls
+          toggleSpatial={toggleSpatial}
+          getTime={getTime}
+          gallery={gallery}
+          toggleGallery={toggleGallery}
+          preview={preview}
+          exit={exit}
+          toggle={toggle}
+          pulse={() => engineRef.current?.triggerRipple(0.5, 0.5)}
+        />
       )}
     </div>
   );

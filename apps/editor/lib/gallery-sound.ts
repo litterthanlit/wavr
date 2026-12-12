@@ -7,9 +7,8 @@
  * top half of this file is pure (colours to a chord, a passage to two gains)
  * and tested; the bottom half builds the audio graph and needs a browser.
  *
- * Why sines: a room of even, slowly changing light wants a sound with no
- * attack, no rhythm and no melody. Each tone is two oscillators a fraction of
- * a hertz apart, so it swells and fades over seconds, as the light breathes.
+ * Two sine oscillators a fraction of a hertz apart give each tone a slow
+ * swell. Resonance adds a soft bass pulse when a new wave leaves the source.
  */
 
 type Rgb = readonly [number, number, number];
@@ -71,6 +70,14 @@ export function roomTone(colors: readonly Rgb[]): RoomTone {
   };
 }
 
+// Match the wave at the source of resonanceGradient. The preset's 0.65
+// speed yields one crest every 2.5 seconds, independent of frame rate.
+export function resonancePulse(seconds: number, speed: number) {
+  if (!speed) return 0;
+  const phase = seconds * speed * (2 * Math.PI / 1.625);
+  return Math.exp(7 * (Math.cos(phase) - 1));
+}
+
 /** The gains of the room being left and the room being entered at passage `mix` (0..1): equal power, so the loudness holds. */
 export function passageGains(mix: number): [number, number] {
   const t = Math.min(Math.max(mix, 0), 1) * (Math.PI / 2);
@@ -89,6 +96,8 @@ interface Voice {
 export interface GallerySound {
   /** Call every frame: the chord of the room being left, of the one being entered (or null at rest), and the passage (0..1, eased). */
   follow(a: RoomTone, b: RoomTone | null, mix: number): void;
+  /** A soft bass pulse at the mist shader's emission phase. */
+  pulse(strength: number): void;
   /** The tab went away or came back. */
   setSuspended(suspended: boolean): void;
   /** Fades out and releases the audio device. */
@@ -124,6 +133,8 @@ function createGraph(context: AudioContext, onFailure: () => void): GallerySound
   master.gain.linearRampToValueAtTime(SOUND_LEVEL, context.currentTime + SOUND_RISE_SECONDS);
   master.connect(context.destination);
 
+  let bass: GainNode | undefined;
+  let previousPulse = 0;
   const voices = new Map<string, Voice>();
   let stopped = false;
   let previousA: RoomTone | undefined;
@@ -181,6 +192,19 @@ function createGraph(context: AudioContext, onFailure: () => void): GallerySound
       for (const [key, voice] of voices) {
         if (key !== a.key && key !== b?.key) release(key, voice);
       }
+    },
+    pulse(strength) {
+      if (stopped || strength === previousPulse) return;
+      previousPulse = strength;
+      if (!bass) {
+        const oscillator = context.createOscillator();
+        oscillator.frequency.value = SOUND_BASE_HZ * 0.75;
+        bass = context.createGain();
+        bass.gain.value = 0;
+        oscillator.connect(bass).connect(master);
+        oscillator.start();
+      }
+      bass.gain.setTargetAtTime(0.18 * strength, context.currentTime, 0.032);
     },
     setSuspended(suspended) {
       if (stopped) return;

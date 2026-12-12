@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Gallery, GalleryRoom } from "@/lib/gallery";
-import { roomTone, startGallerySound, type GallerySound, type RoomTone } from "@/lib/gallery-sound";
+import { resonancePulse, roomTone, startGallerySound, type GallerySound, type RoomTone } from "@/lib/gallery-sound";
 import { useGradientStore } from "@/lib/store";
 
-export function usePlaySound(gallery: Gallery, playing: boolean) {
+export function usePlaySound(gallery: Gallery, playing: boolean, getTime: () => number) {
   const audio = useRef<GallerySound | null>(null);
   const [status, setStatus] = useState<"off" | "on" | "failed">("off");
 
@@ -42,7 +42,14 @@ export function usePlaySound(gallery: Gallery, playing: boolean) {
     sync();
 
     // Hold one chord even when the editor timeline animates the palette.
-    const edit = roomTone(useGradientStore.getState().colors);
+    const state = useGradientStore.getState();
+    const edit = roomTone(state.colors);
+    const source = state.layers.find(layer => layer.visible && layer.gradientType === "resonance");
+    const editSpeed = state.customGLSL ? 0 : source?.speed ?? 0;
+    const waveSpeed = (room: GalleryRoom) => {
+      const layer = room.state.layers[0];
+      return layer.gradientType === "resonance" ? layer.speed : 0;
+    };
     const tones = new WeakMap<GalleryRoom, RoomTone>();
     const tone = (room: GalleryRoom) => {
       let value = tones.get(room);
@@ -55,11 +62,15 @@ export function usePlaySound(gallery: Gallery, playing: boolean) {
     gallery.setPassageListener((from, to, mix) => {
       try {
         sound.follow(from ? tone(from) : edit, to ? tone(to) : null, mix);
+        const a = from ? waveSpeed(from) : editSpeed;
+        const b = to ? waveSpeed(to) : 0;
+        const time = getTime();
+        sound.pulse((1 - mix) * resonancePulse(time, a) + mix * resonancePulse(time, b));
       } catch {
         fail();
       }
     });
-  }, [gallery, stop, sync]);
+  }, [gallery, getTime, stop, sync]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

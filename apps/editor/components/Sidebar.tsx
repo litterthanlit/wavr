@@ -2,7 +2,6 @@
 
 import React from "react";
 import GradientPanel from "@/components/GradientPanel";
-import LayerPanel from "@/components/LayerPanel";
 import {
   useSidebarTabs,
   LazyCustomGLSLPanel,
@@ -28,6 +27,7 @@ function TabsPlaceholder({ activeTab, engineRef }: Pick<SidebarProps, "activeTab
   const toolTab = TOOL_TABS.find((tab) => tab.id === activeTab);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div aria-hidden="true" className="h-14 shrink-0 border-b border-litt-line" />
       <div aria-hidden="true" className="shrink-0 px-2">
         <div className="border-b border-litt-line">
           <div className="-mb-px flex pb-px">
@@ -61,10 +61,6 @@ export default function Sidebar({ activeTab, onTabChange, engineRef }: SidebarPr
   const SidebarTabs = useSidebarTabs()?.default;
   return (
     <div className="sidebar">
-      {/* Layer panel (always visible) */}
-      <div className="shrink-0 border-b border-litt-line">
-        <LayerPanel />
-      </div>
       {SidebarTabs ? (
         <SidebarTabs activeTab={activeTab} onTabChange={onTabChange} engineRef={engineRef} />
       ) : (

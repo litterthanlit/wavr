@@ -28,6 +28,7 @@ export const PRESET_CATALOG: PresetEntry[] = [
   { id: "emberCove", name: "Ember cove", category: "lightFields", config: lightFields.emberCove },
   { id: "chamber", name: "Chamber", category: "lightFields", config: lightFields.chamber },
   { id: "skyChamber", name: "Sky chamber", category: "lightFields", config: lightFields.skyChamber },
+  { id: "resonance", name: "Resonance", category: "lightFields", config: lightFields.resonance },
   { id: "halo", name: "Halo", category: "lightFields", config: lightFields.halo },
   { id: "iceHalo", name: "Ice halo", category: "lightFields", config: lightFields.iceHalo },
   { id: "corona", name: "Corona", category: "lightFields", config: lightFields.corona },

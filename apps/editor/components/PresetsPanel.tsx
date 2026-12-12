@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useGradientStore } from "@/lib/store";
-import { PRESETS, CATEGORY_ORDER, CATEGORY_LABELS, PresetCategory, type Preset } from "@/lib/presets";
+import type { Preset } from "@/lib/presets";
+import { PRESET_GROUPS } from "@/lib/presets/groups";
+import { activePreset } from "@/lib/presets/match";
+import { gradientTypeLabel } from "@/lib/gradient-types";
+import { CheckIcon } from "@/components/litt/icons";
 import { cssColor } from "@/lib/css-color";
 
-function PresetCard({ preset, onLoad }: { preset: Preset; onLoad: (preset: Preset) => void }) {
+function PresetCard({ preset, selected, onLoad }: { preset: Preset; selected: boolean; onLoad: (preset: Preset) => void }) {
   // The preset's colours as a fade sit behind the picture while it loads.
   const placeholder = `linear-gradient(135deg, ${preset.data.colors!
     .map((c) => cssColor(c, preset.data.colorProfile))
@@ -13,9 +17,9 @@ function PresetCard({ preset, onLoad }: { preset: Preset; onLoad: (preset: Prese
   return (
     <button
       type="button"
-      onClick={() => onLoad(preset)}
-      // A litt card (raised, no outer shadow): hover moves its fill one step and nothing moves.
-      className="litt-raised group flex flex-col gap-1 p-1 text-left transition-colors duration-(--litt-dur-instant) ease-litt hover:bg-litt-surface-2"
+      aria-pressed={selected}
+      onClick={() => { if (!selected) onLoad(preset); }}
+      className="litt-raised group flex min-w-0 flex-col aria-pressed:ring-2 aria-pressed:ring-litt-fg gap-1 p-1 text-left transition-colors duration-(--litt-dur-instant) ease-litt hover:bg-litt-surface-2"
     >
       <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-litt-control" style={{ background: placeholder }}>
         {preset.thumbnail && (
@@ -31,39 +35,45 @@ function PresetCard({ preset, onLoad }: { preset: Preset; onLoad: (preset: Prese
           />
         )}
       </span>
-      <span className="truncate px-1 pb-1 text-litt-small text-litt-fg-muted transition-colors duration-(--litt-dur-instant) ease-litt group-hover:text-litt-fg">
-        {preset.name}
+      <span className="flex w-full items-center gap-1 px-1 pb-1 text-litt-small text-litt-fg">
+        <span className="min-w-0 flex-1 truncate">{preset.name}</span>
+        {selected && <CheckIcon className="shrink-0" />}
       </span>
     </button>
   );
 }
 
 export default function PresetsPanel() {
+  const id = useId();
+  const selected = useGradientStore(activePreset);
+  const shader = useGradientStore(s => s.gradientType);
   const loadPreset = useGradientStore((s) => s.loadPreset);
-  const [collapsed, setCollapsed] = useState<Set<PresetCategory>>(() => new Set());
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
-  const toggleCategory = (cat: PresetCategory) => {
+  const toggleCategory = (label: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(cat)) next.delete(cat);
-      else next.add(cat);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
       return next;
     });
   };
 
   return (
     <div className="flex flex-col gap-1 p-4">
-      {CATEGORY_ORDER.map((cat) => {
-        const catPresets = PRESETS.filter((p) => p.category === cat);
-        if (catPresets.length === 0) return null;
-        const isCollapsed = collapsed.has(cat);
-        const listId = `presets-${cat}`;
+      <p className="pb-2 text-litt-small text-litt-fg-muted">
+        {selected ? `Open Gradient to adjust ${gradientTypeLabel(shader)}.` : "Choose a preset for the active layer."}
+      </p>
+      {PRESET_GROUPS.map(({ label, presets }, index) => {
+        if (presets.length === 0) return null;
+        const isCollapsed = collapsed.has(label);
+        const listId = `${id}-${index}`;
 
         return (
-          <section key={cat} aria-label={CATEGORY_LABELS[cat]}>
+          <section key={label} aria-label={label}>
             <button
               type="button"
-              onClick={() => toggleCategory(cat)}
+              onClick={() => toggleCategory(label)}
               aria-expanded={!isCollapsed}
               aria-controls={listId}
               className="flex items-center gap-2 w-full py-2 text-left"
@@ -79,20 +89,18 @@ export default function PresetsPanel() {
                 <path d="M4 2l4 4-4 4z" />
               </svg>
               <span className="text-litt-caption font-litt-label text-litt-fg-subtle">
-                {CATEGORY_LABELS[cat]}
+                {label}
               </span>
               <span className="text-litt-caption font-normal text-litt-fg-subtle ml-auto">
-                {catPresets.length}
+                {presets.length}
               </span>
             </button>
 
-            {!isCollapsed && (
-              <div id={listId} className="grid grid-cols-2 gap-2 pb-3">
-                {catPresets.map((preset) => (
-                  <PresetCard key={preset.id} preset={preset} onLoad={(p) => loadPreset(p.data)} />
-                ))}
-              </div>
-            )}
+            <div id={listId} className={isCollapsed ? "hidden" : "grid grid-cols-2 gap-2 pb-3"}>
+              {presets.map((preset) => (
+                <PresetCard key={preset.id} preset={preset} selected={selected === preset} onLoad={(p) => loadPreset(p.data)} />
+              ))}
+            </div>
           </section>
         );
       })}

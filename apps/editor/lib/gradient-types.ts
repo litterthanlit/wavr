@@ -30,7 +30,12 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "chamber",
     label: "Chamber",
-    description: `A room lit by an opening in its far wall. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
+    description: `A vaulted hall reflected in a rippling pool. Move the pointer to shift your view. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
+  },
+  {
+    value: "resonance",
+    label: "Resonance",
+    description: "Waves of pressure moving through mist. Colours run from deep shadow to the brightest fog.",
   },
   {
     value: "halo",
@@ -45,7 +50,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "lightWall",
     label: "Light wall",
-    description: `Coloured light behind a wall of frosted glass. ${LIGHT_FIELD_PALETTE_ROLES.lightWall}`,
+    description: `Moving lights refract through curved glass panels. ${LIGHT_FIELD_PALETTE_ROLES.lightWall}`,
   },
   {
     value: "horizonGlow",
@@ -55,7 +60,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "lightLeak",
     label: "Light leak",
-    description: "Warm light bleeding in over the edge of the film. Colours run from the dark frame to the hottest light.",
+    description: "A flare sweeps across film and catches the lens. Colours run from the dark frame to the hottest light.",
   },
   {
     value: "liquidChrome",
@@ -75,7 +80,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "plasmaOrb",
     label: "Orb",
-    description: "A soft round glow whose colours drift and melt into the dark. Colours run from the dark to the brightest light.",
+    description: "Two ribbons of light turn inside a glass sphere. Colours run from the dark to the brightest light.",
   },
   {
     value: "flow",

@@ -2,6 +2,14 @@
 
 Wavr is a WebGL shader editor and runtime for creating animated gradient scenes, layered effects, and production embeds.
 
+## From Edit to Play
+
+Choose a preset, adjust the gradient, then press **Play** or **F**. Drag or use **WASD** to look around. Press **0** to centre the view or **V** to switch between Room and Flat. The arrow keys change scenes and **G** starts or stops the automatic tour. **Esc** returns to the original edit. The camera, tour and sound stay out of saved projects and exports.
+
+Try **Resonance** with **Sound** enabled (**M**) for a low pulse in time with the waves. Sound starts off. Reduced motion starts Play paused in Flat view and disables the automatic tour.
+
+Existing projects keep their settings. Chamber, Light wall, Orb and Light leak use their updated shaders when reopened.
+
 ## What Is Here
 
 - `apps/editor`: Next.js editor with canvas preview, controls, timeline, presets, export modal, and optional 3D overlay.

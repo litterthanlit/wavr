@@ -15,12 +15,23 @@ import Segmented from "@/components/ui/Segmented";
 import Disclosure from "@/components/ui/Disclosure";
 import { Button } from "@/components/litt/button";
 import { TextField } from "@/components/litt/input";
-import { ImageIcon, PlusIcon, XIcon } from "@/components/litt/icons";
+import { ChevronDownIcon, ImageIcon, PlusIcon, XIcon } from "@/components/litt/icons";
 import LookPicker from "@/components/LookPicker";
-import type { MaskParams, TextMaskAlign } from "@wavr/core";
+import type { GradientType, MaskParams, TextMaskAlign } from "@wavr/core";
 import { GRADIENT_OPTIONS, curatedPalette } from "@/lib/gradient-types";
 import { maskMode, maskModePatch, type MaskMode } from "@/lib/layer-mask";
 import { layerExtrasOn } from "@/lib/scene-extras";
+
+// Name the property the viewer can see while keeping the shared shader parameters.
+const SHAPE_LABELS: Partial<Record<GradientType, { complexity: string; distortion: string }>> = {
+  aperture: { complexity: "Opening width", distortion: "Haze" },
+  cove: { complexity: "Light pools", distortion: "Drift" },
+  chamber: { complexity: "Arch density", distortion: "Haze" },
+  lightWall: { complexity: "Panel density", distortion: "Refraction" },
+  plasmaOrb: { complexity: "Fold frequency", distortion: "Turbulence" },
+  lightLeak: { complexity: "Scatter", distortion: "Wobble" },
+  resonance: { complexity: "Wave frequency", distortion: "Refraction" },
+};
 
 const MASK_MODE_OPTIONS: { value: MaskMode; label: string }[] = [
   { value: "none", label: "None" },
@@ -209,6 +220,9 @@ export default function GradientPanel() {
   );
   const activeLayer = store.layers[store.activeLayerIndex];
   const isImageType = store.gradientType === "image";
+  const [choosingType, setChoosingType] = useState(false);
+  const typeTrigger = React.useRef<HTMLButtonElement>(null);
+  const pickerId = React.useId();
   const [selectedStop, setSelectedStop] = useState(0);
   const colors = store.colors as Rgb[];
   const stop = Math.min(selectedStop, colors.length - 1);
@@ -244,6 +258,7 @@ export default function GradientPanel() {
     }
   };
 
+  const shape = SHAPE_LABELS[store.gradientType];
   const look = GRADIENT_OPTIONS.find((option) => option.value === store.gradientType);
   const mask = maskMode(activeLayer);
   const extras = layerExtrasOn(activeLayer);
@@ -252,8 +267,31 @@ export default function GradientPanel() {
 
   return (
     <div className="flex flex-col divide-y divide-litt-line p-4">
-      <Section title="Look" aside={<span className="text-litt-small font-litt-title text-litt-fg">{look?.label}</span>}>
-        <LookPicker value={store.gradientType} onPick={store.setLook} />
+      <Section
+        title="Shader type"
+        aside={
+          <Button
+            ref={typeTrigger}
+            size="sm"
+            aria-label={`Shader type, ${look?.label}`}
+            aria-expanded={choosingType}
+            aria-controls={pickerId}
+            onClick={() => setChoosingType(!choosingType)}
+            iconRight={<ChevronDownIcon className={choosingType ? "rotate-180" : ""} />}
+          >
+            {look?.label}
+          </Button>
+        }
+      >
+        <div id={pickerId} hidden={!choosingType}>
+          {choosingType && (
+            <LookPicker value={store.gradientType} onPick={type => {
+              store.setLook(type);
+              setChoosingType(false);
+              typeTrigger.current?.focus();
+            }} />
+          )}
+        </div>
         <p className="text-litt-caption font-normal leading-snug text-litt-fg-subtle">{look?.description}</p>
       </Section>
 
@@ -334,6 +372,24 @@ export default function GradientPanel() {
         </Section>
       )}
 
+      <Section title="Motion and shape">
+        <Slider label="Speed" value={store.speed} min={0} max={2} step={0.01} format={times} onChange={(v) => store.set({ speed: v })} onCommit={() => store.commitSet()} />
+        <Slider label="Scale" value={store.scale} min={0.2} max={4} step={0.01} format={times} onChange={(v) => store.set({ scale: v })} onCommit={() => store.commitSet()} />
+        <Slider label={shape?.complexity ?? "Complexity"} value={store.complexity} min={1} max={8} step={1} onChange={(v) => store.set({ complexity: v })} onCommit={() => store.commitSet()} />
+        <Slider label={shape?.distortion ?? "Distortion"} value={store.distortion} min={0} max={1} step={0.01} onChange={(v) => store.set({ distortion: v })} onCommit={() => store.commitSet()} />
+        <Slider label="Softness" value={store.softness} min={0} max={1} step={0.01} onChange={(v) => store.set({ softness: v })} onCommit={() => store.commitSet()} />
+      </Section>
+
+      {store.gradientType === "corona" && (
+        <Section title="Corona">
+          <p className="text-litt-caption font-normal leading-snug text-litt-fg-subtle">
+            Focus runs from a burst round a dark eye to hanging curtains. Fill runs from a few streamers to a bright wash.
+          </p>
+          <Slider label="Focus" value={store.focus} min={0} max={1} step={0.01} onChange={(v) => store.set({ focus: v })} onCommit={() => store.commitSet()} />
+          <Slider label="Fill" value={store.fill} min={0} max={1} step={0.01} onChange={(v) => store.set({ fill: v })} onCommit={() => store.commitSet()} />
+        </Section>
+      )}
+
       <Section title="Mask">
         <Segmented
           label="Mask"
@@ -371,24 +427,6 @@ export default function GradientPanel() {
             </Disclosure>
           </>
         )}
-      </Section>
-
-      {store.gradientType === "corona" && (
-        <Section title="Corona">
-          <p className="text-litt-caption font-normal leading-snug text-litt-fg-subtle">
-            Focus runs from a burst round a dark eye to hanging curtains. Fill runs from a few streamers to a bright wash.
-          </p>
-          <Slider label="Focus" value={store.focus} min={0} max={1} step={0.01} onChange={(v) => store.set({ focus: v })} onCommit={() => store.commitSet()} />
-          <Slider label="Fill" value={store.fill} min={0} max={1} step={0.01} onChange={(v) => store.set({ fill: v })} onCommit={() => store.commitSet()} />
-        </Section>
-      )}
-
-      <Section title="Motion">
-        <Slider label="Speed" value={store.speed} min={0} max={2} step={0.01} format={times} onChange={(v) => store.set({ speed: v })} onCommit={() => store.commitSet()} />
-        <Slider label="Scale" value={store.scale} min={0.2} max={4} step={0.01} format={times} onChange={(v) => store.set({ scale: v })} onCommit={() => store.commitSet()} />
-        <Slider label="Complexity" value={store.complexity} min={1} max={8} step={1} onChange={(v) => store.set({ complexity: v })} onCommit={() => store.commitSet()} />
-        <Slider label="Distortion" value={store.distortion} min={0} max={1} step={0.01} onChange={(v) => store.set({ distortion: v })} onCommit={() => store.commitSet()} />
-        <Slider label="Softness" value={store.softness} min={0} max={1} step={0.01} onChange={(v) => store.set({ softness: v })} onCommit={() => store.commitSet()} />
       </Section>
 
       {extras.length > 0 && (

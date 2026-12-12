@@ -18,7 +18,9 @@ import { GradientEngine, resolveConfig, GRADIENT_TYPES, createGradient, type Gra
 declare global {
   interface Window {
     __wavrReady: Promise<void>;
-    __wavrDissolve: (config: GradientConfig) => { contrast: number; error: number; restored: boolean };
+    __wavrRoom: (config: GradientConfig, width: number, height: number) =>
+      { changed: number; seam: number; restored: boolean };
+    __wavrDissolve: (config: GradientConfig, spatial: boolean) => { contrast: number; error: number; restored: boolean };
     __wavrRender: (config: GradientConfig, time: number) => Promise<Uint8Array>;
   }
 }
@@ -141,19 +143,20 @@ window.__wavrReady = ready;
 
 // Exercise the actual post shader and texture binding. A custom shader on two
 // layers should survive a passage through a built-in room unmodified.
-window.__wavrDissolve = (config) => {
+window.__wavrDissolve = (config, spatial) => {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
   canvas.height = 32;
   const engine = new GradientEngine(canvas);
   try {
     const state = resolveConfig(config);
-    const edit = { ...state, layers: [...state.layers, ...state.layers] };
+    const camera = spatial ? { roomYaw: 0.43, roomPitch: -0.18, roomDepth: 1 } : {};
+    const edit = { ...state, ...camera, layers: [...state.layers, ...state.layers] };
     const custom = engine.setCustomShader("return vec3(uv.x, uv.y, 0.1);");
     if (!custom.success) throw new Error(custom.error);
     const a = engine.capturePixels(edit);
     if (!engine.freezeOutgoing(edit)) throw new Error("Missing outgoing frame");
-    const room = { ...state, builtinOnly: true };
+    const room = { ...state, ...camera, builtinOnly: true };
     const b = engine.capturePixels(room);
     const mid = engine.capturePixels({ ...room, outgoingWeight: 0.5 });
     engine.releaseOutgoing();
@@ -165,6 +168,33 @@ window.__wavrDissolve = (config) => {
       contrast = Math.max(contrast, Math.abs(a[i]! - b[i]!));
     }
     return { contrast, error, restored: after.every((value, i) => value === a[i]) };
+  } finally {
+    engine.destroy();
+  }
+};
+
+// A complete turn must meet the first frame with no visible seam. Leaving
+// Play must also clear the camera uniforms on the very next flat draw.
+window.__wavrRoom = (config, width, height) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const engine = new GradientEngine(canvas);
+  try {
+    const state = resolveConfig(config);
+    const flat = engine.capturePixels(state);
+    const look = (roomYaw: number) => engine.capturePixels({ ...state, roomYaw, roomDepth: 1 });
+    const front = look(0);
+    const side = look(0.33);
+    const back = look(2 * Math.PI);
+    const after = engine.capturePixels(state);
+    let seam = 0;
+    let changed = 0;
+    for (let i = 0; i < front.length; i++) {
+      if (Math.abs(side[i]! - front[i]!) > 8) changed++;
+      seam = Math.max(seam, Math.abs(back[i]! - front[i]!));
+    }
+    return { changed, seam, restored: after.every((value, i) => value === flat[i]) };
   } finally {
     engine.destroy();
   }

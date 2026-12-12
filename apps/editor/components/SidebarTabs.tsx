@@ -1,6 +1,7 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import LayerPanel from "@/components/LayerPanel";
 import GradientPanel from "@/components/GradientPanel";
 import {
   LazyScenePanel,
@@ -39,6 +40,10 @@ interface SidebarTabsProps {
  * fourth tab. A litt tab holds only its label, so its close button sits beside it, at the end of the row.
  */
 export default function SidebarTabs({ activeTab, onTabChange, engineRef }: SidebarTabsProps) {
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [activeTab]);
   const toolTab = TOOL_TABS.find((tab) => tab.id === activeTab);
   return (
     <Tabs
@@ -50,6 +55,7 @@ export default function SidebarTabs({ activeTab, onTabChange, engineRef }: Sideb
       size="sm"
       className="flex min-h-0 flex-1 flex-col"
     >
+      <LayerPanel activeTab={activeTab} onTabChange={onTabChange} />
       <div className="relative shrink-0 px-2">
         <TabsList aria-label="Panels" className={toolTab ? "pr-10" : ""}>
           {SIDEBAR_TABS.map((tab) => (
@@ -80,7 +86,7 @@ export default function SidebarTabs({ activeTab, onTabChange, engineRef }: Sideb
         )}
       </div>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+      <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
         <TabsPanels>
           <TabsPanel value="gradient" tabIndex={-1}>
             <GradientPanel />

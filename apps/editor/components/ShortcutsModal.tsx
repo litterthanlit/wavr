@@ -15,8 +15,12 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ["⌘K"], action: "Open the command menu" },
   { keys: ["F"], action: "Play full window" },
   { keys: ["Space"], action: "Pause or resume motion" },
-  { keys: ["G"], action: "Start or stop Gallery in Play" },
-  { keys: ["←", "→"], action: "Previous or next gallery room" },
+  { keys: ["G"], action: "Toggle auto tour in Play" },
+  { keys: ["V"], action: "Switch between Room and Flat in Play" },
+  { keys: ["W", "A", "S", "D"], action: "Look around the room" },
+  { keys: ["0"], action: "Centre the room" },
+  { keys: ["M"], action: "Toggle sound in Play" },
+  { keys: ["←", "→"], action: "Previous or next scene in Play" },
   { keys: ["Esc"], action: "Return to Edit from Play" },
   { keys: ["R"], action: "Randomize" },
   { keys: ["E"], action: "Export" },
@@ -29,7 +33,7 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ["S"], action: "Show or hide render stats" },
   { keys: ["⌘Z"], action: "Undo" },
   { keys: ["⇧⌘Z"], action: "Redo" },
-  { keys: ["?"], action: "Show or hide this list" },
+  { keys: ["?"], action: "Show keyboard shortcuts" },
 ];
 
 export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {

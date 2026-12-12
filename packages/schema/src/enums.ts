@@ -9,7 +9,7 @@ export const GRADIENT_TYPES = [
   "image",
   "liquidChrome", "iridescentFoil", "horizonGlow", "lightLeak", "inkSmoke", "plasmaOrb",
   "flow", "pulse",
-  "aperture", "cove", "chamber", "halo", "corona", "lightWall",
+  "aperture", "cove", "chamber", "resonance", "halo", "corona", "lightWall",
 ] as const;
 export type GradientType = (typeof GRADIENT_TYPES)[number];
 

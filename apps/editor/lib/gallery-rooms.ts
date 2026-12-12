@@ -4,8 +4,8 @@ import type { GalleryRoom } from "./gallery";
 
 /** The rooms, by preset id, in the order they are walked. An id the catalogue doesn't have is skipped. */
 export const GALLERY_ROOM_IDS = [
-  "aperture", "chamber", "cove", "halo", "iceVeil",
-  "emberCove", "ganzfeld", "corona", "duskAperture", "lightWall",
+  "aperture", "resonance", "chamber", "plasmaOrb", "cove",
+  "lightLeak", "halo", "iceVeil", "corona", "lightWall",
 ] as const;
 
 /** The programme: every listed preset the catalogue has, resolved to an engine state. */

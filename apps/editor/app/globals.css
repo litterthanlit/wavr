@@ -105,7 +105,7 @@ body {
   gap: 8px;
 }
 
-/* Play and Pause swap in place without the bar shifting. */
+/* Pause and Resume swap in place without the bar shifting. */
 .topbar-label-fixed {
   min-width: 32px;
 }
@@ -198,4 +198,99 @@ body {
   .topbar-logo {
     display: none;
   }
+}
+
+/* The timeline and Edit launcher share a row. The track spans both columns. */
+.editor-tools {
+  display: grid;
+  flex: none;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: 1px solid var(--litt-line);
+  background: var(--litt-surface-1);
+  padding: 4px 8px max(4px, env(safe-area-inset-bottom));
+}
+
+.mobile-controls-button {
+  grid-column: 2;
+  grid-row: 1;
+  padding-left: 6px;
+}
+
+.mobile-controls-drawer {
+  height: calc(max(248px, 48dvh) + var(--litt-space-6));
+  max-height: calc(100dvh - 48px + var(--litt-space-6));
+  padding-bottom: calc(var(--litt-space-6) + env(safe-area-inset-bottom));
+}
+
+.mobile-controls-drawer[data-expanded="true"] {
+  height: calc(76dvh + var(--litt-space-6));
+}
+
+.layer-switcher {
+  flex: none;
+  max-height: 48%;
+}
+
+.timeline-track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+.timeline-playhead {
+  position: absolute;
+  inset: -4px 0;
+  width: 100%;
+  height: 32px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--litt-fg);
+}
+
+.timeline-playhead::-webkit-slider-thumb {
+  appearance: none;
+  width: 3px;
+  height: 28px;
+  background: currentColor;
+}
+
+.timeline-playhead::-moz-range-thumb {
+  width: 3px;
+  height: 28px;
+  border: none;
+  background: currentColor;
+}
+
+.timeline-marker:is(:focus-visible, [aria-pressed="true"]) {
+  z-index: 1;
+  outline: 2px solid var(--litt-focus);
+}
+
+.timeline-mode-small,
+.hint-mobile {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .timeline-mode-small { display: block; }
+  .timeline-mode-wide { display: none; }
+}
+
+@media (max-width: 900px) {
+  .hint-desktop { display: none; }
+  .hint-mobile { display: inline; }
+  .editor-hint { max-width: min(320px, calc(100% - 24px)); }
+  .timeline-track { min-height: 44px; }
+  .timeline-actions button,
+  .timeline-track > button { min-height: 40px; }
+  .timeline-playhead { top: -10px; height: 44px; }
+  .mobile-controls-drawer .layer-switcher { max-height: 50%; }
+}
+
+@media (max-width: 379px) {
+  .mobile-controls-button > button { padding-inline: 8px; }
+  .timeline-actions button:not([role="combobox"]) { padding-inline: 6px; }
 }

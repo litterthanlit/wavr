@@ -15,7 +15,7 @@ interface MobileDrawerProps {
 }
 
 /**
- * The phone's controls: a button at the bottom right opens a sheet holding the sidebar's tabs. The sheet itself
+ * The phone's controls: a button beside the timeline opens a sheet holding the sidebar's tabs. The sheet itself
  * (and motion's animated components, which it moves on) is the lazy MobileDrawerBody; this part is only the
  * button, hidden while the sheet is open so it never covers the controls. The sheet closes from its own top row.
  */
@@ -45,18 +45,18 @@ export default function MobileDrawer({ activeTab, onTabChange, engineRef }: Mobi
 
   return (
     <>
-      <span className={`mobile-controls-button fixed right-4 bottom-4 z-40 ${open ? "invisible" : ""}`}>
+      <span className={`mobile-controls-button ${open ? "invisible" : ""}`}>
         <Button
           ref={opener}
-          iconOnly
           size="md"
+          icon={<SlidersIcon />}
           onClick={() => setOpen(true)}
           onPointerDown={preloadMobileDrawerBody}
           onFocus={preloadMobileDrawerBody}
-          aria-label="Open controls"
+          aria-label="Edit gradient"
           aria-expanded={open}
         >
-          <SlidersIcon />
+          Edit
         </Button>
       </span>
 
