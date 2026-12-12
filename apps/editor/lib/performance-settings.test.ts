@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { applyEnginePerformanceSettings } from "./frame-state";
-import { getEditorPerformanceSettings, type PerformanceMode } from "./store";
+import { getEditorPerformanceSettings, type PerformanceMode } from "./performance-settings";
 
 const MODES: PerformanceMode[] = ["auto", "quality", "battery"];
 

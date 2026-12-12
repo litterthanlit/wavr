@@ -60,9 +60,9 @@ The browser showed the small opening even after seeking back to zero. A separate
 
 **B1 · Render the sampled frame**
 
-- [ ] Add a failing test around [applyTimeline](../apps/editor/lib/frame-state.ts) and the [layer uniforms](../packages/core/src/engine.ts#L1835-L1838). The sampler writes Scale at the top level, while the engine reads `layer.scale`. Test the recorded `u_scale` for all three times.
+- [ ] Add a failing test around [applyTimeline](../apps/editor/lib/frame-state.ts) and the [layer uniforms](../packages/core/src/engine.ts#L1839-L1842). The sampler writes Scale at the top level, while the engine reads `layer.scale`. Test the recorded `u_scale` for all three times.
 - [ ] Bind each layer track to its target at authoring or import. Preserve that identity through selection, reorder, undo and [JSON round trips](../apps/editor/lib/scene-document.ts). The current importer groups values by time alone. Test two layers keyed at the same time. Keep global effects separate.
-- [ ] Apply speed, complexity, scale and distortion to a copy of the target layer. Sample on paused seeks as well as playback in [Canvas](../apps/editor/components/Canvas.tsx#L228-L259). Keep base edits separate from sampled values. Verify that changing a paused value and adding a keyframe still works.
+- [ ] Apply speed, complexity, scale and distortion to a copy of the target layer. Sample on paused seeks as well as playback in [createFrameSource](../apps/editor/lib/frame-state.ts). Keep base edits separate from sampled values. Verify that changing a paused value and adding a keyframe still works.
 
 **Pass** when the table matches during paused seeks, playback in both modes and capture, only the targeted layer changes, and Loop, Bounce and Once still behave at their boundaries.
 

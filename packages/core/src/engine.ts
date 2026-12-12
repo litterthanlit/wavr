@@ -610,8 +610,7 @@ export class GradientEngine {
     for (const tex of this.textureCache.values()) gl.deleteTexture(tex);
     this.textureCache.clear();
     this.textureSizes.clear();
-    if (this.textMaskTexture) gl.deleteTexture(this.textMaskTexture);
-    this.textMaskTexture = null;
+    this.clearTextMaskTexture();
     this.lastTextureRefs = [];
   }
 
@@ -1563,6 +1562,11 @@ export class GradientEngine {
     return null;
   }
 
+  clearTextMaskTexture() {
+    if (this.textMaskTexture) this.gl.deleteTexture(this.textMaskTexture);
+    this.textMaskTexture = null;
+  }
+
   updateTextMaskTexture(canvas: HTMLCanvasElement) {
     const gl = this.gl;
     if (!this.textMaskTexture) {
@@ -2312,13 +2316,14 @@ export class GradientEngine {
     let lastPausedState: EngineState | null = null;
 
     const frame = () => {
-      const state = getState();
       const nowMs = performance.now();
 
       if (nowMs - lastRenderMs < this.minFrameIntervalMs) {
         return;
       }
 
+      // Sampling can advance tweens and publish UI state. Only pay for a drawable frame.
+      const state = getState();
       lastRenderMs = nowMs;
       const now = nowMs / 1000;
       const dt = now - lastTime;

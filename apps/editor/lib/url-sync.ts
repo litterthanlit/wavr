@@ -646,6 +646,13 @@ function flushWrite(): Promise<void> {
   return writeNow();
 }
 
+function onlyCursorChanged(state: GradientState, previous: GradientState): boolean {
+  for (const key of Object.keys(state) as (keyof GradientState)[]) {
+    if (key !== "timelinePosition" && state[key] !== previous[key]) return false;
+  }
+  return true;
+}
+
 // ---------- public init --------------------------------------------------
 
 /**
@@ -656,10 +663,11 @@ export function initializeUrlSync(): () => void {
   if (initialized) return () => {};
   initialized = true;
 
-  // Subscribe to all store changes. `loadPreset` during read-path sets
-  // `applyingFromUrl` which short-circuits writeNow.
-  const unsubscribe = useGradientStore.subscribe(() => {
+  // The playhead is absent from URLs. Cursor ticks must not keep pushing
+  // back the debounce deadline for an actual edit made during playback.
+  const unsubscribe = useGradientStore.subscribe((state, previous) => {
     if (applyingFromUrl) return;
+    if (state.timelinePosition !== previous.timelinePosition && onlyCursorChanged(state, previous)) return;
     scheduleWrite();
   });
 

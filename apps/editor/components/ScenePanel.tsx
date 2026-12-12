@@ -1,5 +1,6 @@
 "use client";
 
+import { useEditorFields } from "@/lib/useEditorFields";
 import type { ReactNode } from "react";
 import { Button } from "@/components/litt/button";
 import Slider from "@/components/ui/Slider";
@@ -7,7 +8,6 @@ import { degrees, fixed, fps, times } from "@/lib/units";
 import Select from "@/components/ui/Select";
 import Toggle from "@/components/ui/Toggle";
 import ColorInput from "@/components/ui/ColorInput";
-import { useGradientStore } from "@/lib/store";
 import type { ParticleField, SceneObject3D, SceneObjectKind, Vec3 } from "@/lib/scene3d";
 
 const OBJECT_OPTIONS: { value: SceneObjectKind; label: string }[] = [
@@ -60,7 +60,9 @@ function vectorWith(axis: number, value: number, vector: Vec3): Vec3 {
 }
 
 function ObjectControls({ object }: { object: SceneObject3D }) {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "updateSceneObject", "commitSet", "removeSceneObject",
+  );
   const update = (partial: Partial<SceneObject3D>) => store.updateSceneObject(object.id, partial);
 
   return (
@@ -95,7 +97,9 @@ function ObjectControls({ object }: { object: SceneObject3D }) {
 }
 
 function ParticleControls({ field }: { field: ParticleField }) {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "updateParticleField", "commitSet", "removeParticleField",
+  );
   const update = (partial: Partial<ParticleField>) => store.updateParticleField(field.id, partial);
 
   return (
@@ -116,7 +120,10 @@ function ParticleControls({ field }: { field: ParticleField }) {
 }
 
 export default function ScenePanel() {
-  const store = useGradientStore();
+  const store = useEditorFields(
+    "scene3D", "scene3DEnabled", "addSceneObject", "addParticleField",
+    "selectSceneObject", "setDiscrete", "setScene3D", "commitSet",
+  );
   const scene = store.scene3D;
   const selectedObject = scene.objects.find((object) => object.id === scene.selectedObjectId) ?? scene.objects[0] ?? null;
 

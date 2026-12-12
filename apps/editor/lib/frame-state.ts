@@ -1,6 +1,7 @@
 import type { GradientEngine } from "@wavr/core";
-import { getEditorPerformanceSettings, type EditorPerformanceSettings, type GradientState } from "./store";
-import { interpolateKeyframes, type Keyframe, type PlaybackMode } from "./timeline";
+import type { GradientState } from "./store";
+import { getEditorPerformanceSettings, type EditorPerformanceSettings } from "./performance-settings";
+import { interpolateKeyframes, normalizeTimelineTime } from "./timeline";
 
 /**
  * Applies a performance mode's engine settings: pixel ratio, frame cap and how
@@ -38,10 +39,58 @@ export function withPerformanceMode(state: GradientState): GradientState {
 export function applyTimeline(state: GradientState, timelineTime: number): GradientState {
   if (!state.timelineEnabled || state.keyframes.length === 0) return state;
   const interpolated = interpolateKeyframes(
-    state.keyframes as Keyframe[],
+    state.keyframes,
     timelineTime,
     state.timelineDuration,
-    state.timelinePlaybackMode as PlaybackMode,
+    state.timelinePlaybackMode,
   );
   return interpolated ? { ...state, ...interpolated } : state;
+}
+
+const CURSOR_INTERVAL_MS = 1000 / 15;
+
+/**
+ * One clock per canvas. Raw time preserves the return leg of a bounce.
+ * Only the normalized cursor is published to the editor, at most 15 Hz.
+ * Restarting the loop after a hidden tab must not advance the clock.
+ */
+export function createFrameSource(read: () => GradientState) {
+  let previousMs: number | undefined;
+  let cursor = read().timelinePosition;
+  let elapsed = cursor;
+  let lastPublish = -Infinity;
+  let baseInput: GradientState | undefined;
+  let baseFrame: GradientState | undefined;
+
+  function sample(nowMs: number): GradientState {
+    const state = read();
+    const delta = previousMs === undefined ? 0 : (nowMs - previousMs) / 1000;
+    previousMs = nowMs;
+
+    if (!state.playing || !state.timelineEnabled || !state.keyframes.length) {
+      elapsed = cursor = state.timelinePosition;
+      // The engine sleeps when a paused frame retains its identity. Battery
+      // mode can otherwise create a new bloom override on every idle tick.
+      if (state !== baseInput || !baseFrame) {
+        baseInput = state;
+        baseFrame = withPerformanceMode(state);
+      }
+      return baseFrame;
+    }
+
+    baseInput = undefined;
+    baseFrame = undefined;
+    if (state.timelinePosition !== cursor) {
+      elapsed = cursor = state.timelinePosition;
+    }
+    elapsed += delta;
+    if (nowMs - lastPublish >= CURSOR_INTERVAL_MS) {
+      cursor = normalizeTimelineTime(elapsed, state.timelineDuration, state.timelinePlaybackMode);
+      state.setTimelinePosition(cursor);
+      lastPublish = nowMs;
+    }
+    return withPerformanceMode(applyTimeline(state, elapsed));
+  }
+
+  return { sample, resetClock() { previousMs = undefined; } };
 }

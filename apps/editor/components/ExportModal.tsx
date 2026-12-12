@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode, type RefObject } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { useMemo, useState, type ReactNode, type RefObject } from "react";
 import { Dialog, DialogContent } from "@/components/litt/dialog";
 import { useReturnFocus } from "@/lib/useReturnFocus";
 import { Button } from "@/components/litt/button";
@@ -255,8 +256,10 @@ function ExportTabs({
     recording, progress, recordWebm,
     gifRecording, gifProgress, exportGif, mediaError,
   } = media;
-  const store = useGradientStore();
-  const colors = store.colors as [number, number, number][];
+  // Code, links and scene documents describe the authored timeline from zero.
+  // Only media capture reads the live cursor, when the user starts recording.
+  const store = useGradientStore(useShallow(state => ({ ...state, timelinePosition: 0 })));
+  const colors = store.colors;
 
   const stateForExport = {
     colors,
@@ -279,7 +282,8 @@ function ExportTabs({
     debandStrength: store.debandStrength,
   };
 
-  const stateHash = encodeState(store);
+  const needsEmbed = tab === "embed" || tab === "ship";
+  const stateHash = useMemo(() => needsEmbed ? encodeState(store) : "", [needsEmbed, store]);
   const embedCode = generateEmbedCode(stateHash, 1200, 700);
   const portableWarnings = getPortableExportWarnings({
     layers: store.layers,
@@ -292,7 +296,10 @@ function ExportTabs({
     trailEnabled: store.trailEnabled,
     parallaxEnabled: store.parallaxEnabled,
   });
-  const runtimeReport = getRuntimeEmbedFidelityReport(store);
+  const runtimeReport = useMemo(
+    () => needsEmbed ? getRuntimeEmbedFidelityReport(store) : null,
+    [needsEmbed, store],
+  );
   const shareUrl = typeof window !== "undefined"
     ? `${window.location.origin}/editor#${stateHash}`
     : `https://wavr.app/editor#${stateHash}`;
@@ -456,7 +463,7 @@ function ExportTabs({
         <TabsPanel value="embed" tabIndex={-1} className="grid gap-4">
           {sceneNote}
           {simplifiedNote}
-          <RuntimeFidelityReport report={runtimeReport} />
+          {runtimeReport && <RuntimeFidelityReport report={runtimeReport} />}
           <ExportList>
             <ExportButton
               title="Embed code"
@@ -495,7 +502,7 @@ function ExportTabs({
 
         <TabsPanel value="ship" tabIndex={-1} className="grid gap-4">
           {sceneNote}
-          <RuntimeFidelityReport report={runtimeReport} />
+          {runtimeReport && <RuntimeFidelityReport report={runtimeReport} />}
           <dl className="grid grid-cols-2 gap-2">
             <div>
               <dt className="text-litt-caption font-normal text-litt-fg-subtle">Target</dt>

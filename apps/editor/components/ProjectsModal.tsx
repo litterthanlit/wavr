@@ -35,7 +35,6 @@ export default function ProjectsModal({ open, onClose }: ProjectsModalProps) {
   const [busy, setBusy] = useState(false);
   const [storageMessage, setStorageMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const store = useGradientStore();
 
   useEffect(() => {
     if (!open) return;
@@ -51,7 +50,7 @@ export default function ProjectsModal({ open, onClose }: ProjectsModalProps) {
     setBusy(true);
     setStorageMessage(null);
     try {
-      await saveProject(trimmed, store);
+      await saveProject(trimmed, useGradientStore.getState());
       setName("");
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -69,7 +68,7 @@ export default function ProjectsModal({ open, onClose }: ProjectsModalProps) {
     setStorageMessage(null);
     try {
       const { patch, missingImages } = await projectStateForLoad(project);
-      store.loadPreset(patch);
+      useGradientStore.getState().loadPreset(patch);
       if (missingImages > 0) {
         setStorageMessage(
           `Loaded "${project.name}", but ${missingImages} image${missingImages === 1 ? " was" : "s were"} ` +
@@ -108,7 +107,7 @@ export default function ProjectsModal({ open, onClose }: ProjectsModalProps) {
     setImportError(null);
     try {
       const imported = importSceneDocumentJson(await file.text());
-      store.loadPreset(imported.patch);
+      useGradientStore.getState().loadPreset(imported.patch);
       onClose();
     } catch (error) {
       setImportError(importErrorMessage(error));

@@ -9,7 +9,9 @@
 >
 > **Drift check (run first)**:
 > `git diff --stat a104287..HEAD -- apps/editor/components/Canvas.tsx apps/editor/lib/hdr-status.ts apps/editor/lib/useHdrDisplay.ts packages/core/src/webgpu-hdr-output.ts packages/core/src/hdr.ts`
-> must print nothing. Then check that plan 004 has landed:
+> should show only the expected Canvas refactor (frame sampling and text masks
+> moved into separate modules). Verify the updated patch with
+> `git apply --check plans/assets/005-canvas.patch`. Then check that plan 004 has landed.
 > `ls apps/editor/app/gallery/page.tsx apps/editor/lib/gallery.ts` must list
 > both files. If `Canvas.tsx` changed, compare the "Current state" excerpt
 > against the live code; on a mismatch, treat it as a STOP condition.
