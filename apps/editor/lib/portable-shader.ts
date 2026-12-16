@@ -28,7 +28,7 @@ export interface PortableState {
   scale: number;
   distortion: number;
   softness?: number;
-  /** Corona's fill and focus, 0..1 (default 0.5). */
+  /** Corona fill and focus, or Light wall glass blur (focus), 0..1 (default 0.5). */
   fill?: number;
   focus?: number;
   brightness: number;
@@ -321,12 +321,14 @@ function constantDeclarations(s: PortableSettings): Record<string, { name: strin
 /** The engine's HDR helpers (common.glsl, post.glsl) as they are in standard range, the only range an export presents. */
 const STANDARD_RANGE: Record<string, string> = {
   framePeak: "float framePeak() { return 1.0; }",
+  lightLeakHDR: "vec3 lightLeakHDR(vec3 color, float light) { return color; }",
   displayPeak: "float displayPeak() { return 1.0; }",
   peakShoulder: "vec3 peakShoulder(vec3 c, float knee) { return highlightShoulder(c, knee); }",
 };
 
 // Pointer-free exports centre the viewpoint without shipping mouse uniforms.
 const POINTER_OFF: Record<string, string> = {
+  wallLight: "vec3 wallLight(vec2 uv) { return vec3(0.0); }",
   mouseEye: "vec2 mouseEye() { return vec2(0.0); }",
 };
 

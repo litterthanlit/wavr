@@ -131,7 +131,7 @@ export interface LayerParams {
   softness: number;
   /** How much of the frame the light fills, 0..1 (corona). */
   fill: number;
-  /** Where the light converges, burst (0) to curtains (1) (corona). */
+  /** Corona convergence (burst to curtains) or Light wall glass blur (clear to frosted), 0..1. */
   focus: number;
   /** Resonance's ambient and click-triggered waves. Defaults to true. */
   sonarEnabled?: boolean;

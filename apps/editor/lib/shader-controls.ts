@@ -26,7 +26,10 @@ const byShader: Record<GradientType, readonly Control[]> = {
     { key: "focus", label: "Focus" },
     { key: "fill", label: "Fill" },
   ],
-  lightWall: controls("Panel density", "Refraction"),
+  lightWall: [
+    ...controls("Panel density", "Refraction", "Light spread"),
+    { key: "focus", label: "Glass blur" },
+  ],
   horizonGlow: controls("Star density", "Shimmer", "Glow width"),
   lightLeak: controls("Flare strength", "Wobble"),
   liquidChrome: controls("Ripple density", "Relief"),

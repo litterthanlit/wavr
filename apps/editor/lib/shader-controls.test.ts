@@ -9,6 +9,13 @@ describe("shader controls", () => {
       .toEqual(["Speed", "Scale", "Fold density", "Turbulence", "Softness"]);
   });
 
+  it("separates the wall’s glass blur from the spread of the lights behind it", () => {
+    expect(shaderControls("lightWall", true).slice(-2)).toEqual([
+      { key: "softness", label: "Light spread" },
+      { key: "focus", label: "Glass blur" },
+    ]);
+  });
+
   it("keeps the light meaningful when Aperture loses or gains a stop", () => {
     expect([0, 1, 2, 3].map(i => colorRole("aperture", i, 4))).toEqual(["Wall", "Center", "Glow", "Rim"]);
     expect([0, 1].map(i => colorRole("aperture", i, 2))).toEqual(["Wall", "Light"]);

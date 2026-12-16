@@ -122,7 +122,7 @@ describe("export helpers", () => {
         ["standalone player", playerScript(exportStandalonePlayer(withPointer))],
       ] as const) {
         for (const hook of hooks) expect(code, `${name}: ${hook}`).toContain(`"${hook}"`);
-        expect(code, name).toContain("vec2 mouseWarpPush(vec2 uv)");
+        expect(code, name).toContain("vec3 wallLight(vec2 uv)");
         expect(code, name).toContain("const float MOUSE_REACT = 0.5;");
         expect(code, name).toContain("u_mousePresence");
         expect(code, name).toContain("const spring = ");

@@ -12,6 +12,7 @@ export interface LayerConfig {
   distortion?: number;
   softness?: number;
   fill?: number;
+  /** Corona convergence or Light wall glass blur, 0..1 (default 0.5). */
   focus?: number;
   /** Resonance's ambient and click-triggered waves. Defaults to true. */
   sonarEnabled?: boolean;
