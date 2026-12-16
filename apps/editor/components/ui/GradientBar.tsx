@@ -18,6 +18,7 @@ import {
 interface GradientBarProps {
   colors: Rgb[];
   selected: number;
+  roleForStop: (index: number) => string;
   onSelect: (index: number) => void;
   /** A one-shot change to the whole list (insert, reorder, remove): one undo step. */
   onColorsChange: (colors: Rgb[]) => void;
@@ -41,6 +42,7 @@ const hex = (c: Rgb) => cssColor(c, "srgb").toUpperCase();
 export default function GradientBar({
   colors,
   selected,
+  roleForStop,
   onSelect,
   onColorsChange,
   colorProfile,
@@ -168,7 +170,8 @@ export default function GradientBar({
                 type="button"
                 tabIndex={isSelected ? 0 : -1}
                 aria-pressed={isSelected}
-                aria-label={`Color ${i + 1} of ${count}, ${hex(color)}`}
+                title={roleForStop(i)}
+                aria-label={`${roleForStop(i)} ${i + 1} of ${count}, ${hex(color)}`}
                 onPointerDown={onHandlePointerDown(i)}
                 onPointerMove={onHandlePointerMove}
                 onPointerUp={endDrag}

@@ -56,15 +56,13 @@ export const LIGHT_GRADIENT_PALETTES = {
 export type LightGradientType = keyof typeof LIGHT_GRADIENT_PALETTES;
 
 /**
- * The light fields ("Light fields" in gradients.glsl) that read the palette by
- * role rather than as one ramp: their curated palettes (the ones their presets
- * open with) and what the stops are. Halo, a light field too, reads its palette
- * as a light ramp, so it is a light gradient above.
+ * Default palettes for the light fields with their own colour guidance.
+ * Halo and Corona share the shadow-to-light ramps above.
  */
 export const LIGHT_FIELD_PALETTES = {
-  aperture: [[0.253, 0.261, 0.41], [0.392, 0.506, 1], [0.625, 0.509, 0.998], [0.827, 0.568, 0.998], [0.864, 0.732, 1]],
+  aperture: [[0.181, 0.175, 0.257], [0.175, 0.275, 0.98], [0.456, 0.485, 1], [0.81, 0.555, 1], [1, 0.797, 0.708]],
   cove: [[0.08, 0.1, 0.32], [0.24, 0.3, 1], [0.5, 0.3, 1], [0.4, 0.42, 1], [1, 0.86, 0.95]],
-  chamber: [[0.082, 0.071, 0.169], [0.91, 0.227, 0.471], [1, 0.435, 0.569], [1, 0.839, 0.812]],
+  chamber: [[0.012, 0.008, 0.031], [0.12, 0.046, 0.095], [0.36, 0.094, 0.125], [0.74, 0.28, 0.12], [0.98, 0.64, 0.398], [1, 0.97, 0.9]],
   lightWall: [[0.55, 0.36, 0.85], [0.86, 0.24, 0.58], [0.82, 0.72, 1], [0.96, 0.34, 0.44], [0.93, 0.48, 0.86]],
 } satisfies Partial<Record<GradientType, [number, number, number][]>>;
 
@@ -72,9 +70,9 @@ export type LightFieldType = keyof typeof LIGHT_FIELD_PALETTES;
 
 /** How each light field reads its stops, for the palette editor. */
 export const LIGHT_FIELD_PALETTE_ROLES: Record<LightFieldType, string> = {
-  aperture: "First colour is the wall; the rest are the light in the opening, from its core to its rim.",
+  aperture: "The first colour sets the wall, the second the centre and the last the rim.",
   cove: "First colour is the dark core and the last the pale rim; the ones between are the lights round the frame.",
-  chamber: "The first colour sets the walls. The others light the arches and their reflection in the pool.",
+  chamber: "Colours run from deep shadow to the brightest light on the water.",
   lightWall: "First colour is the glass's own glow; the rest are the lights behind it.",
 };
 

@@ -3,8 +3,8 @@
 // ============================================================
 // One displacement of the layer's sampling coordinates around the pointer.
 // layer.glsl calls mouseWarp() once on the layer's uv, right before the
-// gradient is evaluated. Chamber uses mouseWarpNone and moves the viewpoint
-// with mouseEye() instead, keeping the edges of the room straight.
+// gradient is evaluated. Aperture and Chamber use mouseEye() directly to
+// move their viewpoint, so they skip local distortion with mouseWarpNone.
 //
 // Engine inputs (GradientEngine.setLayerGlobals):
 //   u_mouseSmooth    the pointer, smoothed without overshoot: uv, y up
@@ -110,11 +110,8 @@ vec2 mouseWarpNone(vec2 uv) {
   return uv;
 }
 
-// The pointer as the viewer's head, for a gradient that is a space seen from a
-// point (chamber): where the pointer is across the frame, -1 (left, bottom) to
-// 1 (right, top), scaled by react * presence, so it is zero while the pointer
-// is away and eases in and out with it. The gradient moves its eye by this;
-// the picture is drawn from there, not bent.
+// The viewer's position from -1 (left, bottom) to 1 (right, top).
+// Ease to the centre as the pointer leaves.
 vec2 mouseEye() {
   if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);
   return (u_mouseSmooth - 0.5) * (2.0 * clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0));
@@ -139,7 +136,7 @@ vec2 mouseEye() {
 #elif WAVR_GRADIENT == 22
 #define WAVR_MOUSE_WARP mouseWarpLens
 #elif WAVR_GRADIENT == 23
-#define WAVR_MOUSE_WARP mouseWarpLens
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 24
 #define WAVR_MOUSE_WARP mouseWarpSwirl
 #elif WAVR_GRADIENT == 25

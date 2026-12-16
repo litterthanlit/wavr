@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
-import LayerPanel from "@/components/LayerPanel";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import LayerPanel, { type LayerMenu } from "@/components/LayerPanel";
 import GradientPanel from "@/components/GradientPanel";
 import {
   LazyScenePanel,
@@ -18,7 +18,7 @@ import { Tooltip } from "@/components/litt/tooltip";
 import { SIDEBAR_TABS, TOOL_TABS, type SidebarTab } from "@/lib/types";
 import type { GradientEngine } from "@wavr/core";
 
-// The Gradient tab is the default, so it ships eagerly; the rest load on demand
+// The Edit tab is the default, so it ships eagerly; the rest load on demand
 // (and are prefetched on idle, see prefetchEditorChunks). The tool tabs' panels
 // preload when the command palette, which opens them, opens.
 const PRELOAD: Partial<Record<SidebarTab, () => void>> = {
@@ -41,9 +41,22 @@ interface SidebarTabsProps {
  */
 export default function SidebarTabs({ activeTab, onTabChange, engineRef }: SidebarTabsProps) {
   const scroll = useRef<HTMLDivElement>(null);
+  // Shortcuts and commands can switch tabs even when the picker is open.
+  const [opened, setOpened] = useState<{ tab: SidebarTab; menu: LayerMenu } | null>(null);
+  if (opened && opened.tab !== activeTab) setOpened(null);
+  const menu = opened?.menu ?? null;
+  const setMenu = (menu: LayerMenu) => setOpened(menu ? { tab: activeTab, menu } : null);
+  const edit = () => onTabChange("gradient");
+  const editPreset = () => {
+    edit();
+    requestAnimationFrame(() => {
+      const tabs = scroll.current?.parentElement;
+      tabs?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
+    });
+  };
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0;
-  }, [activeTab]);
+  }, [activeTab, menu]);
   const toolTab = TOOL_TABS.find((tab) => tab.id === activeTab);
   return (
     <Tabs
@@ -55,8 +68,8 @@ export default function SidebarTabs({ activeTab, onTabChange, engineRef }: Sideb
       size="sm"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <LayerPanel activeTab={activeTab} onTabChange={onTabChange} />
-      <div className="relative shrink-0 px-2">
+      <LayerPanel menu={menu} onMenuChange={setMenu} onEdit={edit} />
+      <div hidden={menu === "shaders"} className="relative shrink-0 px-2">
         <TabsList aria-label="Panels" className={toolTab ? "pr-10" : ""}>
           {SIDEBAR_TABS.map((tab) => (
             <TabsTrigger
@@ -86,7 +99,7 @@ export default function SidebarTabs({ activeTab, onTabChange, engineRef }: Sideb
         )}
       </div>
 
-      <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+      <div hidden={menu === "shaders"} ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
         <TabsPanels>
           <TabsPanel value="gradient" tabIndex={-1}>
             <GradientPanel />
@@ -95,7 +108,7 @@ export default function SidebarTabs({ activeTab, onTabChange, engineRef }: Sideb
             <LazyEffectsPanel />
           </TabsPanel>
           <TabsPanel value="presets" tabIndex={-1}>
-            <LazyPresetsPanel />
+            <LazyPresetsPanel onEdit={editPreset} />
           </TabsPanel>
           <TabsPanel value="scene" tabIndex={-1}>
             <LazyScenePanel />

@@ -57,17 +57,19 @@ describe("mouse warp wiring", () => {
     }
   });
 
-  it("the pointer as an eye is gated the same way, and only chamber looks through it", () => {
+  it("Aperture and Chamber use the gated viewpoint without a second warp", () => {
     const eye = /^vec2 mouseEye\(\) \{([\s\S]*?)\n\}/m.exec(mouse)?.[1] ?? "";
     expect(eye).toContain("if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
     expect(eye).toContain("clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0)");
-    // A gradient that moves its eye is not also bent, and no other gradient has an eye.
-    expect(mouse).toMatch(new RegExp(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS.chamber}\\n#define WAVR_MOUSE_WARP mouseWarpNone`));
-    expect(mouse.match(/define WAVR_MOUSE_WARP mouseWarpNone\b/g)).toHaveLength(1);
+    const views = ["aperture", "chamber"] as const;
     const gradients = stripComments(read("gradients.glsl"));
-    expect(gradients.match(/\bmouseEye\(/g)).toHaveLength(1);
-    const chamber = gradients.slice(gradients.indexOf("vec3 chamberGradient("));
-    expect(chamber.slice(0, chamber.indexOf("#endif"))).toContain("mouseEye()");
+    expect(mouse.match(/define WAVR_MOUSE_WARP mouseWarpNone\b/g)).toHaveLength(views.length);
+    expect(gradients.match(/\bmouseEye\(/g)).toHaveLength(views.length);
+    for (const type of views) {
+      expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS[type]}\n#define WAVR_MOUSE_WARP mouseWarpNone`);
+      const body = gradients.slice(gradients.indexOf(`vec3 ${type}Gradient(`));
+      expect(body.slice(0, body.indexOf("#endif"))).toContain("mouseEye()");
+    }
   });
 
   it("measures in aspect-correct space", () => {

@@ -14,6 +14,7 @@ import {
   isLightRampPalette,
 } from "@wavr/core";
 import { PRESET_CATALOG } from "@wavr/core/presets";
+import { shaderLook } from "./presets";
 import { GradientType as SchemaGradientType } from "@wavr/schema";
 import {
   COMMAND_GRADIENT_TYPES,
@@ -180,18 +181,35 @@ describe("picking a look", () => {
     const before = { gradientType: store().gradientType, colors: store().colors, softness: store().softness };
     expect(before.gradientType).not.toBe("lightLeak");
 
-    store().setLook("lightLeak");
+    store().setLook(shaderLook("lightLeak"));
     expect(store().layers[store().activeLayerIndex]).toMatchObject(lookPatch("lightLeak"));
 
     store().undo();
     expect({ gradientType: store().gradientType, colors: store().colors, softness: store().softness }).toEqual(before);
   });
 
+  it("switches proportions without losing a mask or changing effects", () => {
+    const store = useGradientStore.getState;
+    const layer = () => store().layers[store().activeLayerIndex];
+    store().setLayerParam({
+      gradientType: "chamber", scale: 4, speed: 0,
+      maskEnabled: true, mask1: { ...layer().mask1, shape: "circle" },
+    });
+    const previous = layer();
+    const grain = store().grain;
+    store().setLook(shaderLook("aperture"));
+    expect(layer()).toMatchObject({ gradientType: "aperture", speed: 0.3, scale: 1.15, maskEnabled: true, mask1: previous.mask1 });
+    expect(store().grain).toBe(grain);
+    store().undo();
+    expect(layer()).toEqual(previous);
+    store().undo();
+  });
+
   it("does nothing for the look the layer already has", () => {
     const store = useGradientStore.getState;
     store().setDiscrete({ colors: [[0.1, 0.1, 0.1], [0.9, 0.8, 0.7]] });
     const colors = store().colors;
-    store().setLook(store().gradientType);
+    store().setLook(shaderLook(store().gradientType));
     expect(store().colors).toBe(colors);
   });
 });

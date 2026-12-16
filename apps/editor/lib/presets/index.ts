@@ -1,3 +1,6 @@
+import type { GradientType, LayerParams } from "@wavr/core";
+import { lookPatch } from "../gradient-types";
+import type { ShaderControlKey } from "../shader-controls";
 import { PRESET_CATALOG, PRESET_CATEGORIES, type PresetCategory } from "@wavr/core/presets";
 import { presetToStorePatch, type PresetData } from "../preset-patch";
 import { presetThumbnail } from "../preset-thumbnail";
@@ -30,3 +33,15 @@ export const PRESETS: Preset[] = PRESET_CATALOG.map((entry) => ({
   data: presetToStorePatch(entry.config),
   thumbnail: presetThumbnail(entry.id),
 }));
+
+// A shader switch starts at its own proportions and pace. Only a preset
+// should change the scene's effects, brightness or color profile.
+export type ShaderLook = ReturnType<typeof lookPatch> & Partial<Pick<LayerParams, ShaderControlKey>>;
+
+export function shaderLook(type: GradientType): ShaderLook {
+  const look = lookPatch(type);
+  const preset = PRESETS.find(p => p.id === type);
+  if (!preset) return look;
+  const { speed, scale, complexity, distortion, fill, focus, softness } = preset.data;
+  return { ...look, speed, scale, complexity, distortion, fill, focus, softness: softness ?? look.softness };
+}

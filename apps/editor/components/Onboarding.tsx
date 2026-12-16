@@ -21,8 +21,8 @@ export default function Onboarding() {
 
   return (
     <aside aria-label="Getting started" className="editor-hint pointer-events-none litt-glass fixed left-3 top-15 z-20 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-litt-control py-1 pr-1 pl-3 text-litt-small text-litt-fg">
-      <span className="hint-desktop">Start with a preset, adjust the colors, then press Play.</span>
-      <span className="hint-mobile">Tap Edit to choose a preset. Play fills the screen.</span>
+      <span className="hint-desktop">Choose a shader, adjust the light, then press Play.</span>
+      <span className="hint-mobile">Tap Edit to choose a shader. Play fills the screen.</span>
       <Button iconOnly size="sm" className="pointer-events-auto" variant="ghost" aria-label="Dismiss hint" onClick={dismiss}>
         <XIcon />
       </Button>

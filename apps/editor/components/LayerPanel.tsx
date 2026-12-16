@@ -1,17 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGradientStore } from "@/lib/store";
-import { layerPreset } from "@/lib/presets/match";
-import type { SidebarTab } from "@/lib/types";
+import { activePreset, layerPreset } from "@/lib/presets/match";
+import LookPicker from "@/components/LookPicker";
+import { shaderLook } from "@/lib/presets";
 import { useEditorFields } from "@/lib/useEditorFields";
 import { MAX_LAYERS, BlendMode, LayerParams } from "@wavr/core";
 import Slider from "@/components/ui/Slider";
 import { LazyCombobox } from "@/components/lazy";
 import { Button } from "@/components/litt/button";
-import { EyeIcon, EyeOffIcon, PlusIcon, XIcon, LayersIcon, ChevronRightIcon } from "@/components/litt/icons";
-import { gradientTypeLabel } from "@/lib/gradient-types";
+import { EyeIcon, EyeOffIcon, PlusIcon, XIcon, LayersIcon, ChevronDownIcon, ImageIcon } from "@/components/litt/icons";
+import { gradientTypeLabel, lookThumbnail } from "@/lib/gradient-types";
 import { cssColor } from "@/lib/css-color";
 
 const BLEND_GROUPS: { label: string; options: { value: BlendMode; label: string }[] }[] = [
@@ -73,58 +74,88 @@ const BLEND_GROUPS: { label: string; options: { value: BlendMode; label: string 
 
 const BLEND_MODES = BLEND_GROUPS.flatMap((group) => group.options);
 
+export type LayerMenu = "shaders" | "layers" | null;
+
 interface LayerPanelProps {
-  activeTab: SidebarTab;
-  onTabChange: (tab: SidebarTab) => void;
+  menu: LayerMenu;
+  onMenuChange: (menu: LayerMenu) => void;
+  onEdit: () => void;
 }
 
-export default function LayerPanel({ activeTab, onTabChange }: LayerPanelProps) {
+export default function LayerPanel({ menu, onMenuChange, onEdit }: LayerPanelProps) {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const names = useGradientStore(useShallow(state => state.layers.map(layer =>
-    layerPreset(layer, state)?.name ?? `Custom ${gradientTypeLabel(layer.gradientType)}`
-  )));
-  const browsing = activeTab === "presets";
-  const { activeLayerIndex, colorProfile, layers } = useEditorFields("activeLayerIndex", "colorProfile", "layers");
-  const layer = layers[activeLayerIndex];
-  const name = names[activeLayerIndex];
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { gradientType, setLook } = useEditorFields("gradientType", "setLook");
+  const count = useGradientStore(state => state.layers.length);
+  const name = gradientTypeLabel(gradientType);
+  const selectedPreset = useGradientStore(activePreset);
+  const thumbnail = selectedPreset?.thumbnail ?? lookThumbnail(gradientType);
+  const choosing = menu === "shaders";
+  const expanded = menu === "layers";
+
   return (
-    <div className="layer-switcher min-h-0 overflow-y-auto border-b border-litt-line">
-      <div className="flex h-14 items-center justify-between gap-2 px-3">
+    <div
+      className={choosing ? "flex min-h-0 flex-1 flex-col" : "layer-switcher min-h-0 overflow-y-auto border-b border-litt-line"}
+      onKeyDown={event => {
+        if (choosing && event.key === "Escape") {
+          event.preventDefault();
+          onMenuChange(null);
+          trigger.current?.focus();
+        }
+      }}
+    >
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-3">
         <button
+          ref={trigger}
           type="button"
           className="flex h-11 min-w-0 items-center gap-2 rounded-litt-control text-litt-small text-litt-fg hover:text-litt-fg-muted"
-          onClick={() => onTabChange(browsing ? "gradient" : "presets")}
-          aria-label={browsing ? `Edit ${name}` : `Browse presets, current layer ${name}`}
+          onClick={() => onMenuChange(choosing ? null : "shaders")}
+          aria-label={`Shader type, ${name}`}
+          aria-expanded={choosing}
+          aria-controls={panelId}
         >
-          <span
-            aria-hidden="true"
-            className="size-6 shrink-0 rounded-litt-control"
-            style={{ background: `linear-gradient(135deg, ${layer.colors.map(color => cssColor(color, colorProfile)).join(", ")})` }}
-          />
-          <span className="truncate font-litt-title">{name}</span>
-          <span className="shrink-0 text-litt-caption text-litt-fg-muted">{browsing ? "Edit" : "Change"}</span>
-          <ChevronRightIcon className="shrink-0" />
+          {thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element -- same local WebP as the picker
+            <img className="h-8 w-11 shrink-0 rounded-litt-control object-cover" src={thumbnail} alt="" />
+          ) : <ImageIcon />}
+          <span className="min-w-0 text-left">
+            <span className="block truncate font-litt-title">{name}</span>
+            {selectedPreset && selectedPreset.id !== gradientType && (
+              <span className="block truncate text-litt-caption text-litt-fg-muted">{selectedPreset.name}</span>
+            )}
+          </span>
+          <ChevronDownIcon className={`shrink-0 motion-safe:transition-transform ${choosing ? "rotate-180" : ""}`} />
         </button>
         <Button
           size="sm"
           variant={expanded ? "secondary" : "ghost"}
           icon={<LayersIcon />}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => onMenuChange(expanded ? null : "layers")}
           aria-expanded={expanded}
           aria-controls={panelId}
         >
-          Layers {layers.length}
+          Layers {count}
         </Button>
       </div>
-      <div id={panelId} hidden={!expanded}>
-        {expanded && <LayerStack names={names} />}
+      <div id={panelId} className={choosing ? "min-h-0 overflow-y-auto border-t border-litt-line p-4" : ""}>
+        {choosing && (
+          <LookPicker value={gradientType} onPick={type => {
+            setLook(shaderLook(type));
+            onMenuChange(null);
+            onEdit();
+            trigger.current?.focus();
+          }} />
+        )}
+        {expanded && <LayerStack />}
       </div>
     </div>
   );
 }
 
-function LayerStack({ names }: { names: string[] }) {
+function LayerStack() {
+  const names = useGradientStore(useShallow(state => state.layers.map(layer =>
+    layerPreset(layer, state)?.name ?? `Custom ${gradientTypeLabel(layer.gradientType)}`
+  )));
   const store = useEditorFields(
     "activeLayerIndex", "colorProfile", "layers", "parallaxEnabled",
     "addLayer", "commitSet", "removeLayer", "selectLayer", "set", "setLayerBlendMode", "setLayerOpacity", "toggleLayerVisibility",

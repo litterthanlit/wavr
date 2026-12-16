@@ -325,7 +325,7 @@ const STANDARD_RANGE: Record<string, string> = {
   peakShoulder: "vec3 peakShoulder(vec3 c, float knee) { return highlightShoulder(c, knee); }",
 };
 
-// Pointer-free exports keep Chamber centred without shipping mouse uniforms.
+// Pointer-free exports centre the viewpoint without shipping mouse uniforms.
 const POINTER_OFF: Record<string, string> = {
   mouseEye: "vec2 mouseEye() { return vec2(0.0); }",
 };

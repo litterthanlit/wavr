@@ -3,8 +3,13 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronRightIcon } from "@/components/litt/icons";
 
-export default function Disclosure({ label, ariaLabel, children }: { label: string; ariaLabel?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export default function Disclosure({ label, ariaLabel, children, defaultOpen = false }: {
+  label: string;
+  ariaLabel?: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
   return (
     <div className="flex flex-col gap-3">

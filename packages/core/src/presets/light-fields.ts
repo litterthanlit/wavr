@@ -1,17 +1,9 @@
 import { LIGHT_FIELD_PALETTES, LIGHT_GRADIENT_PALETTES } from "../layers";
 import { GradientConfig } from "../types";
 
-// The light fields (gradients.glsl, "Light fields"): coloured light in a
-// space. They roll their own light toward white, so they turn the global tone
-// map off (its shoulder would dim their most saturated colours), and most use
-// the cinematic bloom for the glare a camera sees around light. Their colours
-// are Display P3: on a wide-gamut screen they reach saturation sRGB can't, and
-// elsewhere they show as the nearest sRGB colours. On an HDR screen their
-// light shines brighter than white (hdrHeadroom), by as much as the frame
-// carries: a screen holds a small bright area far brighter than a full one, so
-// a loop of light in a dark room gets two stops, an opening in a wall or a
-// frame lit from its edges one and a half, and a room or wall of light, the
-// whole frame, one.
+// Light fields roll their own highlights towards white, so they bypass
+// the global tone map. Display P3 keeps the saturated colours on wide-gamut
+// screens. Reserve more HDR headroom for small, concentrated highlights.
 
 // A tall opening in a slate wall: pale at its edges, through magenta and
 // violet to a cornflower core.
@@ -22,7 +14,7 @@ export const aperture: GradientConfig = {
     speed: 0.3,
     complexity: 2,
     scale: 1.15,
-    distortion: 0.12,
+    distortion: 0.26,
     softness: 0.9,
   }],
   grain: 0.03,
@@ -32,7 +24,7 @@ export const aperture: GradientConfig = {
   realBloomEnabled: true,
 };
 
-// A crisp cobalt core inside a cream rim, in a grey wall.
+// A cool cobalt core inside a cream rim, in a grey wall.
 export const cobaltAperture: GradientConfig = {
   layers: [{
     type: "aperture",
@@ -41,7 +33,7 @@ export const cobaltAperture: GradientConfig = {
     complexity: 3,
     scale: 0.95,
     distortion: 0.06,
-    softness: 0.12,
+    softness: 0.62,
   }],
   grain: 0.03,
   toneMapMode: 0,
@@ -76,7 +68,7 @@ export const ganzfeld: GradientConfig = {
     colors: [[0.136, 0.776, 0.967], [0.866, 0.411, 0.666], [0.93, 0.5, 0.72]],
     speed: 0.3,
     complexity: 7,
-    scale: 0.34,
+    scale: 0.5,
     distortion: 1,
     softness: 0.4,
   }],
@@ -124,7 +116,7 @@ export const emberCove: GradientConfig = {
   realBloomEnabled: false,
 };
 
-// Rose light travels down a vaulted hall and reflects in the pool.
+// Copper folds slide past one another above a rippling reflection.
 export const chamber: GradientConfig = {
   layers: [{
     type: "chamber",
@@ -142,11 +134,11 @@ export const chamber: GradientConfig = {
   realBloomEnabled: false,
 };
 
-// Blue light fills the arch at the end of the hall.
+// Cold shafts of light trace the folds in blue.
 export const skyChamber: GradientConfig = {
   layers: [{
     type: "chamber",
-    colors: [[0.027, 0.039, 0.122], [0.145, 0.314, 1], [0.353, 0.549, 1], [0.851, 0.929, 1]],
+    colors: [[0.015, 0.026, 0.076], [0.047, 0.082, 0.211], [0.089, 0.204, 0.566], [0.206, 0.443, 0.925], [0.434, 0.771, 0.977], [0.898, 0.98, 1]],
     speed: 0.44,
     complexity: 8,
     scale: 1.1,
