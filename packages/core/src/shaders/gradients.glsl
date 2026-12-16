@@ -303,100 +303,98 @@ float lightLeakLobe(vec2 p, vec2 centre, vec2 stretch, float tilt) {
   float skirt = 0.12 * exp(-r / 0.80);
   return hot + body + skirt;
 }
+
+float lightLeakEdges(vec2 film, float edge, float scale, float time, float phase) {
+  // A soft fold of light travels in from the right. The edge keeps its
+  // glow for a moment after the flare has moved on.
+  float afterglow = 0.5 + 0.5 * sin(phase - 1.15);
+  float inward = max(edge - film.x, 0.0) / scale;
+  float slope = snoise(vec2(1.85 * film.y - 0.36 * time, time * 0.23));
+  float reach = 0.29 + 0.37 * afterglow + 0.13 * slope;
+  float crest = (inward - reach * 0.68) / (0.041 + 0.14 * u_softness);
+  float height = (film.y - 0.32 * cos(phase + 0.2)) / (0.34 * scale);
+  float veil = exp(-height * height);
+  float fringe = inward - reach * (0.83 + 0.26 * height * height);
+  float fringeWidth = 0.026 + 0.064 * u_softness;
+  float light = (0.23 + 0.77 * veil) * exp(-inward / reach);
+  light += (0.12 + 0.32 * veil) * afterglow * exp(-crest * crest);
+  light += 0.41 * afterglow * veil * exp(-abs(fringe) / fringeWidth);
+
+  // A softer leak grazes the opposite edge. Its light rolls along a
+  // curved fold in the film as the main flare falls away.
+  float echo = 0.5 + 0.5 * cos(time * 1.35 + 0.98);
+  vec2 fold = vec2(film.x + edge, film.y + 0.29 - 0.24 * sin(time * 0.86 + 0.4)) / scale;
+  float seam = fold.x - (0.37 * echo - 0.13) + fold.y * (0.38 + 0.64 * fold.y);
+  float feather = seam / (0.056 + 0.115 * u_softness + 0.038 * echo);
+  float burn = (0.14 + 0.52 * echo) * exp(-6.0 * fold.y * fold.y);
+  float trace = exp(-abs(seam) / (0.009 + 0.048 * u_softness));
+  light += burn * (0.52 * exp(-feather * feather) + 0.67 * exp(-2.8 * abs(seam)) + 0.46 * trace);
+  return light;
+}
+
+// The portable player uses standard range, so it can omit both conversions.
+vec3 lightLeakHDR(vec3 color, float light) {
+  if (framePeak() <= 1.0) return color;
+  float gain = mix(1.0, framePeak(), smoothstep(0.18, 1.3, light));
+  return linearToSrgb(srgbToLinear(color) * gain);
+}
 #endif
 
 #if WAVR_GRADIENT == 20
 vec3 lightLeakGradient(vec2 uv, float time) {
-  float aspect = u_resolution.x / u_resolution.y;
-  // One "pixel" in canvas heights, as at 540 lines: the crisp line keeps the same
-  // share of the frame in a 4K export (and never gets thinner than a device pixel).
-  float px = max(1.0 / u_resolution.y, 1.0 / 540.0);
   vec2 p = centeredUV(uv);
-  float wobAmt = 0.45 + 1.1 * u_distortion;
-  float S = u_scale * min(1.0, sqrt(aspect));
-
-  // Smooth domain warp: organic, slowly drifting boundaries (no spikes).
-  vec2 pw = p + 0.15 * wobAmt * lightLeakWarp(p, time);
-  // A coarser field makes the light swell and recede in patches.
-  float leakPatch = fbm(p * 0.9 + vec2(-time * 0.12, time * 0.09) + 11.0, 3);
-
+  float aspect = u_resolution.x / u_resolution.y;
   float edge = 0.5 * aspect;
-  // The light source drifts across the film gate, catching the lens
-  // whenever it comes into view. It keeps moving between exposures.
-  float sweep = 0.5 + 0.5 * sin(time * 0.85 + 0.3);
-  float swellA = 0.78 + 0.28 * sweep + 0.25 * sin(time * 1.49);
-  float yA = 0.29 * cos(time * 0.74 + 0.71);
-  vec2 cA = vec2(edge * (1.04 - 0.72 * sweep), yA);
-
-  // The curtain: light hugging the right border, deeper and brighter in some
-  // stretches than others (1D noise along the edge), always strongest at the edge.
-  float inward = max(edge - pw.x, 0.0);
-  float n1 = snoise(vec2(pw.y * 2.6 + 2.0, time * 0.17));
-  float n2 = snoise(vec2(pw.y * 5.5 - 6.0, time * 0.22));
-  float depth = (0.1 + 0.23 * (0.5 + 0.5 * n1) + 0.15 * sweep) * S;
-  float strength = 0.34 + 0.50 * (0.5 + 0.5 * n2);
-  float curtain = strength * exp(-pow(inward / depth, 0.85)) * (0.70 + 0.30 * smoothstep(-0.9, 0.3, -abs(pw.y - 0.05)));
-
-  // Leak A: the hot core on the curtain, with an amber lobe below and a redder
-  // one high up.
-  float I = swellA * (
-      1.05 * lightLeakLobe(pw, cA, vec2(0.80, 0.44) * S, 0.06)
-    + 0.46 * lightLeakLobe(pw, vec2(edge + 0.10, -0.26 + 0.05 * sin(time * 0.17 + 2.0)), vec2(0.66, 0.28) * S, -0.18)
-    + 0.34 * lightLeakLobe(pw, vec2(edge - 0.02, 0.74), vec2(0.50, 0.22) * S, 0.25)
-    + curtain);
-
-  // Leak B: past the lower-left corner, smaller and redder, out of phase.
-  float swellB = 0.93 + 0.38 * sin(time * 0.77 + 2.4);
-  I += swellB * (
-      0.70 * lightLeakLobe(pw, vec2(-edge + 0.08 * cos(time), -0.4 - 0.16 * sin(time * 0.51)), vec2(0.90, 0.50) * S, -0.35)
-    + 0.26 * lightLeakLobe(pw, vec2(-edge - 0.12, -0.12), vec2(0.56, 0.28) * S, 0.2));
-
-  I *= 0.9 + 0.22 * (0.5 + 0.5 * leakPatch);
-  // Light dragged sideways through the lens: soft level streaks across the whole
-  // leak (blurred, never hairline), strongest where the light is.
-  float drag = snoise(vec2(p.x * 1.1 + 5.0, p.y * 14.0 + time * 0.05));
-  I *= 1.0 + 0.055 * drag * smoothstep(0.05, 0.6, I);
-
-  // Where the main core really lands on screen (the warp has pushed it): the
-  // straight optical line is laid on that point, un-warped, as a lens would.
-  vec2 core = cA - 0.15 * wobAmt * lightLeakWarp(cA, time);
-  vec2 dc = p - core;
-  float reachA = abs(dc.x);
-  float inFrame = smoothstep(0.0, 0.03, edge - p.x);
-
-  // Streak: a short soft smear plus one crisp, perfectly level anamorphic line.
-  float sn = snoise(vec2(dc.y * 15.0 + 7.0, time * 0.13));
-  float smear = pow(max(0.0, 0.5 + 0.5 * sn), 3.0);
-  I += smear * 0.20 * exp(-reachA / 0.20) * exp(-pow(abs(dc.y) / 0.28, 2.0)) * inFrame;
-  I += 1.15 * exp(-pow(abs(dc.y) / (1.1 * px), 2.0)) * exp(-reachA / 0.4) * inFrame;
-
-  // Out-of-focus reflections of the iris drift against the moving flare.
-  // Their brightest edge faces the source, fading as it leaves the lens.
-  float iris = 0.14 + 0.16 * u_softness;
-  vec2 ghost = p + core * 0.82;
-  float ring = length(ghost) / (iris * S);
-  float rim = exp(-abs(ring - 1.0) / (0.025 + 0.15 * u_softness));
-  float falloff = smoothstep(-0.02, 0.12, dot(ghost, core));
+  float scale = u_scale * min(1.0, sqrt(aspect));
+  float px = max(1.0 / u_resolution.y, 1.0 / 540.0);
   float scatter = 0.5 + 0.11 * u_complexity;
-  I += scatter * sweep * (falloff * 0.73 * rim + 0.14 * exp(-ring * ring));
-  I += 0.38 * sweep * exp(-length(p + 0.23 * core) / (0.065 * S));
 
-  // Film base fog.
-  I += 0.006;
+  // Travel and exposure breathe at different rates. The flare can recede
+  // while the light is still crossing the gate, or bloom near the edge.
+  float phase = time * 1.08 + 0.21 * sin(time * 0.79);
+  float sweep = 0.5 + 0.5 * sin(phase + 0.16);
+  float lift = 0.24 * cos(time * 1.17 + 0.73) + 0.087 * sin(time * 0.82 + 0.15);
+  vec2 core = vec2(edge * (0.91 - 0.96 * sweep), lift);
+  float pulse = 0.5 + 0.5 * sin(1.72 * time + 0.45 * sin(time * 1.03));
+  float exposure = smoothstep(0.06, 0.96, 0.40 * sweep + 0.60 * pulse);
 
-  // Light through a heat ramp: black, plum, crimson, orange, amber, cream; past
-  // that it burns out to white. The curve keeps faint light near black so most of
-  // the frame stays negative space.
-  float t = pow(1.0 - exp(-I * 1.15), 1.3);
+  // Bend the emulsion around the source. Applying the same warp to the
+  // source and film keeps the hot spot pinned to the straight lens streak.
+  float wobble = 0.033 + 0.11 * u_distortion;
+  vec2 film = p + wobble * lightLeakWarp(p, time);
+  vec2 source = core + wobble * lightLeakWarp(core, time);
+  float tilt = 0.39 * sin(phase + 0.36);
+  vec2 spread = vec2(0.72 + 0.46 * exposure, 0.55 - 0.16 * exposure);
+  float light = (0.36 + 0.74 * exposure) * lightLeakLobe(film, source, spread * scale, tilt);
+  light += lightLeakEdges(film, edge, scale, time, phase);
+
+  // Soft horizontal drag in the film. The optical streak itself is level.
+  vec2 dc = p - core;
+  float drag = snoise(vec2(p.x * 1.1 + 5.0, p.y * 13.0 + time * 0.31));
+  light *= 1.0 + 0.064 * drag * smoothstep(0.05, 0.6, light);
+  float dy = dc.y / (1.1 * px);
+  float haze = dc.y / ((0.022 + 0.045 * u_softness) * scale);
+  float streak = (0.44 + 0.42 * pulse) * exp(-dy * dy) + 0.26 * exp(-haze * haze);
+  light += scatter * (0.17 + exposure) * streak * exp(-abs(dc.x) / (0.23 + 0.32 * exposure));
+
+  // The lens catches a defocused crescent opposite the moving light.
+  vec2 ghost = p + core * 0.82;
+  float iris = (0.15 + 0.24 * u_softness + 0.075 * pulse) * scale;
+  float ring = length(ghost) / iris;
+  float rim = exp(-abs(ring - 1.0) / (0.03 + 0.19 * u_softness));
+  float facing = smoothstep(0.0, 0.12 * scale, dot(ghost, core));
+  float catchLight = (0.19 + 0.81 * sweep) * (1.0 - 0.42 * exposure);
+  light += scatter * catchLight * (0.54 * facing * rim + 0.23 * exp(-ring * ring));
+  float radius = length(p + core * 0.31) / scale;
+  light += 0.27 * (0.42 + exposure) * exp(-radius / 0.23);
+
+  // Film base through to burnt white. Reserve the HDR gain for the flare.
+  light += 0.006;
+  float t = pow(1.0 - exp(-light * 1.15), 1.3);
   vec3 col = getGradientColor(clamp(t, 0.0, 1.0));
   vec3 hot = mix(getGradientColor(1.0), vec3(1.0), 0.55);
-  col = mix(col, hot, smoothstep(1.7, 4.2, I));
-  // Reserve the extra stop for the flare. The film base stays dark.
-  if (framePeak() > 1.0) {
-    float gain = mix(1.0, framePeak(), smoothstep(0.18, 1.3, I));
-    col = linearToSrgb(srgbToLinear(col) * gain);
-  }
-  return col;
+  col = mix(col, hot, smoothstep(1.7, 4.2, light));
+  return lightLeakHDR(col, light);
 }
 #endif
 
@@ -923,43 +921,61 @@ vec3 lightWallGradient(vec2 uv, float time) {
   int lights = max(last, 1);
 
   float panelW = 1.0 / (2.5 + 0.85 * u_complexity);
+  // A subtle shift in perspective changes the apparent width of each fin.
   float panel = p.x / panelW + 0.5;
+  panel += 0.27 * sin(0.58 * panel - time * 0.92);
   float id = floor(panel);
   float face = fract(panel) * 2.0 - 1.0;
   float bevel = face * face * face;
-  float phase = time * 0.72 - id * 0.48;
-  float tilt = sin(phase) * 0.45;
-  vec2 q = p;
-  q.x += (0.25 * face + 0.8 * bevel + tilt) * panelW;
-  q.y += 0.055 * sin(id * 1.7 + 0.36 * time) - 0.045 * bevel;
-  q.y += (0.04 + 0.20 * warp) * snoise(q * vec2(0.9, 1.2) + vec2(-0.15, 0.1) * time);
+  float phase = time * 1.32 - id * 0.51;
+  float catchX = 0.67 * sin(phase + 0.33 * p.y);
 
-  vec3 light = srgbToLinear(u_colors[0]) * 0.19;
-  // Alternate broad washes and narrower, brighter light. Independent
-  // orbits carry the light through the wall without wrapping or popping.
+  // A glancing view into the bevel bends the light more than the centre.
+  vec2 q = p;
+  q.x += (0.31 * face + 0.69 * bevel + 0.66 * catchX) * panelW * (0.6 + warp);
+  q.y -= 0.046 * bevel + 0.018 * sin(id * 1.7);
+  q.y += 0.19 * warp * snoise(q * vec2(0.9, 1.2) + vec2(-0.15, 0.1) * time);
+
+  vec3 glass = srgbToLinear(u_colors[0]);
+  vec3 light = 0.080 * glass;
   float span = 0.5 * u_resolution.x / u_resolution.y / u_scale;
-  int count = min(9, max(5, lights * 2));
-  for (int i = 0; i < 9; i++) {
+  float size = mix(0.074, 0.213, soft);
+  // Stop zero tints the glass. Repeat small palettes across at least four lamps.
+  int count = max(4, lights);
+  for (int i = 0; i < 7; i++) {
     if (i >= count) break;
+
+    // A broad wash crosses the wall and draws to a brighter, narrower
+    // ribbon as its source comes close. Two depths bend by different amounts.
     float fi = float(i);
-    float orbit = (0.31 + 0.035 * fi) * time + fi * 2.4;
-    vec2 centre = vec2((span + 0.22) * sin(orbit), 0.38 * sin(orbit * 1.83 + fi * 3.1));
-    float size = mix(0.09, 0.21, soft);
-    vec2 d = q - centre;
-    d.y += d.x * 0.35 * sin(orbit + fi);
-    d /= vec2(0.23 + span * 0.53, size * (1.0 + 0.35 * cos(orbit)));
+    float orbit = (0.77 + 0.046 * fi) * time + fi * 2.39 - 0.88;
+    float focus = 0.5 + 0.5 * cos(orbit + 0.4 * fi);
+    float x = (span * 0.87 + 0.09) * sin(orbit);
+    float y = 0.325 * sin(orbit * 1.42 + 0.44 * fi);
+
+    vec2 d = q - vec2(x, y);
+    d.y += d.x * 0.43 * sin(orbit + fi) + 0.29 * d.x * d.x * cos(orbit);
+    d.y += (focus - 0.5) * 0.14 * bevel * warp;
+    d.y += 0.039 * sin(q.x * 5.3 - orbit * 2.5) * (0.56 + warp);
+    d /= vec2(0.20 + 0.58 * span, size);
+
     float r2 = dot(d, d);
-    float intensity = (0.6 + 0.28 * sin(2.1 * orbit)) * (exp(-r2) + 1.5 * exp(-6.0 * r2));
-    light += srgbToLinear(u_colors[min(1 + i % lights, last)]) * intensity;
+    float wash = (0.37 + 0.34 * focus) * exp(-0.57 * r2);
+    float ribbon = (0.23 + 1.52 * focus) * exp(-2.4 * d.x * d.x - (3.0 + 8.0 * focus) * d.y * d.y);
+    int stop = min(1 + i % lights, last);
+    light += srgbToLinear(u_colors[stop]) * (wash + ribbon);
   }
 
-  // A narrow bevel catches the lights even where the glass is dark.
+  // A broad reflection and its thinner return move in opposite directions.
+  float curve = 1.0 - face * face;
   float edge = 1.0 - abs(face);
   float px = 2.0 / (panelW * u_resolution.y * u_scale);
-  float seam = 1.0 - smoothstep(0.0, max(0.024, px), edge);
-  float shine = exp(-abs(face - 0.72 * sin(phase)) / (0.07 + 0.24 * soft));
-  light *= (0.86 - 0.34 * face * face + 0.64 * shine) * (1.0 - 0.72 * seam);
-  light += srgbToLinear(u_colors[0]) * 0.38 * exp(-edge * 16.0) * smoothstep(-1.0, 1.0, face);
+  float seam = 1.0 - smoothstep(0.0, max(0.026, 1.45 * px), edge);
+  float offset = (face - catchX) / (0.17 + 0.39 * soft);
+  float shine = exp(-offset * offset);
+  float glint = exp(-abs(face + 0.82 * catchX - 0.1) / max(px, 0.022 + 0.048 * soft));
+  light *= (0.43 + 0.47 * curve + 0.56 * shine + 0.48 * glint) * (1.0 - 0.75 * seam);
+  light += glass * 0.38 * exp(-edge * 16.0) * smoothstep(-1.0, 1.0, face);
   return lightToDisplay(light * framePeak());
 }
 #endif

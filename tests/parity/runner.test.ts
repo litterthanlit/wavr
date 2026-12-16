@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { hashFramebuffer } from "@wavr/schema/parity";
 import type { GradientConfig } from "@wavr/core";
+import { lightLeak, lightWall } from "@wavr/core/presets";
 
 // Parity harness. See specs/0002-parity-harness.md.
 //
@@ -222,6 +223,34 @@ test.describe("parity", () => {
     expect(water).toBeGreaterThan(2 * air);
     expect(motion / pixels).toBeGreaterThan(10);
   });
+
+  for (const preset of [lightWall, lightLeak]) {
+    const layer = preset.layers[0]!;
+    test(`${layer.type} moves smoothly at preset speed and holds still at zero`, async () => {
+      test.skip(Boolean(skipReason), skipReason ?? "");
+      // Film grain runs on its own clock. Measure only light moving across the frame.
+      const scene = { ...preset, grain: 0 };
+      const start = await renderFrame(page!, scene, 0);
+      const next = await renderFrame(page!, scene, 1 / 30);
+      const middle = await renderFrame(page!, scene, 1.5);
+      const end = await renderFrame(page!, scene, 3);
+      const still = await renderFrame(page!, { ...scene, layers: [{ ...layer, speed: 0 }] }, 3);
+
+      // Both stretches should be visibly animated, with much less change
+      // between adjacent frames. Values are mean channel differences out of 255.
+      const change = (a: Uint8Array, b: Uint8Array) => {
+        let sum = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          sum += Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!);
+        }
+        return sum / (3 * a.length / 4);
+      };
+      const slower = Math.min(change(start, middle), change(middle, end));
+      expect(slower).toBeGreaterThan(18);
+      expect(change(start, next)).toBeLessThan(slower * 0.15);
+      expect(change(start, still)).toBeLessThan(0.1);
+    });
+  }
 
   test("Resonance ripples stay visible without forming concentric rings", async () => {
     test.skip(Boolean(skipReason), skipReason ?? "");

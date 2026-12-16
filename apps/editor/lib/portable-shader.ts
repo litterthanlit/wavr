@@ -321,6 +321,7 @@ function constantDeclarations(s: PortableSettings): Record<string, { name: strin
 /** The engine's HDR helpers (common.glsl, post.glsl) as they are in standard range, the only range an export presents. */
 const STANDARD_RANGE: Record<string, string> = {
   framePeak: "float framePeak() { return 1.0; }",
+  lightLeakHDR: "vec3 lightLeakHDR(vec3 color, float light) { return color; }",
   displayPeak: "float displayPeak() { return 1.0; }",
   peakShoulder: "vec3 peakShoulder(vec3 c, float knee) { return highlightShoulder(c, knee); }",
 };
