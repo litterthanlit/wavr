@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { pickFields } from "./pick-fields";
 import { LayerParams, BlendMode, ColorProfile, createLayer, MAX_LAYERS } from "@wavr/core";
 import { Keyframe, PlaybackMode, GLOBAL_KEYS, LAYER_KEYS, bindLegacyFrame, remapFrames } from "./timeline";
+import type { ShaderLook } from "./presets";
 import { defaultSoftnessForType, lookPatch, randomLook } from "./gradient-types";
 import { INITIAL_EFFECTS, INITIAL_LAYER_PARAMS } from "./initial-scene";
 import {
@@ -141,7 +142,7 @@ export interface GradientState {
   addColor: () => void;
   removeColor: (index: number) => void;
   loadPreset: (preset: Partial<GradientState>) => void;
-  setLook: (type: LayerParams["gradientType"]) => void;
+  setLook: (look: ShaderLook) => void;
   randomize: () => void;
   undo: () => void;
   redo: () => void;
@@ -469,10 +470,9 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     rawSet(editorPatch(current, patch));
   },
 
-  setLook: (type) => {
+  setLook: (look) => {
     const current = useGradientStore.getState();
-    if (current.gradientType === type) return;
-    current.setDiscrete(lookPatch(type));
+    if (current.gradientType !== look.gradientType) current.setDiscrete(look);
   },
 
   randomize: () => {

@@ -38,7 +38,7 @@ export class RoomCamera {
     this.yaw += (this.targetYaw + this.leanX - this.yaw) * blend;
     this.pitch += (this.targetPitch + this.leanY - this.pitch) * blend;
 
-    // Chamber already traces rays through a vaulted room. Fade the circular
+    // Chamber draws its own parallax and waterline. Fade the circular
     // projection away in proportion to its contribution during a transition.
     let vault = 0;
     for (const layer of input.layers) {

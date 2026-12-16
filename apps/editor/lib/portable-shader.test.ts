@@ -178,10 +178,10 @@ describe("portable fragment shader", () => {
       });
     }
 
-    it("chamber looks through the pointer's eye, and straight ahead when the pointer is off", () => {
-      const on = stripComments(shaderFor("chamber", { mouseReact: 0.5 }));
+    it.each(["aperture", "chamber"])("%s centres its viewpoint when the pointer is off", type => {
+      const on = stripComments(shaderFor(type, { mouseReact: 0.5 }));
       expect(on).toContain("if (MOUSE_REACT <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
-      const off = shaderFor("chamber", { mouseReact: 0 });
+      const off = shaderFor(type, { mouseReact: 0 });
       expect(off).toContain("vec2 mouseEye() { return vec2(0.0); }");
       expect(off).not.toMatch(/u_mouse|MOUSE_REACT/);
     });

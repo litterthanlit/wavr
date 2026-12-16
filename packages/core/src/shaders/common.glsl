@@ -393,25 +393,6 @@ float displayPeak() {
   return u_hdrPeak > 1.0 ? linearToSrgb(vec3(u_hdrPeak)).r : 1.0;
 }
 
-// erf(x), within 2e-4 (Winitzki's approximation).
-float erfApprox(float x) {
-  float x2 = x * x;
-  float t = x2 * (1.2732395 + 0.147 * x2) / (1.0 + 0.147 * x2);
-  return sign(x) * sqrt(1.0 - exp(-t));
-}
-
-// A uniformly lit box of half size `halfSize`, centred on the origin, seen
-// through a Gaussian blur of `sigma` (per axis): the exact convolution, a
-// product of two erfs. 1 deep inside a box much larger than sigma, falling off
-// around it as light spreading in two dimensions does, so a glow of any radius
-// costs the same and never bands or rings.
-float blurredBox(vec2 p, vec2 halfSize, vec2 sigma) {
-  vec2 s = 0.70710678 / sigma;
-  vec2 a = (p + halfSize) * s;
-  vec2 b = (p - halfSize) * s;
-  return 0.25 * (erfApprox(a.x) - erfApprox(b.x)) * (erfApprox(a.y) - erfApprox(b.y));
-}
-
 // The stops as light: position `x` in stops (0 = the first stop, count - 1 =
 // the last), linear. A Catmull-Rom curve through the raw stops: it passes
 // through each one without pausing there, so light changes continuously

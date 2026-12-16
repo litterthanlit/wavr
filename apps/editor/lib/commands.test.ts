@@ -51,13 +51,25 @@ describe("command registry", () => {
     expect(presetCommands.length).toBe(PRESETS.length);
   });
 
-  it("switches the three sidebar tabs with keys 1 to 3: Gradient, Effects, Presets", () => {
+  it("switches the three sidebar tabs with keys 1 to 3: Edit, Effects, Presets", () => {
     const tabs = getCommands(noopUi()).filter((c) => c.id.startsWith("view.tab."));
     expect(tabs.map((c) => [c.shortcut, c.label])).toEqual([
-      ["1", "Switch to Gradient tab"],
+      ["1", "Switch to Edit tab"],
       ["2", "Switch to Effects tab"],
       ["3", "Switch to Presets tab"],
     ]);
+  });
+
+  it("returns to Edit after choosing a shader or preset", () => {
+    const opened: string[] = [];
+    const commands = getCommands({ ...noopUi(), setTab: tab => opened.push(tab) });
+    for (const id of ["gradient.chamber", "preset.aperture"]) {
+      commands.find(c => c.id === id)!.run();
+      expect(useGradientStore.getState().gradientType).toBe(id.split(".")[1]);
+    }
+    expect(opened).toEqual(["gradient", "gradient"]);
+    useGradientStore.getState().undo();
+    useGradientStore.getState().undo();
   });
 
   it("opens 3D and Shader as tool tabs, with no shortcut", () => {
@@ -112,8 +124,8 @@ describe("command registry", () => {
 
   it("names each look as the Look grid does", () => {
     const label = (id: string) => getCommands(noopUi()).find((c) => c.id === id)?.label;
-    expect(label("gradient.lightWall")).toBe("Set gradient: Light wall");
-    expect(label("gradient.iridescentFoil")).toBe("Set gradient: Iridescent foil");
+    expect(label("gradient.lightWall")).toBe("Choose shader · Light wall");
+    expect(label("gradient.iridescentFoil")).toBe("Choose shader · Iridescent foil");
   });
 
   it("no gradient command for the image type", () => {

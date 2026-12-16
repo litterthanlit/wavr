@@ -16,23 +16,12 @@ import Segmented from "@/components/ui/Segmented";
 import Disclosure from "@/components/ui/Disclosure";
 import { Button } from "@/components/litt/button";
 import { TextField } from "@/components/litt/input";
-import { ChevronDownIcon, ImageIcon, PlusIcon, XIcon } from "@/components/litt/icons";
-import LookPicker from "@/components/LookPicker";
-import type { GradientType, MaskParams, TextMaskAlign } from "@wavr/core";
-import { GRADIENT_OPTIONS, curatedPalette } from "@/lib/gradient-types";
+import { ImageIcon, PlusIcon, XIcon } from "@/components/litt/icons";
+import { colorRole, complexitySlider, controlRange, shaderControls } from "@/lib/shader-controls";
+import type { MaskParams, TextMaskAlign } from "@wavr/core";
+import { curatedPalette } from "@/lib/gradient-types";
 import { maskMode, maskModePatch, type MaskMode } from "@/lib/layer-mask";
 import { layerExtrasOn } from "@/lib/scene-extras";
-
-// Name the property the viewer can see while keeping the shared shader parameters.
-const SHAPE_LABELS: Partial<Record<GradientType, { complexity: string; distortion: string }>> = {
-  aperture: { complexity: "Opening width", distortion: "Haze" },
-  cove: { complexity: "Light pools", distortion: "Drift" },
-  chamber: { complexity: "Arch density", distortion: "Haze" },
-  lightWall: { complexity: "Panel density", distortion: "Refraction" },
-  plasmaOrb: { complexity: "Fold frequency", distortion: "Turbulence" },
-  lightLeak: { complexity: "Scatter", distortion: "Wobble" },
-  resonance: { complexity: "Wave frequency", distortion: "Refraction" },
-};
 
 const MASK_MODE_OPTIONS: { value: MaskMode; label: string }[] = [
   { value: "none", label: "None" },
@@ -217,15 +206,15 @@ export default function GradientPanel() {
   const store = useEditorFields(
     "layers", "activeLayerIndex", "colorProfile", "colors", "oklabEnabled",
     "gradientType", "complexity", "distortion", "fill", "focus", "scale", "softness", "speed",
-    "commitSet", "removeColor", "set", "setColor", "setDiscrete", "setLayerImage", "setLayerParam", "setLook",
+    "commitSet", "removeColor", "set", "setColor", "setDiscrete", "setLayerImage", "setLayerParam",
   );
   const activeLayer = store.layers[store.activeLayerIndex];
   const isImageType = store.gradientType === "image";
   const isResonance = store.gradientType === "resonance";
   const sonarEnabled = activeLayer.sonarEnabled !== false;
-  const [choosingType, setChoosingType] = useState(false);
-  const typeTrigger = React.useRef<HTMLButtonElement>(null);
-  const pickerId = React.useId();
+  const controls = shaderControls(store.gradientType, sonarEnabled);
+  const levels = complexitySlider(store.gradientType, store.complexity);
+  const roleForStop = (index: number) => colorRole(store.gradientType, index, store.colors.length);
   const [selectedStop, setSelectedStop] = useState(0);
   const colors = store.colors as Rgb[];
   const stop = Math.min(selectedStop, colors.length - 1);
@@ -261,51 +250,40 @@ export default function GradientPanel() {
     }
   };
 
-  const shape = SHAPE_LABELS[store.gradientType];
-  const look = GRADIENT_OPTIONS.find((option) => option.value === store.gradientType);
   const mask = maskMode(activeLayer);
   const extras = layerExtrasOn(activeLayer);
   const curated = curatedPalette(store.gradientType);
   const canReset = curated !== null && !sameStops(colors, curated);
 
   return (
-    <div className="flex flex-col divide-y divide-litt-line p-4">
-      <Section
-        title="Shader type"
-        aside={
-          <Button
-            ref={typeTrigger}
-            size="sm"
-            aria-label={`Shader type, ${look?.label}`}
-            aria-expanded={choosingType}
-            aria-controls={pickerId}
-            onClick={() => setChoosingType(!choosingType)}
-            iconRight={<ChevronDownIcon className={choosingType ? "rotate-180" : ""} />}
-          >
-            {look?.label}
-          </Button>
-        }
-      >
-        <div id={pickerId} hidden={!choosingType}>
-          {choosingType && (
-            <LookPicker value={store.gradientType} onPick={type => {
-              store.setLook(type);
-              setChoosingType(false);
-              typeTrigger.current?.focus();
-            }} />
+    <div className="flex flex-col divide-y divide-litt-line p-4 max-[901px]:pt-3">
+      {controls.length > 0 && (
+        <section aria-label="Motion and shape" className="flex flex-col gap-4 pb-6">
+          <h3 className="hidden text-litt-caption font-litt-label text-litt-fg-muted min-[901px]:block">Motion and shape</h3>
+          <div className="grid gap-1 min-[901px]:gap-2">
+            {controls.map(({ key, label }) => (
+              <Slider
+                inline
+                key={key}
+                label={label}
+                value={key === "complexity" ? levels.value : store[key]}
+                {...controlRange(key, levels.max)}
+                onChange={value => store.set({ [key]: key === "complexity" ? levels.fromSlider(value) : value })}
+                onCommit={() => store.commitSet()}
+              />
+            ))}
+          </div>
+          {isResonance && (
+            <Switch
+              label="Sonar"
+              description={sonarEnabled ? "Click or tap the clouds to pull a wave inward." : "Clouds breathe without waves."}
+              align="end"
+              checked={sonarEnabled}
+              onCheckedChange={sonarEnabled => store.setDiscrete({ sonarEnabled })}
+            />
           )}
-        </div>
-        <p className="text-litt-caption font-normal leading-snug text-litt-fg-subtle">{look?.description}</p>
-        {isResonance && (
-          <Switch
-            label="Sonar"
-            description={sonarEnabled ? "Click or tap the clouds to pull a wave inward." : "Clouds breathe without waves."}
-            align="end"
-            checked={sonarEnabled}
-            onCheckedChange={sonarEnabled => store.setDiscrete({ sonarEnabled })}
-          />
-        )}
-      </Section>
+        </section>
+      )}
 
       {isImageType && (
         <Section title="Image source">
@@ -336,6 +314,7 @@ export default function GradientPanel() {
           <GradientBar
             colors={colors}
             selected={stop}
+            roleForStop={roleForStop}
             onSelect={setSelectedStop}
             onColorsChange={(next) => store.setDiscrete({ colors: next })}
             colorProfile={store.colorProfile}
@@ -343,7 +322,7 @@ export default function GradientPanel() {
             softness={store.softness}
           />
           <ColorInput
-            key={`${store.activeLayerIndex}-${stop}`}
+            key={`${store.activeLayerIndex}-${store.gradientType}-${stop}`}
             color={colors[stop]}
             colorProfile={store.colorProfile}
             onChange={(c) => store.setColor(stop, c)}
@@ -354,9 +333,9 @@ export default function GradientPanel() {
             }}
             canRemove={colors.length > 2}
           />
-          <div className="flex items-center justify-between text-litt-small">
-            <span className="text-litt-fg-subtle">
-              Color {stop + 1} of {colors.length}
+          <div className="flex flex-wrap items-center justify-end gap-x-2 text-litt-small">
+            <span className="mr-auto text-litt-fg-subtle">
+              {roleForStop(stop)} · {stop + 1}/{colors.length}
             </span>
             <div className="flex items-center gap-1">
               <Button
@@ -384,64 +363,46 @@ export default function GradientPanel() {
         </Section>
       )}
 
-      <Section title="Motion and shape">
-        <Slider label="Speed" value={store.speed} min={0} max={2} step={0.01} format={times} onChange={(v) => store.set({ speed: v })} onCommit={() => store.commitSet()} />
-        <Slider label="Scale" value={store.scale} min={0.2} max={4} step={0.01} format={times} onChange={(v) => store.set({ scale: v })} onCommit={() => store.commitSet()} />
-        {(!isResonance || sonarEnabled) && (
-          <Slider label={shape?.complexity ?? "Complexity"} value={store.complexity} min={1} max={8} step={1} onChange={(v) => store.set({ complexity: v })} onCommit={() => store.commitSet()} />
-        )}
-        <Slider label={shape?.distortion ?? "Distortion"} value={store.distortion} min={0} max={1} step={0.01} onChange={(v) => store.set({ distortion: v })} onCommit={() => store.commitSet()} />
-        <Slider label="Softness" value={store.softness} min={0} max={1} step={0.01} onChange={(v) => store.set({ softness: v })} onCommit={() => store.commitSet()} />
-      </Section>
-
-      {store.gradientType === "corona" && (
-        <Section title="Corona">
-          <p className="text-litt-caption font-normal leading-snug text-litt-fg-subtle">
-            Focus runs from a burst round a dark eye to hanging curtains. Fill runs from a few streamers to a bright wash.
-          </p>
-          <Slider label="Focus" value={store.focus} min={0} max={1} step={0.01} onChange={(v) => store.set({ focus: v })} onCommit={() => store.commitSet()} />
-          <Slider label="Fill" value={store.fill} min={0} max={1} step={0.01} onChange={(v) => store.set({ fill: v })} onCommit={() => store.commitSet()} />
-        </Section>
-      )}
-
-      <Section title="Mask">
-        <Segmented
-          label="Mask"
-          value={mask}
-          options={MASK_MODE_OPTIONS}
-          onChange={(mode) => store.setLayerParam(maskModePatch(activeLayer, mode))}
-        />
-        {mask === "shape" && <ShapeMaskControls mask={activeLayer.mask1} onUpdate={updateMask} />}
-        {mask === "text" && (
-          <>
-            <TextField
-              label="Text"
-              size="sm"
-              value={activeLayer.textMaskContent}
-              onChange={(e) => updateLayerField("textMaskContent", e.target.value)}
-              onBlur={() => store.commitSet()}
-              placeholder="Type the text the layer shows through"
-            />
-            <Disclosure label="More" ariaLabel="More text mask controls">
-              <Slider label="Size" value={activeLayer.textMaskFontSize} min={32} max={200} step={1} format={px}
-                onChange={(v) => updateLayerField("textMaskFontSize", v)}
-                onCommit={() => store.commitSet()} />
-              <Slider label="Weight" value={activeLayer.textMaskFontWeight} min={400} max={900} step={100}
-                onChange={(v) => updateLayerField("textMaskFontWeight", v)}
-                onCommit={() => store.commitSet()} />
-              <Slider label="Spacing" value={activeLayer.textMaskLetterSpacing} min={-0.05} max={0.2} step={0.005} format={em}
-                onChange={(v) => updateLayerField("textMaskLetterSpacing", v)}
-                onCommit={() => store.commitSet()} />
-              <Select
-                label="Align"
-                value={activeLayer.textMaskAlign}
-                options={TEXT_ALIGN_OPTIONS}
-                onChange={(v) => store.setLayerParam({ textMaskAlign: v as TextMaskAlign })}
+      <div className="pt-4">
+        <Disclosure label="Mask" key={store.activeLayerIndex} defaultOpen={mask !== "none"}>
+          <Segmented
+            label="Mask"
+            value={mask}
+            options={MASK_MODE_OPTIONS}
+            onChange={(mode) => store.setLayerParam(maskModePatch(activeLayer, mode))}
+          />
+          {mask === "shape" && <ShapeMaskControls mask={activeLayer.mask1} onUpdate={updateMask} />}
+          {mask === "text" && (
+            <>
+              <TextField
+                label="Text"
+                size="sm"
+                value={activeLayer.textMaskContent}
+                onChange={(e) => updateLayerField("textMaskContent", e.target.value)}
+                onBlur={() => store.commitSet()}
+                placeholder="Type the text the layer shows through"
               />
-            </Disclosure>
-          </>
-        )}
-      </Section>
+              <Disclosure label="More" ariaLabel="More text mask controls">
+                <Slider label="Size" value={activeLayer.textMaskFontSize} min={32} max={200} step={1} format={px}
+                  onChange={(v) => updateLayerField("textMaskFontSize", v)}
+                  onCommit={() => store.commitSet()} />
+                <Slider label="Weight" value={activeLayer.textMaskFontWeight} min={400} max={900} step={100}
+                  onChange={(v) => updateLayerField("textMaskFontWeight", v)}
+                  onCommit={() => store.commitSet()} />
+                <Slider label="Spacing" value={activeLayer.textMaskLetterSpacing} min={-0.05} max={0.2} step={0.005} format={em}
+                  onChange={(v) => updateLayerField("textMaskLetterSpacing", v)}
+                  onCommit={() => store.commitSet()} />
+                <Select
+                  label="Align"
+                  value={activeLayer.textMaskAlign}
+                  options={TEXT_ALIGN_OPTIONS}
+                  onChange={(v) => store.setLayerParam({ textMaskAlign: v as TextMaskAlign })}
+                />
+              </Disclosure>
+            </>
+          )}
+        </Disclosure>
+      </div>
 
       {extras.length > 0 && (
         <Section title="Also on this layer">

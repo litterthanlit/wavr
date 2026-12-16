@@ -5,7 +5,6 @@ import { useGradientStore } from "@/lib/store";
 import type { Preset } from "@/lib/presets";
 import { PRESET_GROUPS } from "@/lib/presets/groups";
 import { activePreset } from "@/lib/presets/match";
-import { gradientTypeLabel } from "@/lib/gradient-types";
 import { CheckIcon } from "@/components/litt/icons";
 import { cssColor } from "@/lib/css-color";
 
@@ -18,7 +17,7 @@ function PresetCard({ preset, selected, onLoad }: { preset: Preset; selected: bo
     <button
       type="button"
       aria-pressed={selected}
-      onClick={() => { if (!selected) onLoad(preset); }}
+      onClick={() => onLoad(preset)}
       className="litt-raised group flex min-w-0 flex-col aria-pressed:ring-2 aria-pressed:ring-litt-fg gap-1 p-1 text-left transition-colors duration-(--litt-dur-instant) ease-litt hover:bg-litt-surface-2"
     >
       <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-litt-control" style={{ background: placeholder }}>
@@ -43,10 +42,9 @@ function PresetCard({ preset, selected, onLoad }: { preset: Preset; selected: bo
   );
 }
 
-export default function PresetsPanel() {
+export default function PresetsPanel({ onEdit }: { onEdit: () => void }) {
   const id = useId();
   const selected = useGradientStore(activePreset);
-  const shader = useGradientStore(s => s.gradientType);
   const loadPreset = useGradientStore((s) => s.loadPreset);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
@@ -62,7 +60,7 @@ export default function PresetsPanel() {
   return (
     <div className="flex flex-col gap-1 p-4">
       <p className="pb-2 text-litt-small text-litt-fg-muted">
-        {selected ? `Open Gradient to adjust ${gradientTypeLabel(shader)}.` : "Choose a preset for the active layer."}
+        Choose a preset to apply its shader and effects.
       </p>
       {PRESET_GROUPS.map(({ label, presets }, index) => {
         if (presets.length === 0) return null;
@@ -98,7 +96,15 @@ export default function PresetsPanel() {
 
             <div id={listId} className={isCollapsed ? "hidden" : "grid grid-cols-2 gap-2 pb-3"}>
               {presets.map((preset) => (
-                <PresetCard key={preset.id} preset={preset} selected={selected === preset} onLoad={(p) => loadPreset(p.data)} />
+                <PresetCard
+                  key={preset.id}
+                  preset={preset}
+                  selected={selected === preset}
+                  onLoad={(p) => {
+                    if (p !== selected) loadPreset(p.data);
+                    onEdit();
+                  }}
+                />
               ))}
             </div>
           </section>

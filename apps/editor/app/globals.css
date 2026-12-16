@@ -218,7 +218,8 @@ body {
 }
 
 .mobile-controls-drawer {
-  height: calc(max(248px, 48dvh) + var(--litt-space-6));
+  /* Keep the five common sliders in reach without taking over short screens. */
+  height: calc(max(248px, 48dvh, min(54dvh, 396px + env(safe-area-inset-bottom))) + var(--litt-space-6));
   max-height: calc(100dvh - 48px + var(--litt-space-6));
   padding-bottom: calc(var(--litt-space-6) + env(safe-area-inset-bottom));
 }
@@ -226,6 +227,15 @@ body {
 .mobile-controls-drawer[data-expanded="true"] {
   height: calc(76dvh + var(--litt-space-6));
 }
+
+/* Put the slider's label, full-height touch target and value on one row. */
+.shader-slider {
+  grid-template-columns: minmax(94px, 27%) minmax(0, 1fr) 44px;
+  align-items: center;
+}
+.shader-slider > :first-child { display: contents; }
+.shader-slider > :first-child > :last-child { grid-area: 1 / 3; text-align: right; }
+.shader-slider > :nth-child(2) { grid-area: 1 / 2; min-width: 0; }
 
 .layer-switcher {
   flex: none;

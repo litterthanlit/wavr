@@ -20,7 +20,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "aperture",
     label: "Aperture",
-    description: `An opening of light in a wall. ${LIGHT_FIELD_PALETTE_ROLES.aperture}`,
+    description: `Light shifts behind a still opening. Move the pointer to guide it. ${LIGHT_FIELD_PALETTE_ROLES.aperture}`,
   },
   {
     value: "cove",
@@ -30,7 +30,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "chamber",
     label: "Chamber",
-    description: `A vaulted hall reflected in a rippling pool. Move the pointer to shift your view. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
+    description: `Layers of light drift above a rippling pool. Move the pointer to shift your view. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
   },
   {
     value: "resonance",

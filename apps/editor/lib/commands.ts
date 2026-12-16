@@ -11,7 +11,7 @@
 import { useGradientStore, canUndo, canRedo, type GradientState } from "./store";
 import type { PerformanceMode } from "./performance-settings";
 import { copyShareUrl } from "./url";
-import { PRESETS } from "./presets";
+import { PRESETS, shaderLook } from "./presets";
 import { MAX_LAYERS } from "@wavr/core";
 import type { LayerParams } from "@wavr/core";
 import { SIDEBAR_TABS, TOOL_TABS, type SidebarTab } from "./types";
@@ -51,7 +51,7 @@ export interface UiActions {
 
 // ── Gradient types (exclude "image", see spec §3.3) ────────────────────────
 // Image requires a file-upload payload the palette can't provide; stays
-// reachable via the Gradient panel.
+// reachable via the shader picker.
 const GRADIENT_TYPES: Exclude<LayerParams["gradientType"], "image">[] = COMMAND_GRADIENT_TYPES;
 
 // The switches the panels offer: Bloom in Effects, 3D objects in 3D, and the
@@ -208,10 +208,13 @@ export function getCommands(ui: UiActions): Command[] {
     const label = gradientTypeLabel(type);
     commands.push({
       id: `gradient.${type}`,
-      label: `Set gradient: ${label}`,
+      label: `Choose shader · ${label}`,
       group: "Gradient",
-      keywords: ["gradient", "type", "look", type, ...tokenize(label)],
-      run: () => useGradientStore.getState().setLook(type),
+      keywords: ["shader", "gradient", "type", "look", type, ...tokenize(label)],
+      run: () => {
+        useGradientStore.getState().setLook(shaderLook(type));
+        ui.setTab("gradient");
+      },
     });
   }
 
@@ -252,7 +255,10 @@ export function getCommands(ui: UiActions): Command[] {
         ...tokenize(preset.name),
         preset.category,
       ],
-      run: () => useGradientStore.getState().loadPreset(preset.data),
+      run: () => {
+        useGradientStore.getState().loadPreset(preset.data);
+        ui.setTab("gradient");
+      },
     });
   }
 

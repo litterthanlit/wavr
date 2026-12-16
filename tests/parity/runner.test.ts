@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { hashFramebuffer } from "@wavr/schema/parity";
-import type { GradientConfig } from "@wavr/schema";
+import type { GradientConfig } from "@wavr/core";
 
 // Parity harness. See specs/0002-parity-harness.md.
 //
@@ -169,6 +169,58 @@ test.describe("parity", () => {
       expect(result.error).toBeLessThanOrEqual(1);
       expect(result.restored).toBe(true);
     }
+  });
+
+  test("Aperture holds its frame while Chamber reflects moving light", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    // Remove colour and grain as cues. A black wall with no haze makes
+    // the boundary of the opening unambiguous (readPixels starts at the bottom).
+    const frame = (type: "aperture" | "chamber", time: number) => renderFrame(page!, {
+      grain: 0,
+      toneMapMode: 0,
+      layers: [{
+        type, scale: 1, speed: 0.5, softness: 0.5,
+        complexity: type === "aperture" ? 2 : 5,
+        distortion: type === "aperture" ? 0 : 0.3,
+        colors: [[0, 0, 0], [0.35, 0.35, 0.35], [1, 1, 1]],
+      }],
+    }, time);
+    const size = CANVAS_SIZE;
+    const opening = await frame("aperture", 0);
+    const shifted = await frame("aperture", 1.5);
+    // Inspect the middle row. Light should move inside the same tall cut.
+    const middle = 4 * size * (size / 2);
+    let lit = 0;
+    let change = 0;
+    for (let x = 0; x < size; x++) {
+      const i = middle + 4 * x;
+      const a = opening[i]!;
+      const b = shifted[i]!;
+      if (a > 20) lit++;
+      if ((a > 20) !== (b > 20)) throw new Error(`The aperture moved at x=${x}`);
+      change += Math.abs(a - b);
+    }
+    expect(lit / size).toBeGreaterThan(0.3);
+    expect(lit / size).toBeLessThan(0.4);
+    expect(change / lit).toBeGreaterThan(1);
+
+    const pool = await frame("chamber", 0);
+    const later = await frame("chamber", 1.5);
+    // Ripples break the reflected light into shorter streaks than the
+    // folds above. Compare vertical detail in equal areas of water and air.
+    let water = 0;
+    let air = 0;
+    let motion = 0;
+    const pixels = Math.floor(size * 0.3) * size;
+    const row = 4 * size;
+    for (let i = 0; i < pixels * 4; i += 4) {
+      const top = pool.length - 4 - i;
+      water += Math.abs(pool[i]! - pool[i + row]!);
+      air += Math.abs(pool[top]! - pool[top - row]!);
+      motion += Math.abs(pool[i]! - later[i]!);
+    }
+    expect(water).toBeGreaterThan(2 * air);
+    expect(motion / pixels).toBeGreaterThan(10);
   });
 
   test("Resonance ripples stay visible without forming concentric rings", async () => {

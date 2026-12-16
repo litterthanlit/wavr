@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ImageIcon } from "@/components/litt/icons";
 import type { GradientType } from "@wavr/core";
 import { GRADIENT_OPTIONS, lookThumbnail } from "@/lib/gradient-types";
@@ -26,6 +26,9 @@ export default function LookPicker({ value, onPick }: { value: GradientType; onP
   const [focused, setFocused] = useState<number | null>(null);
   const selected = GRADIENT_OPTIONS.findIndex((option) => option.value === value);
   const tabStop = focused ?? selected;
+  useLayoutEffect(() => {
+    tiles.current[selected]?.focus();
+  }, [selected]);
 
   // A listbox, not a radio group: arrows only move focus and Enter or Space picks, so browsing
   // the looks by keyboard doesn't make an undo step and a shader compile per tile.
@@ -58,14 +61,14 @@ export default function LookPicker({ value, onPick }: { value: GradientType; onP
             role="option"
             aria-selected={checked}
             aria-label={option.label}
-            title={option.label}
+            title={option.description}
             tabIndex={i === tabStop ? 0 : -1}
             onFocus={() => setFocused(i)}
             onKeyDown={(e) => moveFocus(e, i)}
             onClick={() => onPick(option.value)}
             className="group min-w-0 cursor-pointer rounded-litt-control focus-visible:outline-offset-[3px]"
           >
-            <span className={`relative block aspect-[16/9] overflow-hidden rounded-litt-control border bg-litt-surface-2
+            <span className={`relative block aspect-[3/2] overflow-hidden rounded-litt-control border bg-litt-surface-2
                 transition-colors duration-(--litt-dur-instant) ease-litt ${
                   checked
                     ? "border-transparent ring-2 ring-litt-fg ring-offset-2 ring-offset-litt-surface-1"
