@@ -460,58 +460,78 @@ vec3 inkSmokeGradient(vec2 uv, float time) {
 // the sphere maps a ray onto two bent, counter-rotating surfaces. Light
 // collects along their folds and escapes as a soft glow around the limb.
 #if WAVR_GRADIENT == 22
-// Signed distance to a fold in the projected sheet. Tilt the sheet about
-// its centre as it turns, so ribbons foreshorten as they slide behind it.
 float plasmaFold(vec3 n, float t) {
   vec2 axis = vec2(cos(t), sin(t));
   vec2 p = vec2(dot(n.xy, axis), dot(n.xy, vec2(-axis.y, axis.x)));
-  p.y += 0.72 * sin(t * 1.3) * n.z;
-  float turbulence = snoise(p * 1.45 + vec2(0.35 * t, n.z));
-  float bend = (0.25 + 0.6 * u_distortion) * sin(p.x * (2.1 + 0.46 * u_complexity)
+  p.y += 0.46 * sin(t * 1.3) * n.z;
+  float turbulence = snoise(p * 1.05 + vec2(0.35 * t, n.z));
+  float bend = (0.23 + 0.52 * u_distortion) * sin(p.x * (2.1 + 0.46 * u_complexity)
                                                  + 1.7 * t + 0.74 * turbulence);
-  return p.y + bend + 0.25 * u_distortion * turbulence;
+  float drift = snoise(p * 2.8 + vec2(turbulence, t * 0.32));
+  return p.y + bend + (0.073 + 0.32 * u_distortion) * (turbulence + 0.32 * drift);
 }
 #endif
 
 #if WAVR_GRADIENT == 22
 vec3 plasmaOrbGradient(vec2 uv, float time) {
   float aspect = u_resolution.x / u_resolution.y;
-  float radius = 0.34 * u_scale * min(1.0, 1.24 * aspect) * (1.0 + 0.04 * sin(time));
+  float radius = 0.34 * u_scale * min(1.0, 1.24 * aspect) * (1.0 + 0.031 * sin(time));
   vec2 q = centeredUV(uv) / radius;
   q -= 0.11 * vec2(sin(0.5 * time), cos(0.63 * time));
   float r = length(q);
   float soft = clamp(u_softness, 0.0, 1.0);
   float px = 1.0 / (u_resolution.y * radius);
-  float blur = px + 0.006 + 0.043 * soft * soft;
+  float blur = px + 0.001 + 0.012 * soft * soft;
   float shell = 1.0 - smoothstep(1.0 - blur, 1.0 + blur, r);
-  vec2 key = vec2(cos(0.72 * time - 0.6), sin(0.72 * time - 0.6));
+  vec2 key = vec2(cos(0.37 * time - 0.6), sin(0.37 * time - 0.6));
   float side = dot(q, key) / max(1.0, r);
   vec3 dark = srgbToLinear(getGradientColor(0.0));
   vec3 cold = srgbToLinear(getGradientColor(0.27));
   vec3 warm = srgbToLinear(getGradientColor(0.75));
   vec3 hot = srgbToLinear(getGradientColor(1.0));
   vec3 tint = mix(cold, warm, smoothstep(-0.45, 0.87, side));
-  vec3 light = 0.27 * dark + tint * (0.27 + 0.16 * side * side) * exp(-2.65 * abs(r - 1.0));
+  vec3 light = 0.12 * dark + tint * (0.12 + 0.12 * side * side) * exp(-3.1 * abs(r - 1.0));
 
   if (shell > 0.0) {
     vec3 n = vec3(q, sqrt(max(1.0 - r * r, 0.0)));
-    float a = plasmaFold(n, 0.39 * time - 0.83);
-    float b = plasmaFold(vec3(n.xy, -n.z), -0.31 * time + 2.3);
-    float width = 0.05 + 0.31 * soft;
+    n.xy *= 1.0 - 0.17 * n.z;
+    float a = plasmaFold(n, 0.32 * time - 0.83);
+    float b = plasmaFold(vec3(n.xy * (1.0 + 0.17 * n.z), -n.z), -0.26 * time + 2.3);
+    float width = 0.065 + 0.27 * soft;
     float front = exp(-abs(a) / width);
-    float back = exp(-abs(b) / (1.6 * width));
-    float focus = exp(-abs(a) / (0.013 + 0.22 * width));
+    float back = exp(-abs(b) / (1.55 * width));
     float rim = pow(1.0 - n.z, 3.0);
-    // The front sheet partly occludes the rear one. Both refract toward
-    // the limb, where the edge picks up a curved reflection of the source.
-    vec3 volume = cold * (0.04 + 0.96 * back) * (1.0 - smoothstep(-0.22, 0.58, a));
-    float inner = exp(-abs(b) / (0.035 + 0.15 * width));
-    volume += mix(hot, cold, 0.48) * inner * (0.5 - 0.35 * side);
-    volume += warm * (0.17 * smoothstep(0.0, 0.5, a) + 0.64 * front);
-    volume += hot * (0.17 + back) * (0.84 * focus + 0.4 * front);
-    volume += tint * (0.048 + 1.15 * rim + 0.56 * r * r * r * r);
-    float glint = exp(-abs(r - 0.91) / (0.013 + 0.04 * soft)) * smoothstep(0.62, 0.92, side);
-    volume += hot * (1.75 * glint + rim * (0.52 + side * 0.47));
+
+    vec2 flow = vec2(1.7 * b, 3.2 * a + time * 0.21);
+    float eddy = snoise(flow + n.xy);
+    float filament = eddy + 0.46 * snoise(flow * 2.7 + vec2(eddy, n.z + time * 0.25));
+    filament += 0.18 * snoise(flow * 6.2 + vec2(time * 0.34, filament));
+    float crest = a + 0.047 * filament;
+    float focus = exp(-abs(crest) / (0.007 + 0.075 * width + px));
+    float silk = 0.5 + 0.5 * sin(42.0 * crest + 2.5 * filament);
+    float veil = exp(-abs(crest + width * 0.52) / width);
+    float inner = exp(-abs(b) / (0.012 + 0.12 * width));
+
+    float shadow = smoothstep(-0.19, 0.38, a);
+    vec3 volume = cold * (0.021 + 0.97 * back);
+    volume += mix(hot, cold, 0.57) * inner * (0.54 - 0.33 * side);
+    volume *= 1.0 - 0.72 * shadow;
+    volume += warm * (0.07 * shadow + 0.43 * front + veil * (0.27 + 0.12 * silk));
+    volume += hot * (0.21 + back + 0.13 * eddy) * (1.28 * focus + 0.39 * veil);
+
+    // A third sheet crosses the core.
+    float pulse = 0.5 + 0.5 * sin(2.7 * time + eddy);
+    float field = plasmaFold(vec3(n.yx, n.z - 1.0), 0.41 * time) + 0.12 * filament;
+    float core = exp(-5.2 * r * r);
+    float arc = exp(-abs(field) / (0.015 + 0.15 * width + px));
+    float current = exp(-abs(field + 0.21 * eddy) / width);
+    volume += mix(cold, warm, 0.28) * current * (0.37 + core);
+    volume += hot * arc * n.z * (0.64 + pulse);
+    volume += mix(cold, hot, 0.39) * core * (0.69 + pulse) * (0.32 + front + back + current);
+
+    volume += tint * (0.022 + 0.89 * rim + 0.13 * r * r * r * r);
+    float glint = exp(-abs(r - 0.94) / (0.018 + 0.057 * soft)) * smoothstep(0.45, 0.94, side);
+    volume += hot * (glint * (0.16 + max(front, back)) + rim * (0.64 + side * 0.54));
     light = mix(light, volume, shell);
   }
 

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { hashFramebuffer } from "@wavr/schema/parity";
 import type { GradientConfig } from "@wavr/core";
-import { lightLeak, lightWall } from "@wavr/core/presets";
+import { lightLeak, lightWall, plasmaOrb, limeOrb } from "@wavr/core/presets";
 
 // Parity harness. See specs/0002-parity-harness.md.
 //
@@ -223,6 +223,30 @@ test.describe("parity", () => {
     expect(water).toBeGreaterThan(2 * air);
     expect(motion / pixels).toBeGreaterThan(10);
   });
+
+  for (const [name, preset] of [["Orb", plasmaOrb], ["Lime orb", limeOrb]] as const) {
+    test(name + " moves inside the glass and freezes at zero speed", async () => {
+      test.skip(Boolean(skipReason), skipReason ?? "");
+      const scene = { ...preset, grain: 0 };
+      const start = await renderFrame(page!, scene, 0);
+      const later = await renderFrame(page!, scene, 2);
+      const still = await renderFrame(page!, { ...scene, layers: [{ ...scene.layers[0]!, speed: 0 }] }, 2);
+      expect(Buffer.compare(start, still)).toBe(0);
+
+      // Exclude the travelling rim and halo so they cannot account for the motion.
+      const size = Math.sqrt(start.length / 4);
+      let change = 0;
+      let samples = 0;
+      for (let y = Math.floor(size / 3); y < 2 * size / 3; y++) {
+        for (let x = Math.floor(size / 3); x < 2 * size / 3; x++) {
+          const i = (y * size + x) * 4;
+          for (let c = 0; c < 3; c++) change += Math.abs(start[i + c]! - later[i + c]!);
+          samples += 3;
+        }
+      }
+      expect(change / samples).toBeGreaterThan(10);
+    });
+  }
 
   test("Glass blur softens vertical edges while preserving the light behind them", async () => {
     const edges = async (focus: number) => {
