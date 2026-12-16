@@ -224,6 +224,26 @@ test.describe("parity", () => {
     expect(motion / pixels).toBeGreaterThan(10);
   });
 
+  test("Glass blur softens vertical edges while preserving the light behind them", async () => {
+    const edges = async (focus: number) => {
+      const scene = { ...lightWall, grain: 0, layers: [{ ...lightWall.layers[0]!, focus }] };
+      const frame = await renderFrame(page!, scene, 3);
+      let variation = 0;
+      let brightness = 0;
+      for (let i = 4; i < frame.length; i++) {
+        if (i % 4 === 3) continue;
+        variation += Math.abs(frame[i]! - frame[i - 4]!);
+        brightness += frame[i]!;
+      }
+      return { variation, brightness };
+    };
+    const clear = await edges(0);
+    const frosted = await edges(1);
+    expect(frosted.variation).toBeLessThan(clear.variation * 0.6);
+    expect(frosted.brightness / clear.brightness).toBeGreaterThan(0.75);
+    expect(frosted.brightness / clear.brightness).toBeLessThan(1.25);
+  });
+
   for (const preset of [lightWall, lightLeak]) {
     const layer = preset.layers[0]!;
     test(`${layer.type} moves smoothly at preset speed and holds still at zero`, async () => {

@@ -63,7 +63,9 @@ describe("mouse warp wiring", () => {
     expect(eye).toContain("clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0)");
     const views = ["aperture", "chamber"] as const;
     const gradients = stripComments(read("gradients.glsl"));
-    expect(mouse.match(/define WAVR_MOUSE_WARP mouseWarpNone\b/g)).toHaveLength(views.length);
+    expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS.lightWall}\n#define WAVR_MOUSE_WARP mouseWarpNone`);
+    expect(gradients).toContain("wallLight(uv)");
+    expect(mouse.match(/define WAVR_MOUSE_WARP mouseWarpNone\b/g)).toHaveLength(views.length + 1);
     expect(gradients.match(/\bmouseEye\(/g)).toHaveLength(views.length);
     for (const type of views) {
       expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS[type]}\n#define WAVR_MOUSE_WARP mouseWarpNone`);

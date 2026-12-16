@@ -117,6 +117,14 @@ vec2 mouseEye() {
   return (u_mouseSmooth - 0.5) * (2.0 * clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0));
 }
 
+// Light wall bends only the light behind the glass. Return the local
+// sampling offset in canvas heights and the strength of the reflection.
+vec3 wallLight(vec2 uv) {
+  MouseField f = mouseField(uv, 1.48);
+  float strength = f.w * f.amount;
+  return vec3(0.64 * f.p - 0.058 * f.motion, 1.0) * strength;
+}
+
 // Style per gradient (ids: GRADIENT_TYPE_IDS in engine.ts). A new gradient mode
 // needs a line here.
 #if defined(WAVR_CUSTOM)
@@ -140,7 +148,7 @@ vec2 mouseEye() {
 #elif WAVR_GRADIENT == 24
 #define WAVR_MOUSE_WARP mouseWarpSwirl
 #elif WAVR_GRADIENT == 25
-#define WAVR_MOUSE_WARP mouseWarpPush
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 26
 #define WAVR_MOUSE_WARP mouseWarpPush
 #elif WAVR_GRADIENT == 27

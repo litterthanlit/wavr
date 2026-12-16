@@ -28,7 +28,7 @@ export interface PortableState {
   scale: number;
   distortion: number;
   softness?: number;
-  /** Corona's fill and focus, 0..1 (default 0.5). */
+  /** Corona fill and focus, or Light wall glass blur (focus), 0..1 (default 0.5). */
   fill?: number;
   focus?: number;
   brightness: number;
@@ -328,6 +328,7 @@ const STANDARD_RANGE: Record<string, string> = {
 
 // Pointer-free exports centre the viewpoint without shipping mouse uniforms.
 const POINTER_OFF: Record<string, string> = {
+  wallLight: "vec3 wallLight(vec2 uv) { return vec3(0.0); }",
   mouseEye: "vec2 mouseEye() { return vec2(0.0); }",
 };
 
