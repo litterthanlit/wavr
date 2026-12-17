@@ -399,7 +399,7 @@ function gradientTypeId(type: string): number {
 
 /** The pointer is read over the canvas itself, so an export that reacts to it says what that means for the page. */
 const POINTER_NOTE = [
-  "The gradient bends around the pointer while it is over the canvas. Content layered on top of it",
+  "The gradient responds to the pointer while it is over the canvas. Content layered on top of it",
   "needs pointer-events: none for the pointer to reach the canvas.",
 ];
 

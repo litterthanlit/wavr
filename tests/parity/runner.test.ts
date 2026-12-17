@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { hashFramebuffer } from "@wavr/schema/parity";
 import type { GradientConfig } from "@wavr/core";
-import { lightLeak, lightWall, plasmaOrb, limeOrb } from "@wavr/core/presets";
+import { PRESET_CATALOG, lightLeak, lightWall, plasmaOrb, limeOrb } from "@wavr/core/presets";
 
 // Parity harness. See specs/0002-parity-harness.md.
 //
@@ -142,6 +142,17 @@ test.describe("parity", () => {
 
     if (WRITE_MODE && skipReason) {
       throw new Error(skipReason);
+    }
+  });
+
+  test("each preset responds to the pointer and returns to rest on exit", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const results = await page!.evaluate(
+      configs => window.__wavrPointer(configs),
+      PRESET_CATALOG.map(preset => preset.config),
+    );
+    for (const [i, preset] of PRESET_CATALOG.entries()) {
+      expect(results[i], preset.name).toEqual({ changed: true, disabled: true, restored: true });
     }
   });
 

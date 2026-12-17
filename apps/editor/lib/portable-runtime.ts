@@ -395,7 +395,7 @@ export function compactCode(code: string): string {
   // Reserve room for URL escaping and the element wrapper in the standalone
   // player's size budget. Only squeeze generated GLSL, never JS strings or
   // the #version line. Leave + and - alone so unary signs can't become ++/--.
-  if (script.length < 17_500) return script;
+  if (script.length < 16_500) return script;
   return script.replace(/(#version 300 es\n)([^`]+)/g, (_, version, shader) =>
     version + shader.replace(/\s*([,;:*/(){}=])\s*/g, "$1"),
   );
