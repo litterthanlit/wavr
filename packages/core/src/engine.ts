@@ -1,4 +1,3 @@
-import trailFragSource from "./shaders/trail.glsl";
 import bloomDownSource from "./shaders/bloom-down.glsl";
 import bloomUpSource from "./shaders/bloom-up.glsl";
 import hdrPackSource from "./shaders/hdr-pack.glsl";
@@ -15,11 +14,9 @@ import {
   type EngineMetrics,
   type GpuResourceSample,
 } from "./instrumentation";
-import { mat4Perspective, mat4LookAt, mat4RotateX, mat4RotateY, mat4Multiply, flipRowsRGBA } from "./math";
+import { flipRowsRGBA } from "./math";
 import {
-  POINTER_SPEED_REF,
   RIPPLE_DURATION,
-  TRAIL_FLOOR_PER_FRAME,
   createPointerState,
   pointerVelocity,
   setPointerPresent,
@@ -52,51 +49,9 @@ export interface EngineState {
   roomPitch?: number;
   roomDepth?: number;
   layers: LayerParams[];
-  brightness: number;
-  saturation: number;
-  noiseEnabled: boolean;
-  noiseIntensity: number;
-  noiseScale: number;
   grain: number;
   mouseReact: number;
-  bloomEnabled: boolean;
-  bloomIntensity: number;
   vignette: number;
-  blurEnabled: boolean;
-  blurAmount: number;
-  radialBlurAmount: number;
-  chromaticAberration: number;
-  hueShift: number;
-  asciiEnabled: boolean;
-  asciiSize: number;
-  ditherEnabled: boolean;
-  ditherSize: number;
-  curlEnabled: boolean;
-  curlIntensity: number;
-  curlScale: number;
-  kaleidoscopeEnabled: boolean;
-  kaleidoscopeSegments: number;
-  kaleidoscopeRotation: number;
-  reactionDiffEnabled: boolean;
-  reactionDiffIntensity: number;
-  reactionDiffScale: number;
-  pixelSortEnabled: boolean;
-  pixelSortIntensity: number;
-  pixelSortThreshold: number;
-  feedbackEnabled: boolean;
-  feedbackDecay: number;
-  parallaxEnabled: boolean;
-  parallaxStrength: number;
-  threeDEnabled: boolean;
-  threeDShape: number;
-  threeDPerspective: number;
-  threeDRotationSpeed: number;
-  threeDZoom: number;
-  threeDLighting: number;
-  meshDistortionEnabled: boolean;
-  meshDisplacement: number;
-  meshFrequency: number;
-  meshSpeed: number;
   oklabEnabled: boolean;
   toneMapMode: number;
   /** The RGB space colour values are read in and the canvas presents in. */
@@ -106,19 +61,6 @@ export interface EngineState {
    * through an HDR output (setHdrOutput). 0 is standard range.
    */
   hdrHeadroom: number;
-  rippleEnabled: boolean;
-  rippleIntensity: number;
-  glowEnabled: boolean;
-  glowIntensity: number;
-  glowRadius: number;
-  causticEnabled: boolean;
-  causticIntensity: number;
-  liquifyEnabled: boolean;
-  liquifyIntensity: number;
-  liquifyScale: number;
-  trailEnabled: boolean;
-  trailLength: number;
-  trailWidth: number;
   realBloomEnabled: boolean;
   debandEnabled: boolean;
   debandStrength: number;
@@ -186,20 +128,10 @@ const MASK_BLEND_MODE_MAP: Record<MaskBlendMode, number> = {
 export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_time", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
   "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus", "u_sonarEnabled",
-  "u_brightness", "u_saturation", "u_colorCount",
-  "u_noiseEnabled", "u_noiseIntensity", "u_noiseScale", "u_grain",
+  "u_colorCount", "u_grain", "u_vignette",
   "u_mouseReact", "u_mousePresence",
-  "u_bloomEnabled", "u_bloomIntensity", "u_vignette", "u_radialBlurAmount",
-  "u_blurEnabled", "u_blurAmount",
   "u_paletteTexture", "u_paletteDomain", "u_compositeScale", "u_hdrPeak",
-  "u_chromaticAberration", "u_hueShift",
-  "u_asciiEnabled", "u_asciiSize", "u_ditherEnabled", "u_ditherSize",
   "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeP3",
-  "u_curlEnabled", "u_curlIntensity", "u_curlScale",
-  "u_kaleidoscopeEnabled", "u_kaleidoscopeSegments", "u_kaleidoscopeRotation",
-  "u_reactionDiffEnabled", "u_reactionDiffIntensity", "u_reactionDiffScale",
-  "u_pixelSortEnabled", "u_pixelSortIntensity", "u_pixelSortThreshold",
-  "u_feedbackEnabled", "u_feedbackDecay", "u_prevFrame",
   // Image/texture uniforms
   "u_imageTexture", "u_distortionMap",
   "u_hasImage", "u_hasDistortionMap",
@@ -219,22 +151,9 @@ export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_textMaskEnabled", "u_textMaskTexture",
   // Layer compositing (Phase 12)
   "u_blendMode", "u_compositeEnabled", "u_compositePrev",
-  // Phase 7: Parallax
-  "u_parallaxEnabled", "u_parallaxStrength", "u_layerDepth",
-  // Phase 7: 3D Shape Projection
-  "u_3dEnabled", "u_3dShape", "u_3dPerspective",
-  "u_3dRotationSpeed", "u_3dRotation", "u_3dZoom", "u_3dLighting",
-  // Phase 7: Mesh Distortion (vertex shader)
-  "u_meshEnabled", "u_meshDisplacement", "u_meshFrequency", "u_meshSpeed", "u_mvp",
-  // Phase 11: Shader Quality
   "u_toneMapMode",
-  // Phase 11 Week 2: Ripple, Glow, Caustics
   "u_roomLook", "u_roomDepth",
-  "u_rippleOrigin", "u_rippleTime", "u_rippleEnabled", "u_rippleIntensity",
-  "u_glowEnabled", "u_glowIntensity", "u_glowRadius",
-  "u_causticEnabled", "u_causticIntensity",
-  "u_liquifyEnabled", "u_liquifyIntensity", "u_liquifyScale",
-  "u_trailEnabled", "u_trailTexture", "u_trailWidth",
+  "u_rippleOrigin", "u_rippleTime",
   // Spec 0004: Deband (blue-noise anti-banding, on by default)
   "u_debandEnabled", "u_debandStrength",
   // Cinematic bloom (the bloom pyramid's top level)
@@ -242,14 +161,12 @@ export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
 ];
 
 // Texture units. Each sampler is bound to one fixed unit in its program.
-const UNIT_PREV_FRAME = 0; // post: feedback
 const UNIT_IMAGE = 1; // layer
 const UNIT_DISTORTION_MAP = 2; // layer
 const UNIT_TEXT_MASK = 3; // layer
-const UNIT_TRAIL = 4; // post
 const UNIT_COMPOSITE_PREV = 5; // layer: layers composited so far
 const UNIT_SCENE = 6; // post: all layers composited
-const UNIT_PALETTE = 7; // layer, post: baked palette. Only ever sampled, never a render target.
+const UNIT_PALETTE = 7; // layer: baked palette. Only ever sampled, never a render target.
 const UNIT_OUTGOING = 9;
 const UNIT_BLOOM = 8; // post: the bloom pyramid's top level
 
@@ -434,29 +351,11 @@ export class GradientEngine {
   private pointer = createPointerState();
   /** Whether the pointer smoother or presence was still moving at the last advancePointer. */
   private pointerMoving = false;
-  // Click ripple: origin (uv) and seconds since the click, in real time
+  private speedMultiplier = 1.0;
+  // Sonar origin (uv) and seconds since the click, in real time.
   private rippleOriginX = 0;
   private rippleOriginY = 0;
   private rippleAge = RIPPLE_DURATION;
-  // Real seconds of pointer time not yet applied to the trail field, and the
-  // smoothed pointer where the trail was last stamped (if it was present then).
-  private trailPendingDt = 0;
-  private trailStampX = 0.5;
-  private trailStampY = 0.5;
-  private trailStampLive = false;
-  /** Seconds a paused loop keeps drawing for after the pointer last moved, so the trail can finish fading. */
-  private trailHot = 0;
-  // 3D rotation accumulator
-  private rotationAngle = 0;
-  private speedMultiplier = 1.0;
-  // Feedback loop FBO ping-pong
-  private feedbackFBOs: [WebGLFramebuffer, WebGLFramebuffer] | null = null;
-  private feedbackTextures: [WebGLTexture, WebGLTexture] | null = null;
-  private feedbackIndex = 0;
-  private feedbackWidth = 0;
-  private feedbackHeight = 0;
-  /** The feedback targets are half-float (while presenting HDR, so they keep the light above white). */
-  private feedbackHalfFloat = false;
 
   // HDR output (setHdrOutput): while one is attached, live frames are drawn
   // into hdrTarget and packed onto the canvas for it to present.
@@ -480,15 +379,6 @@ export class GradientEngine {
   private bloomLevels: BloomLevel[] = [];
   private bloomCanvasWidth = 0;
   private bloomCanvasHeight = 0;
-
-  // Trail FBO ping-pong
-  private trailProgram: WebGLProgram | null = null;
-  private trailUniforms: UniformMap = {};
-  private trailFBOs: [WebGLFramebuffer, WebGLFramebuffer] | null = null;
-  private trailTextures: [WebGLTexture, WebGLTexture] | null = null;
-  private trailIndex = 0;
-  private trailWidth = 0;
-  private trailHeight = 0;
 
   // Image texture cache
   /** Uploaded pictures and distortion maps, by imageTextureKey(). */
@@ -535,13 +425,10 @@ export class GradientEngine {
   private compositeWidth = 0;
   private compositeHeight = 0;
 
-  // Fullscreen quad and grid mesh for mesh distortion (Phase 7). Every program
+  // Fullscreen quad. Every program
   // has `a_position` at location 0 (layout qualifier), so they all share these.
   private quadVAO: WebGLVertexArrayObject | null = null;
   private quadBuffer: WebGLBuffer | null = null;
-  private gridVAO: WebGLVertexArrayObject | null = null;
-  private gridBuffers: WebGLBuffer[] = [];
-  private gridIndexCount = 0;
   private metrics = createEmptyEngineMetrics();
 
   constructor(canvas: HTMLCanvasElement, options: GradientEngineOptions = {}) {
@@ -590,8 +477,6 @@ export class GradientEngine {
   /** Deletes everything initProgram() and the lazy init* methods created. */
   private releaseResources() {
     const gl = this.gl;
-    this.destroyFeedbackFBOs();
-    this.destroyTrailFBOs();
     this.destroyBloomLevels();
     this.destroyCompositeFBOs();
     this.destroyCaptureFBO();
@@ -605,26 +490,20 @@ export class GradientEngine {
     this.postProgram = null;
     this.active = null;
     this.lastUniformValues.clear();
-    for (const program of [this.trailProgram, this.bloomDownProgram, this.bloomUpProgram, this.hdrPackProgram]) {
+    for (const program of [this.bloomDownProgram, this.bloomUpProgram, this.hdrPackProgram]) {
       if (program) gl.deleteProgram(program);
     }
-    this.trailProgram = null;
     this.bloomDownProgram = null;
     this.bloomUpProgram = null;
     this.hdrPackProgram = null;
-    this.trailUniforms = {};
     this.bloomDownUniforms = {};
     this.bloomUpUniforms = {};
     this.hdrPackUniforms = {};
 
     if (this.quadVAO) gl.deleteVertexArray(this.quadVAO);
     if (this.quadBuffer) gl.deleteBuffer(this.quadBuffer);
-    if (this.gridVAO) gl.deleteVertexArray(this.gridVAO);
-    for (const buffer of this.gridBuffers) gl.deleteBuffer(buffer);
     this.quadVAO = null;
     this.quadBuffer = null;
-    this.gridVAO = null;
-    this.gridBuffers = [];
 
     for (const tex of this.textureCache.values()) gl.deleteTexture(tex);
     this.textureCache.clear();
@@ -633,62 +512,13 @@ export class GradientEngine {
     this.lastTextureRefs = [];
   }
 
-  private initGridMesh() {
+  private drawGeometry() {
     const gl = this.gl;
-    const subdivisions = 64;
-    const extent = 1.1; // 1.1× oversize to hide displaced edges
-
-    const vertices: number[] = [];
-    for (let y = 0; y <= subdivisions; y++) {
-      for (let x = 0; x <= subdivisions; x++) {
-        const px = (x / subdivisions) * 2 * extent - extent;
-        const py = (y / subdivisions) * 2 * extent - extent;
-        vertices.push(px, py);
-      }
-    }
-
-    const indices: number[] = [];
-    const cols = subdivisions + 1;
-    for (let y = 0; y < subdivisions; y++) {
-      for (let x = 0; x < subdivisions; x++) {
-        const i = y * cols + x;
-        indices.push(i, i + 1, i + cols);
-        indices.push(i + 1, i + cols + 1, i + cols);
-      }
-    }
-    this.gridIndexCount = indices.length;
-
-    this.gridVAO = gl.createVertexArray()!;
-    gl.bindVertexArray(this.gridVAO);
-
-    const vbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
-
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-    const ibo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices), gl.STATIC_DRAW);
-    this.gridBuffers = [vbo, ibo];
-
-    gl.bindVertexArray(null);
-  }
-
-  private drawGeometry(useMesh: boolean) {
-    const gl = this.gl;
-    if (useMesh) {
-      if (!this.gridVAO) this.initGridMesh();
-      gl.bindVertexArray(this.gridVAO!);
-      gl.drawElements(gl.TRIANGLES, this.gridIndexCount, gl.UNSIGNED_INT, 0);
-    } else {
       gl.bindVertexArray(this.quadVAO);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
   }
 
-  /** Compiles and links synchronously; for the small trail and bloom programs. */
+  /** Compiles and links synchronously; for the small bloom programs. */
   private compileShader(type: number, source: string): WebGLShader {
     const gl = this.gl;
     const shader = gl.createShader(type)!;
@@ -793,11 +623,9 @@ export class GradientEngine {
     // Each sampler gets its own fixed unit for good.
     this.useProgram(record);
     for (const [name, unit] of [
-      ["u_prevFrame", UNIT_PREV_FRAME],
       ["u_imageTexture", UNIT_IMAGE],
       ["u_distortionMap", UNIT_DISTORTION_MAP],
       ["u_textMaskTexture", UNIT_TEXT_MASK],
-      ["u_trailTexture", UNIT_TRAIL],
       ["u_compositePrev", UNIT_COMPOSITE_PREV],
       ["u_sceneTexture", UNIT_SCENE],
       ["u_paletteTexture", UNIT_PALETTE],
@@ -834,7 +662,7 @@ export class GradientEngine {
     this.active = record;
   }
 
-  /** Binds a program that isn't a layer/post one (trail, bloom). */
+  /** Binds a program that isn't a layer/post one (bloom). */
   private useAuxProgram(program: WebGLProgram) {
     this.gl.useProgram(program);
     this.active = null;
@@ -966,7 +794,7 @@ export class GradientEngine {
 
   /**
    * Advances everything that runs on real time by `dt` seconds: the pointer
-   * smoother and presence, the ripple, and the trail's pending decay. startLoop
+   * smoother and presence, and the Sonar pulse. startLoop
    * calls this every frame, paused or not; call it directly to drive the pointer
    * without a loop (stills, tests).
    */
@@ -974,8 +802,6 @@ export class GradientEngine {
     const step = Number.isFinite(dt) ? Math.max(dt, 0) : 0;
     this.pointerMoving = stepPointer(this.pointer, step);
     this.rippleAge = Math.min(this.rippleAge + step, RIPPLE_DURATION);
-    this.trailPendingDt = Math.min(this.trailPendingDt + step, 0.1);
-    this.trailHot = Math.max(this.trailHot - step, 0);
   }
 
   /** Jumps the smoothed pointer and its presence to where they are heading, at rest. For captures and tests. */
@@ -987,25 +813,21 @@ export class GradientEngine {
   /**
    * Whether `state` still has pointer-driven visuals changing, so a paused
    * loop has to keep drawing: the smoother or presence settling, a ripple
-   * running or a trail fading. False once they have come to rest.
+   * running. False once they have come to rest.
    */
   isPointerAnimating(state: EngineState): boolean {
     return (
       this.pointerMoving ||
-      (this.rippleAge < RIPPLE_DURATION && state.layers.some(layer => layer.visible &&
-        (layer.gradientType === "resonance" ? layer.sonarEnabled !== false : state.rippleEnabled),
-      )) ||
-      (state.trailEnabled && this.trailHot > 0)
+      (this.rippleAge < RIPPLE_DURATION && state.layers.some(layer => layer.visible && layer.gradientType === "resonance" && layer.sonarEnabled !== false))
     );
   }
 
   /** Preview borrows the live renderer without advancing the editor's clocks. */
   beginPreview() {
-    const { elapsedTime, rotationAngle, rippleOriginX, rippleOriginY, rippleAge } = this;
+    const { elapsedTime, rippleOriginX, rippleOriginY, rippleAge } = this;
     this.resetMotionDelta();
     return () => {
       this.elapsedTime = elapsedTime;
-      this.rotationAngle = rotationAngle;
       this.resetMotionDelta();
       this.rippleOriginX = rippleOriginX;
       this.rippleOriginY = rippleOriginY;
@@ -1103,139 +925,7 @@ export class GradientEngine {
     }
   }
 
-  private initFeedbackFBOs(halfFloat: boolean) {
-    const gl = this.gl;
-    const width = gl.canvas.width;
-    const height = gl.canvas.height;
-    this.destroyFeedbackFBOs();
-
-    const textures: WebGLTexture[] = [];
-    const fbos: WebGLFramebuffer[] = [];
-
-    for (let i = 0; i < 2; i++) {
-      const tex = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      if (halfFloat) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
-      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      textures.push(tex);
-
-      const fbo = gl.createFramebuffer()!;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      this.assertFramebufferComplete(`feedback-${i}`);
-      fbos.push(fbo);
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-
-    this.feedbackFBOs = [fbos[0], fbos[1]];
-    this.feedbackTextures = [textures[0], textures[1]];
-    this.feedbackWidth = width;
-    this.feedbackHeight = height;
-    this.feedbackHalfFloat = halfFloat;
-    this.feedbackIndex = 0;
-  }
-
-  private destroyFeedbackFBOs() {
-    const gl = this.gl;
-    if (this.feedbackFBOs) {
-      gl.deleteFramebuffer(this.feedbackFBOs[0]);
-      gl.deleteFramebuffer(this.feedbackFBOs[1]);
-    }
-    if (this.feedbackTextures) {
-      gl.deleteTexture(this.feedbackTextures[0]);
-      gl.deleteTexture(this.feedbackTextures[1]);
-    }
-    this.feedbackFBOs = null;
-    this.feedbackTextures = null;
-  }
-
-  private initTrailProgram() {
-    const gl = this.gl;
-    const vertShader = this.compileShader(gl.VERTEX_SHADER, FULLSCREEN_VERTEX_SOURCE);
-    const fragShader = this.compileShader(gl.FRAGMENT_SHADER, trailFragSource);
-
-    const program = gl.createProgram()!;
-    gl.attachShader(program, vertShader);
-    gl.attachShader(program, fragShader);
-    const linkStart = performance.now();
-    gl.linkProgram(program);
-    this.recordShaderTiming(performance.now() - linkStart);
-
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const log = gl.getProgramInfoLog(program);
-      throw new Error(`Trail program link failed: ${log}`);
-    }
-
-    this.trailProgram = program;
-    this.trailUniforms = {};
-    const names = [
-      "u_trailPrev", "u_trailDecay", "u_trailFloor", "u_trailFrom", "u_trailTo",
-      "u_trailWidth", "u_trailAspect", "u_trailStamp",
-    ];
-    for (const name of names) {
-      const loc = gl.getUniformLocation(program, name);
-      if (loc) this.trailUniforms[name] = loc;
-    }
-  }
-
-  private initTrailFBOs() {
-    const gl = this.gl;
-    // Trail at 1/4 resolution for performance
-    const width = Math.max(1, Math.floor(gl.canvas.width / 4));
-    const height = Math.max(1, Math.floor(gl.canvas.height / 4));
-    this.destroyTrailFBOs();
-
-    const textures: WebGLTexture[] = [];
-    const fbos: WebGLFramebuffer[] = [];
-
-    for (let i = 0; i < 2; i++) {
-      const tex = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      textures.push(tex);
-
-      const fbo = gl.createFramebuffer()!;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      this.assertFramebufferComplete(`trail-${i}`);
-      fbos.push(fbo);
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-
-    this.trailFBOs = [fbos[0], fbos[1]];
-    this.trailTextures = [textures[0], textures[1]];
-    this.trailWidth = width;
-    this.trailHeight = height;
-    this.trailIndex = 0;
-  }
-
-  private destroyTrailFBOs() {
-    const gl = this.gl;
-    if (this.trailFBOs) {
-      gl.deleteFramebuffer(this.trailFBOs[0]);
-      gl.deleteFramebuffer(this.trailFBOs[1]);
-    }
-    if (this.trailTextures) {
-      gl.deleteTexture(this.trailTextures[0]);
-      gl.deleteTexture(this.trailTextures[1]);
-    }
-    this.trailFBOs = null;
-    this.trailTextures = null;
-  }
-
-  /** Compiles and links one of the small fullscreen programs (trail, bloom) and looks up `names`. */
+  /** Compiles and links one of the small fullscreen programs (bloom) and looks up `names`. */
   private createAuxProgram(label: string, fragmentSource: string, names: string[]): [WebGLProgram, UniformMap] {
     const gl = this.gl;
     const vert = this.compileShader(gl.VERTEX_SHADER, FULLSCREEN_VERTEX_SOURCE);
@@ -1344,7 +1034,7 @@ export class GradientEngine {
     this.destroyCompositeFBOs();
 
     // Half-float targets keep the layers' colour unquantized for the post
-    // pass (deband, brightness, tone mapping). Fall back to RGBA8 if the
+    // pass (deband and tone mapping). Fall back to RGBA8 if the
     // driver won't render to them.
     let targets = this.halfFloatTargets ? this.createCompositeTargets(width, height, true) : null;
     if (!targets) {
@@ -1483,87 +1173,6 @@ export class GradientEngine {
   }
 
   /**
-   * Advances the trail field by the pointer time elapsed since the last call
-   * (advancePointer accumulates it): the previous energy decays frame-rate
-   * independently, and the pointer stamps a soft line from where it was to
-   * where it is. render() calls this, and does nothing when no time has passed,
-   * so redrawing the same moment (an export capture, a paused repaint) never
-   * ages the trail. Allocates the field when the trail is on.
-   */
-  updateTrail(state: EngineState) {
-    const gl = this.gl;
-    if (!state.trailEnabled) {
-      // Nothing to keep: drop the field, so enabling the trail again starts clean.
-      this.destroyTrailFBOs();
-      this.trailPendingDt = 0;
-      this.trailStampLive = false;
-      return;
-    }
-
-    // Lazy init
-    if (!this.trailProgram) this.initTrailProgram();
-    const expectedW = Math.max(1, Math.floor(gl.canvas.width / 4));
-    const expectedH = Math.max(1, Math.floor(gl.canvas.height / 4));
-    if (!this.trailFBOs || this.trailWidth !== expectedW || this.trailHeight !== expectedH) {
-      this.initTrailFBOs();
-    }
-
-    const dt = this.trailPendingDt;
-    if (dt <= 0) return;
-    this.trailPendingDt = 0;
-
-    const pointer = this.pointer;
-    const moving = this.pointerMoving;
-    const toX = pointer.x.value;
-    const toY = pointer.y.value;
-    // Faint under a still pointer, full strength once it moves at about a canvas height per second.
-    const [vx, vy] = pointerVelocity(pointer, expectedW / expectedH);
-    const speed = Math.min(Math.hypot(vx, vy) / POINTER_SPEED_REF, 1);
-    const stamp = pointer.presence.value * (0.12 + 0.88 * speed);
-    // A pointer that just entered stamps a dot, not a line from wherever it last was.
-    const fromX = this.trailStampLive ? this.trailStampX : toX;
-    const fromY = this.trailStampLive ? this.trailStampY : toY;
-    this.trailStampX = toX;
-    this.trailStampY = toY;
-    this.trailStampLive = pointer.presence.value > 0.05;
-    // Keep a paused loop drawing while the stroke fades (decay 0.96 per frame takes about 2 s to reach 1/255).
-    if (moving) {
-      const perFrame = Math.min(Math.max(state.trailLength, 0.5), 0.995);
-      this.trailHot = Math.min(Math.log(1 / 255) / (60 * Math.log(perFrame)), 12);
-    }
-
-    const read = this.trailIndex;
-    const write = 1 - this.trailIndex;
-
-    this.useAuxProgram(this.trailProgram!);
-    gl.bindVertexArray(this.quadVAO);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.trailFBOs![write]);
-    gl.viewport(0, 0, this.trailWidth, this.trailHeight);
-    gl.disable(gl.BLEND);
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.trailTextures![read]);
-    const tu = this.trailUniforms;
-    if (tu["u_trailPrev"]) gl.uniform1i(tu["u_trailPrev"], 0);
-    if (tu["u_trailDecay"]) gl.uniform1f(tu["u_trailDecay"], Math.pow(state.trailLength, dt * 60));
-    if (tu["u_trailFloor"]) gl.uniform1f(tu["u_trailFloor"], TRAIL_FLOOR_PER_FRAME * dt * 60);
-    if (tu["u_trailFrom"]) gl.uniform2f(tu["u_trailFrom"], fromX, fromY);
-    if (tu["u_trailTo"]) gl.uniform2f(tu["u_trailTo"], toX, toY);
-    if (tu["u_trailWidth"]) gl.uniform1f(tu["u_trailWidth"], Math.max(state.trailWidth, 1e-3));
-    if (tu["u_trailAspect"]) gl.uniform1f(tu["u_trailAspect"], expectedW / expectedH);
-    if (tu["u_trailStamp"]) gl.uniform1f(tu["u_trailStamp"], stamp);
-
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-
-    // The field just written is the one the post pass reads.
-    this.trailIndex = write;
-  }
-
-  /**
    * The texture of a picture, uploaded on first use (null until it has loaded).
    * `profile`: the colour space its colours are converted into on upload, the
    * scene's for a picture; a distortion map is data, not colour, and stays as
@@ -1694,14 +1303,6 @@ export class GradientEngine {
       resources.push({ kind: "texture", width, height, count: 1, bytesPerPixel: this.halfFloatTargets ? 8 : 4 });
     }
 
-    if (this.feedbackFBOs) {
-      resources.push({ kind: "framebuffer", count: 2 });
-      resources.push({ kind: "texture", width: this.feedbackWidth, height: this.feedbackHeight, count: 2 });
-    }
-    if (this.trailFBOs) {
-      resources.push({ kind: "framebuffer", count: 2 });
-      resources.push({ kind: "texture", width: this.trailWidth, height: this.trailHeight, count: 2 });
-    }
     if (this.bloomLevels.length > 0) {
       resources.push({ kind: "framebuffer", count: this.bloomLevels.length });
       for (const level of this.bloomLevels) {
@@ -1812,15 +1413,6 @@ export class GradientEngine {
     if (loc !== undefined && this.uniformChanged(loc, 2, x, y)) this.gl.uniform2f(loc, x, y);
   }
 
-  private setMat4(name: string, val: Float32Array) {
-    const loc = this.active?.uniforms[name];
-    if (loc === undefined) return;
-    const last = this.lastUniformValues.get(loc);
-    if (last !== undefined && last.length === 16 && last.every((v, i) => v === val[i])) return;
-    this.lastUniformValues.set(loc, Array.from(val));
-    this.gl.uniformMatrix4fv(loc, false, val);
-  }
-
   private bindTexture(unit: number, texture: WebGLTexture | null) {
     this.gl.activeTexture(this.textureUnits[unit]);
     this.gl.bindTexture(this.gl.TEXTURE_2D, texture);
@@ -1908,8 +1500,6 @@ export class GradientEngine {
     }
     this.setPalette(layer);
     this.setf("u_layerOpacity", layer.opacity);
-    // Parallax depth (per-layer)
-    this.setf("u_layerDepth", layer.depth);
 
     // Image texture
     const imageTex = layer.imageData ? this.loadImageTexture(layer.imageData, profile) : null;
@@ -1974,23 +1564,7 @@ export class GradientEngine {
     }
   }
 
-  /** View-projection of the displaced mesh, with a subtle mouse-driven rotation. */
-  private meshMvp(): Float32Array {
-    const canvas = this.gl.canvas as HTMLCanvasElement;
-    const aspect = canvas.width / canvas.height;
-    const proj = mat4Perspective(Math.PI / 3, aspect, 0.1, 100.0);
-    const view = mat4LookAt([0, 0.8, 2.0], [0, 0, 0], [0, 1, 0]);
-    // The pointer tilts the view only while it is present.
-    const { x, y, presence } = this.pointer;
-    const azimuth = (x.value - 0.5) * presence.value * 0.5;
-    const elevation = (y.value - 0.5) * presence.value * 0.3;
-    let mv = mat4RotateY(view, azimuth);
-    mv = mat4RotateX(mv, elevation);
-    return mat4Multiply(proj, mv);
-  }
-
-  /** Uniforms shared by every layer draw (the layer program is bound). `mvp` is meshMvp() when mesh distortion is on. */
-  private setLayerGlobals(state: EngineState, mvp: Float32Array | null) {
+  private setLayerGlobals(state: EngineState) {
     this.setf("u_time", this.elapsedTime);
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.passWidth, this.passHeight);
@@ -2001,100 +1575,17 @@ export class GradientEngine {
     this.set2f("u_mouseVelocity", velocityX, velocityY);
     this.setf("u_mousePresence", pointer.presence.value);
     this.setf("u_mouseReact", state.mouseReact);
-    // Parallax
-    this.seti("u_parallaxEnabled", state.parallaxEnabled ? 1 : 0);
-    this.setf("u_parallaxStrength", state.parallaxStrength);
-    // 3D Shape Projection
-    this.seti("u_3dEnabled", state.threeDEnabled ? 1 : 0);
-    this.seti("u_3dShape", state.threeDShape);
-    this.setf("u_3dPerspective", state.threeDPerspective);
-    this.setf("u_3dRotationSpeed", state.threeDRotationSpeed);
-    this.setf("u_3dZoom", state.threeDZoom);
-    this.setf("u_3dLighting", state.threeDLighting);
-    // Rotation: auto-rotation + mouse-driven offset
-    if (state.threeDEnabled) {
-      const azimuth = this.rotationAngle + (pointer.x.value - 0.5) * pointer.presence.value * 2.0;
-      const elevation = (pointer.y.value - 0.5) * pointer.presence.value * 1.5;
-      this.set2f("u_3dRotation", azimuth, elevation);
-    }
-    // Mesh Distortion
-    this.seti("u_meshEnabled", state.meshDistortionEnabled ? 1 : 0);
-    this.setf("u_meshDisplacement", state.meshDisplacement);
-    this.setf("u_meshFrequency", state.meshFrequency);
-    this.setf("u_meshSpeed", state.meshSpeed);
-    if (mvp) this.setMat4("u_mvp", mvp);
   }
 
-  /**
-   * Uniforms of the post program (bound). `lastLayer` supplies the clock speed
-   * and, through its palette (bound by the caller), the colours the effects
-   * read (reaction-diffusion), as the last layer's uniforms always carried
-   * over to the global-effects draw.
-   */
-  private setPostUniforms(state: EngineState, lastLayer: LayerParams) {
+  private setPostUniforms(state: EngineState) {
     this.setf("u_time", this.elapsedTime);
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.gl.canvas.width, this.gl.canvas.height);
-    this.setf("u_speed", lastLayer.speed);
-
-    this.setf("u_brightness", state.brightness);
-    this.setf("u_saturation", state.saturation);
-    this.seti("u_noiseEnabled", state.noiseEnabled ? 1 : 0);
-    this.setf("u_noiseIntensity", state.noiseIntensity);
-    this.setf("u_noiseScale", state.noiseScale);
     this.setf("u_grain", state.grain);
-    this.seti("u_bloomEnabled", state.bloomEnabled ? 1 : 0);
-    this.setf("u_bloomIntensity", state.bloomIntensity);
     this.setf("u_vignette", state.vignette);
-    this.setf("u_radialBlurAmount", state.radialBlurAmount);
-    this.seti("u_blurEnabled", state.blurEnabled ? 1 : 0);
-    this.setf("u_blurAmount", state.blurAmount);
-    this.setf("u_chromaticAberration", state.chromaticAberration);
-    this.setf("u_hueShift", state.hueShift);
-    this.seti("u_asciiEnabled", state.asciiEnabled ? 1 : 0);
-    this.setf("u_asciiSize", state.asciiSize);
-    this.seti("u_ditherEnabled", state.ditherEnabled ? 1 : 0);
-    this.setf("u_ditherSize", state.ditherSize);
-    this.seti("u_curlEnabled", state.curlEnabled ? 1 : 0);
-    this.setf("u_curlIntensity", state.curlIntensity);
-    this.setf("u_curlScale", state.curlScale);
-    this.seti("u_kaleidoscopeEnabled", state.kaleidoscopeEnabled ? 1 : 0);
-    this.setf("u_kaleidoscopeSegments", state.kaleidoscopeSegments);
-    this.setf("u_kaleidoscopeRotation", state.kaleidoscopeRotation);
-    this.seti("u_reactionDiffEnabled", state.reactionDiffEnabled ? 1 : 0);
-    this.setf("u_reactionDiffIntensity", state.reactionDiffIntensity);
-    this.setf("u_reactionDiffScale", state.reactionDiffScale);
-    this.seti("u_pixelSortEnabled", state.pixelSortEnabled ? 1 : 0);
-    this.setf("u_pixelSortIntensity", state.pixelSortIntensity);
-    this.setf("u_pixelSortThreshold", state.pixelSortThreshold);
-    this.seti("u_feedbackEnabled", state.feedbackEnabled ? 1 : 0);
-    this.setf("u_feedbackDecay", state.feedbackDecay);
     this.seti("u_toneMapMode", state.toneMapMode);
-    // Ripple (real seconds since the click)
     this.setf("u_roomDepth", state.roomDepth ?? 0);
     if (state.roomDepth) this.set2f("u_roomLook", state.roomYaw ?? 0, state.roomPitch ?? 0);
-    // Resonance handles clicks inside its clouds. Keep the optional post
-    // effect for scenes that also contain other visible gradient types.
-    const ripple = state.rippleEnabled && this.rippleAge < RIPPLE_DURATION
-      && state.layers.some(layer => layer.visible && layer.gradientType !== "resonance");
-    this.setf("u_rippleEnabled", ripple ? 1 : 0);
-    this.set2f("u_rippleOrigin", this.rippleOriginX, this.rippleOriginY);
-    this.setf("u_rippleTime", this.rippleAge);
-    this.setf("u_rippleIntensity", state.rippleIntensity);
-    // Soft glow
-    this.seti("u_glowEnabled", state.glowEnabled ? 1 : 0);
-    this.setf("u_glowIntensity", state.glowIntensity);
-    this.setf("u_glowRadius", state.glowRadius);
-    // Caustics
-    this.seti("u_causticEnabled", state.causticEnabled ? 1 : 0);
-    this.setf("u_causticIntensity", state.causticIntensity);
-    // Trail
-    this.seti("u_trailEnabled", state.trailEnabled && this.trailTextures ? 1 : 0);
-    this.setf("u_trailWidth", Math.max(state.trailWidth, 1e-3));
-    // Liquify
-    this.seti("u_liquifyEnabled", state.liquifyEnabled ? 1 : 0);
-    this.setf("u_liquifyIntensity", state.liquifyIntensity);
-    this.setf("u_liquifyScale", state.liquifyScale);
     // Deband (blue-noise anti-banding) — only on the final composited output
     this.seti("u_debandEnabled", state.debandEnabled ? 1 : 0);
     this.setf("u_debandStrength", state.debandStrength);
@@ -2120,7 +1611,7 @@ export class GradientEngine {
    * Always the same pipeline: each visible layer is drawn by its gradient's
    * layer program into ping-pong composite targets, then the post program
    * applies the global effects to the composited image and writes the final
-   * target (the canvas, the feedback target or `output`).
+   * target (the canvas or `output`).
    */
   render(state: EngineState, output: WebGLFramebuffer | null = null): boolean {
     const gl = this.gl;
@@ -2140,25 +1631,7 @@ export class GradientEngine {
     // The canvas carries the packed frame then: data, not colour.
     this.applyCanvasProfile(toHdr ? "srgb" : state.colorProfile);
 
-    // Trail field (before the main render — writes to its own targets)
-    this.updateTrail(state);
-
-    const feedbackActive = state.feedbackEnabled;
-
-    // Set up FBO for feedback if needed: half-float while presenting HDR, so
-    // the light above white carries over too (a capture leaves them as they are).
-    if (feedbackActive) {
-      const halfFloat = output === null ? this.framePeak > 1 : this.feedbackHalfFloat;
-      if (!this.feedbackFBOs ||
-          this.feedbackWidth !== gl.canvas.width ||
-          this.feedbackHeight !== gl.canvas.height ||
-          this.feedbackHalfFloat !== halfFloat) {
-        this.initFeedbackFBOs(halfFloat);
-      }
-    }
-
-    // Final render target: feedback FBO, the HDR target, explicit capture FBO, or the default framebuffer
-    const finalTarget = feedbackActive ? this.feedbackFBOs![this.feedbackIndex] : toHdr ? this.ensureHdrTarget() : output;
+    const finalTarget = toHdr ? this.ensureHdrTarget() : output;
 
     this.trimPalettes(visibleLayers.length);
     if (visibleLayers.length === 0) {
@@ -2169,7 +1642,6 @@ export class GradientEngine {
     } else {
       const compositeFBOs = this.compositeFBOs!;
       const compositeTextures = this.compositeTextures!;
-      const mvp = state.meshDistortionEnabled ? this.meshMvp() : null;
 
       // The layers draw into the lower-left passWidth x passHeight corner of
       // the (full-size) composite targets; the post pass reads just that part.
@@ -2186,7 +1658,6 @@ export class GradientEngine {
         gl.bindFramebuffer(gl.FRAMEBUFFER, compositeFBOs[writeIdx]);
         gl.viewport(0, 0, this.passWidth, this.passHeight);
         gl.disable(gl.BLEND);
-        // Pixels a layer discards (3D projection) must not keep last frame's contents.
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -2196,7 +1667,7 @@ export class GradientEngine {
         this.bindTexture(UNIT_COMPOSITE_PREV, i === 0 ? null : compositeTextures[1 - writeIdx]);
 
         this.useProgram(this.getLayerProgram(layer, state.builtinOnly));
-        this.setLayerGlobals(state, mvp);
+        this.setLayerGlobals(state);
         // Chamber has its own geometry. Steer its eye with the same camera
         // controls as the circular room instead of projecting a second floor.
         if (state.roomYaw !== undefined && layer.gradientType === "chamber") {
@@ -2210,7 +1681,7 @@ export class GradientEngine {
         this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
         this.seti("u_compositeEnabled", i === 0 ? 0 : 1);
         if (i > 0) this.seti("u_blendMode", GradientEngine.BLEND_MODE_MAP[layer.blendMode] ?? 0);
-        this.drawGeometry(state.meshDistortionEnabled);
+        this.drawGeometry();
 
         writeIdx = 1 - writeIdx;
       }
@@ -2227,17 +1698,9 @@ export class GradientEngine {
       gl.disable(gl.BLEND);
       this.bindTexture(UNIT_COMPOSITE_PREV, null);
       this.bindTexture(UNIT_SCENE, sceneTexture);
-      const trailActive = state.trailEnabled && this.trailTextures !== null;
-      if (trailActive) this.bindTexture(UNIT_TRAIL, this.trailTextures![this.trailIndex]);
       if (bloomActive) this.bindTexture(UNIT_BLOOM, this.bloomLevels[0].texture);
-      if (feedbackActive) {
-        // The previous frame: the feedback target we are not drawing into.
-        this.bindTexture(UNIT_PREV_FRAME, this.feedbackTextures![1 - this.feedbackIndex]);
-      }
       this.useProgram(this.getPostProgram());
-      const lastLayer = visibleLayers[visibleLayers.length - 1];
-      this.setPostUniforms(state, lastLayer);
-      this.bindPalette(visibleLayers.length - 1, lastLayer, state);
+      this.setPostUniforms(state);
       this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
       this.seti("u_realBloomEnabled", bloomActive ? 1 : 0);
       if (bloomActive) this.setf("u_realBloomGain", BLOOM_STRENGTH * bloomNormalization(this.bloomLevels.length) * (state.realBloomAmount ?? 1));
@@ -2246,13 +1709,11 @@ export class GradientEngine {
       const weight = this.outgoing ? state.outgoingWeight ?? 0 : 0;
       this.setf("u_outgoingWeight", weight);
       if (weight) this.bindTexture(UNIT_OUTGOING, this.outgoing!.texture);
-      this.drawGeometry(false);
+      this.drawGeometry();
 
       this.bindTexture(UNIT_SCENE, null);
       if (weight) this.bindTexture(UNIT_OUTGOING, null);
-      if (trailActive) this.bindTexture(UNIT_TRAIL, null);
       if (bloomActive) this.bindTexture(UNIT_BLOOM, null);
-      if (feedbackActive) this.bindTexture(UNIT_PREV_FRAME, null);
     }
 
     // Restore quad VAO as default
@@ -2262,22 +1723,7 @@ export class GradientEngine {
       this.cleanupTextures(state.layers);
     }
 
-    // Blit FBO to screen and swap buffers (or hand the frame to the HDR output)
-    if (feedbackActive && this.feedbackFBOs) {
-      if (toHdr) {
-        this.presentHdr(this.feedbackTextures![this.feedbackIndex], state.colorProfile);
-      } else {
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.feedbackFBOs[this.feedbackIndex]);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, output);
-        gl.blitFramebuffer(
-          0, 0, gl.canvas.width, gl.canvas.height,
-          0, 0, gl.canvas.width, gl.canvas.height,
-          gl.COLOR_BUFFER_BIT, gl.NEAREST
-        );
-      }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      this.feedbackIndex = 1 - this.feedbackIndex;
-    } else if (toHdr) {
+    if (toHdr) {
       this.presentHdr(this.hdrTarget!.texture, state.colorProfile);
     }
     if (output === null) this.lastFrameHdr = toHdr;
@@ -2455,13 +1901,12 @@ export class GradientEngine {
       this.resetDelta = false;
       lastTime = now;
 
-      // Real-time state: the pointer smoother and presence, the ripple, the
-      // trail. It runs while paused too, so the pointer keeps answering.
+      // Real-time state: the pointer smoother and presence, the Sonar pulse. It runs while paused too, so the pointer keeps answering.
       this.advancePointer(dt);
 
       if (!state.playing) {
         // Paused: the animation clock stands still, so redraw only for a new
-        // state or while the pointer, ripple or trail is still moving.
+        // state or while the pointer or Sonar pulse is still moving.
         const moving = this.isPointerAnimating(state);
         if (state !== lastPausedState || moving) {
           const renderStart = performance.now();
@@ -2477,11 +1922,6 @@ export class GradientEngine {
       lastPausedState = null;
 
       this.elapsedTime += dt * this.speedMultiplier;
-
-      // Accumulate 3D auto-rotation
-      if (state.threeDEnabled) {
-        this.rotationAngle += state.threeDRotationSpeed * dt;
-      }
 
       const renderStart = performance.now();
       if (this.render(state)) {

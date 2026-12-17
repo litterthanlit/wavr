@@ -20,39 +20,9 @@ export interface GradientState {
   activeLayerIndex: number;
 
   // Global effects (applied after layer compositing)
-  brightness: number;
-  saturation: number;
-  noiseEnabled: boolean;
-  noiseIntensity: number;
-  noiseScale: number;
   grain: number;
   mouseReact: number;
-  bloomEnabled: boolean;
-  bloomIntensity: number;
   vignette: number;
-  blurEnabled: boolean;
-  blurAmount: number;
-  radialBlurAmount: number;
-  chromaticAberration: number;
-  hueShift: number;
-  asciiEnabled: boolean;
-  asciiSize: number;
-  ditherEnabled: boolean;
-  ditherSize: number;
-  curlEnabled: boolean;
-  curlIntensity: number;
-  curlScale: number;
-  kaleidoscopeEnabled: boolean;
-  kaleidoscopeSegments: number;
-  kaleidoscopeRotation: number;
-  reactionDiffEnabled: boolean;
-  reactionDiffIntensity: number;
-  reactionDiffScale: number;
-  pixelSortEnabled: boolean;
-  pixelSortIntensity: number;
-  pixelSortThreshold: number;
-  feedbackEnabled: boolean;
-  feedbackDecay: number;
 
   // Shader quality (Phase 11)
   oklabEnabled: boolean;
@@ -61,19 +31,6 @@ export interface GradientState {
   colorProfile: ColorProfile;
   /** Stops light may rise above white on an HDR display; 0 is standard range. */
   hdrHeadroom: number;
-  rippleEnabled: boolean;
-  rippleIntensity: number;
-  glowEnabled: boolean;
-  glowIntensity: number;
-  glowRadius: number;
-  causticEnabled: boolean;
-  causticIntensity: number;
-  liquifyEnabled: boolean;
-  liquifyIntensity: number;
-  liquifyScale: number;
-  trailEnabled: boolean;
-  trailLength: number;
-  trailWidth: number;
   realBloomEnabled: boolean;
   debandEnabled: boolean;
   debandStrength: number;
@@ -91,24 +48,6 @@ export interface GradientState {
 
   // Custom GLSL
   customGLSL: string | null;
-
-  // 3D Depth Effects (Phase 7)
-  // Parallax
-  parallaxEnabled: boolean;
-  parallaxStrength: number;
-  // 3D Shape Projection
-  threeDEnabled: boolean;
-  threeDShape: number; // 0=sphere, 1=torus, 2=plane, 3=cylinder, 4=cube
-  threeDPerspective: number;
-  threeDRotationSpeed: number;
-  threeDZoom: number;
-  threeDLighting: number;
-  // Mesh Distortion
-  meshDistortionEnabled: boolean;
-  meshDisplacement: number;
-  meshFrequency: number;
-  meshSpeed: number;
-
 
   // Convenience getters for active layer (derived)
   gradientType: LayerParams["gradientType"];
@@ -228,52 +167,9 @@ const DEFAULTS = {
   layers: [initialLayer],
   activeLayerIndex: 0,
   ...deriveActiveLayerFields([initialLayer], 0),
-  brightness: 1.0,
-  saturation: 1.0,
-  noiseEnabled: false,
-  noiseIntensity: 0.3,
-  noiseScale: 1.0,
   mouseReact: 0.5,
-  bloomEnabled: false,
-  bloomIntensity: 0.3,
   vignette: 0.0,
-  blurEnabled: false,
-  blurAmount: 0,
-  radialBlurAmount: 0,
-  chromaticAberration: 0,
-  hueShift: 0,
-  asciiEnabled: false,
-  asciiSize: 8,
-  ditherEnabled: false,
-  ditherSize: 4,
-  curlEnabled: false,
-  curlIntensity: 0.5,
-  curlScale: 1.0,
-  kaleidoscopeEnabled: false,
-  kaleidoscopeSegments: 6,
-  kaleidoscopeRotation: 0,
-  reactionDiffEnabled: false,
-  reactionDiffIntensity: 0.5,
-  reactionDiffScale: 1.0,
-  pixelSortEnabled: false,
-  pixelSortIntensity: 0.5,
-  pixelSortThreshold: 0.5,
-  feedbackEnabled: false,
-  feedbackDecay: 0.5,
   oklabEnabled: true,
-  rippleEnabled: false,
-  rippleIntensity: 0.5,
-  glowEnabled: false,
-  glowIntensity: 0.5,
-  glowRadius: 0.05,
-  causticEnabled: false,
-  causticIntensity: 0.5,
-  liquifyEnabled: false,
-  liquifyIntensity: 0.3,
-  liquifyScale: 2.0,
-  trailEnabled: false,
-  trailLength: 0.96,
-  trailWidth: 0.05,
   debandEnabled: true,
   debandStrength: 1.0,
   // The opening scene's own grain, tone map, bloom, colour profile and HDR headroom.
@@ -286,19 +182,6 @@ const DEFAULTS = {
   keyframes: [] as Keyframe[],
   timelinePosition: 0,
   customGLSL: null,
-  // 3D Depth Effects
-  parallaxEnabled: false,
-  parallaxStrength: 0.5,
-  threeDEnabled: false,
-  threeDShape: 0,
-  threeDPerspective: 1.5,
-  threeDRotationSpeed: 0.3,
-  threeDZoom: 1.0,
-  threeDLighting: 0.5,
-  meshDistortionEnabled: false,
-  meshDisplacement: 0.3,
-  meshFrequency: 2.0,
-  meshSpeed: 0.5,
 };
 
 const MAX_HISTORY = 50;

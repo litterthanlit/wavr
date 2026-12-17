@@ -7,7 +7,7 @@ export type PresetData = Partial<
 
 /**
  * The flat patch `loadPreset` applies for a preset config: the first layer's
- * look (applied to the active layer), brightness and saturation, plus every
+ * look (applied to the active layer), plus every
  * global effect the config states. Effects the config doesn't mention are
  * left as the user has them, so a preset that should switch an effect off
  * says so explicitly (e.g. `grain: 0`).
@@ -24,8 +24,6 @@ export function presetToStorePatch(config: GradientConfig): PresetData {
     fill: layer.fill,
     focus: layer.focus,
     colors: layer.colors.map((c) => [...c]),
-    brightness: resolved.brightness,
-    saturation: resolved.saturation,
   };
   if (layer.gradientType === "resonance") data.sonarEnabled = layer.sonarEnabled;
   if (config.layers[0]?.softness !== undefined) data.softness = layer.softness;

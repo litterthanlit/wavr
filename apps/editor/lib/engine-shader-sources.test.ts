@@ -189,7 +189,7 @@ describe("assembled post source", () => {
     );
     expect(source).toMatch(/vec3 sampleScene\(vec2 uv\)\s*\{\s*return sampleSceneRGBA\(uv\)\.rgb;/);
     const main = source.slice(source.indexOf("void main()"));
-    expect(callsOf("sampleScene", main)).toBeGreaterThan(10);
+    expect(callsOf("sampleScene", main)).toBe(3); // scene + two floor reflection taps
     expect(main).not.toContain("u_postPass");
     // Every read of the scene goes through those two functions.
     const direct = source.match(/\b(texture|textureLod|texelFetch)\(\s*u_sceneTexture/g) ?? [];

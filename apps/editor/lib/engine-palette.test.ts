@@ -63,7 +63,7 @@ describe("palette textures", () => {
     expect(effectiveBlend(cool.softness)).toBeCloseTo(0.51);
   });
 
-  it("binds each layer's table to the palette unit for its own draw, and the last one for post", () => {
+  it("binds each layer's table to the palette unit for its own draw", () => {
     const { engine, draws, paletteUploads } = setup();
     const state = stateWith([warm, cool, mist]);
     engine.render(state);
@@ -81,7 +81,7 @@ describe("palette textures", () => {
       expect(draws[i].uniforms.u_paletteDomain).toEqual([domain.scale, domain.bias]);
     }
     expect(post.uniforms.u_paletteTexture).toBe(UNIT_PALETTE);
-    expect(post.uniforms.u_paletteDomain).toEqual(l2.uniforms.u_paletteDomain);
+    expect(post.uniforms.u_paletteDomain).toBeUndefined();
   });
 
   it("keeps the palette out of every render target, so it can stay bound while drawing", () => {

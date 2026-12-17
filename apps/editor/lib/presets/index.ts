@@ -35,7 +35,7 @@ export const PRESETS: Preset[] = PRESET_CATALOG.map((entry) => ({
 }));
 
 // A shader switch starts at its own proportions and pace. Only a preset
-// should change the scene's effects, brightness or color profile.
+// should change the scene's effects or color profile.
 export type ShaderLook = ReturnType<typeof lookPatch> & Partial<Pick<LayerParams, ShaderControlKey>>;
 
 export function shaderLook(type: GradientType): ShaderLook {

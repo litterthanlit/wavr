@@ -1,6 +1,6 @@
 import { GradientConfig, type GradientConfig as GC } from "./schema";
 import { DEFAULT_CONFIG } from "./defaults";
-import { RETIRED_GLOBALS, currentGradientType } from "./enums";
+import { RETIRED_PROJECT_FIELDS, RETIRED_GLOBALS, currentGradientType } from "./enums";
 import { SCHEMA_VERSION, type SchemaVersion } from "./version";
 
 export type LegacyShape = "types-v1" | "project-state-v1";
@@ -146,77 +146,22 @@ function migrateProjectStateV1(input: Record<string, unknown>, opts: MigrateOpti
 
   // Simple passthrough globals (flat → flat, same name)
   const passthrough: string[] = [
-    "brightness", "saturation", "grain", "vignette", "mouseReact",
-    "chromaticAberration", "hueShift",
+    "grain", "vignette", "mouseReact",
     "oklabEnabled", "toneMapMode", "colorProfile", "hdrHeadroom",
   ];
   for (const k of passthrough) {
     if (k in input) out[k] = input[k];
   }
 
-  // Renamed flat globals
-  if ("radialBlurAmount" in input) out.radialBlur = input.radialBlurAmount;
-
-  // Flat triples/pairs → nested groups. We only emit a group if any of its
-  // source fields is present in input, so round-trip preserves user state even
-  // when enabled=false.
-  type Triple = { group: string; en: string; fields: Record<string, string> };
-  const triples: Triple[] = [
-    { group: "noise", en: "noiseEnabled", fields: { intensity: "noiseIntensity", scale: "noiseScale" } },
-    { group: "bloom", en: "bloomEnabled", fields: { intensity: "bloomIntensity" } },
-    { group: "blur", en: "blurEnabled", fields: { amount: "blurAmount" } },
-    { group: "ascii", en: "asciiEnabled", fields: { size: "asciiSize" } },
-    { group: "dither", en: "ditherEnabled", fields: { size: "ditherSize" } },
-    // Phase 11 effects not in ProjectState are omitted — stay undefined.
-    { group: "curl", en: "curlEnabled", fields: { intensity: "curlIntensity", scale: "curlScale" } },
-    { group: "kaleidoscope", en: "kaleidoscopeEnabled", fields: { segments: "kaleidoscopeSegments", rotation: "kaleidoscopeRotation" } },
-    { group: "reactionDiffusion", en: "reactionDiffEnabled", fields: { intensity: "reactionDiffIntensity", scale: "reactionDiffScale" } },
-    { group: "pixelSort", en: "pixelSortEnabled", fields: { intensity: "pixelSortIntensity", threshold: "pixelSortThreshold" } },
-    { group: "feedback", en: "feedbackEnabled", fields: { decay: "feedbackDecay" } },
-    { group: "parallax", en: "parallaxEnabled", fields: { strength: "parallaxStrength" } },
-    { group: "meshDistortion", en: "meshDistortionEnabled", fields: { displacement: "meshDisplacement", frequency: "meshFrequency", speed: "meshSpeed" } },
-    { group: "ripple", en: "rippleEnabled", fields: { intensity: "rippleIntensity" } },
-    { group: "glow", en: "glowEnabled", fields: { intensity: "glowIntensity", radius: "glowRadius" } },
-    { group: "caustic", en: "causticEnabled", fields: { intensity: "causticIntensity" } },
-    { group: "liquify", en: "liquifyEnabled", fields: { intensity: "liquifyIntensity", scale: "liquifyScale" } },
-    { group: "trail", en: "trailEnabled", fields: { length: "trailLength", width: "trailWidth" } },
-  ];
-
-  for (const { group, en, fields } of triples) {
-    const anyPresent = en in input || Object.values(fields).some((src) => src in input);
-    if (!anyPresent) continue;
-    const g: Record<string, unknown> = { enabled: Boolean(input[en] ?? false) };
-    for (const [k, src] of Object.entries(fields)) {
-      if (src in input) g[k] = input[src];
-    }
-    out[group] = g;
-  }
-
   // realBloom — not normally in ProjectState, but handle if a future export adds it.
   if ("realBloomEnabled" in input) out.realBloom = { enabled: Boolean(input.realBloomEnabled) };
-
-  // shape3d (threeD* flat) → shape3d nested. threeDShape is a number index
-  // in the store; convert to the enum string via SHAPE_NAMES.
-  if ("threeDEnabled" in input || "threeDShape" in input) {
-    const SHAPE_NAMES = ["sphere", "torus", "plane", "cylinder", "cube"] as const;
-    const idx = typeof input.threeDShape === "number" ? input.threeDShape : 0;
-    const shape = SHAPE_NAMES[clamp(idx, 0, SHAPE_NAMES.length - 1)] ?? "sphere";
-    out.shape3d = {
-      enabled: Boolean(input.threeDEnabled ?? false),
-      shape,
-      ...(typeof input.threeDPerspective === "number" ? { perspective: input.threeDPerspective } : {}),
-      ...(typeof input.threeDRotationSpeed === "number" ? { rotationSpeed: input.threeDRotationSpeed } : {}),
-      ...(typeof input.threeDZoom === "number" ? { zoom: input.threeDZoom } : {}),
-      ...(typeof input.threeDLighting === "number" ? { lighting: input.threeDLighting } : {}),
-    };
-  }
 
   // Editor-only fields → droppedKeys so Spec 0002 (editor-state) can pick them up.
   const editorOnly = [
     "activeLayerIndex", "colorBlend",
     "timelineEnabled", "timelineDuration", "timelinePlaybackMode", "keyframes", "timelinePosition",
     "audioEnabled", "audioSource", "audioBassTarget", "audioTrebleTarget", "audioEnergyTarget", "audioSensitivity",
-    "customGLSL", "playing", ...RETIRED_GLOBALS,
+    "customGLSL", "playing", ...RETIRED_GLOBALS, ...RETIRED_PROJECT_FIELDS,
   ];
   for (const k of editorOnly) {
     if (k in input) droppedKeys.push(k);

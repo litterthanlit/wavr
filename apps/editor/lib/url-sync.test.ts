@@ -53,34 +53,11 @@ function buildRealisticState(): GradientState {
     ...base,
     layers: [layerA, layerB],
     activeLayerIndex: 0,
-    brightness: 1.25,
-    saturation: 0.8,
     grain: 0.15,
     vignette: 0.3,
-    chromaticAberration: 0.05,
-    hueShift: 45,
-    radialBlurAmount: 0.18,
     mouseReact: 0.75,
     oklabEnabled: false,
     toneMapMode: 2,
-
-    // 3 effect groups enabled with off-default params
-    noiseEnabled: true,
-    noiseIntensity: 0.55,
-    noiseScale: 2.5,
-    bloomEnabled: true,
-    bloomIntensity: 0.75,
-    glowEnabled: true,
-    glowIntensity: 0.4,
-    glowRadius: 0.12,
-
-    // shape3d
-    threeDEnabled: true,
-    threeDShape: 2, // plane
-    threeDPerspective: 2.0,
-    threeDRotationSpeed: 0.6,
-    threeDZoom: 1.2,
-    threeDLighting: 0.8,
 
     // Deband (spec 0004): flip enabled off + bump strength so round-trip
     // can't accidentally pass by matching the store defaults.
@@ -123,34 +100,11 @@ describe("storeToConfig / configToStorePatch", () => {
     const patch = configToStorePatch(parsed.data);
 
     // Scalar globals survive exactly.
-    expect(patch.brightness).toBe(state.brightness);
-    expect(patch.saturation).toBe(state.saturation);
     expect(patch.grain).toBe(state.grain);
     expect(patch.vignette).toBe(state.vignette);
-    expect(patch.chromaticAberration).toBe(state.chromaticAberration);
-    expect(patch.hueShift).toBe(state.hueShift);
-    expect(patch.radialBlurAmount).toBe(state.radialBlurAmount);
     expect(patch.mouseReact).toBe(state.mouseReact);
     expect(patch.oklabEnabled).toBe(state.oklabEnabled);
     expect(patch.toneMapMode).toBe(state.toneMapMode);
-
-    // Three enabled effect groups survive.
-    expect(patch.noiseEnabled).toBe(true);
-    expect(patch.noiseIntensity).toBeCloseTo(0.55);
-    expect(patch.noiseScale).toBeCloseTo(2.5);
-    expect(patch.bloomEnabled).toBe(true);
-    expect(patch.bloomIntensity).toBeCloseTo(0.75);
-    expect(patch.glowEnabled).toBe(true);
-    expect(patch.glowIntensity).toBeCloseTo(0.4);
-    expect(patch.glowRadius).toBeCloseTo(0.12);
-
-    // shape3d converts number → enum → number.
-    expect(patch.threeDEnabled).toBe(true);
-    expect(patch.threeDShape).toBe(2); // "plane" → 2
-    expect(patch.threeDPerspective).toBeCloseTo(2.0);
-    expect(patch.threeDRotationSpeed).toBeCloseTo(0.6);
-    expect(patch.threeDZoom).toBeCloseTo(1.2);
-    expect(patch.threeDLighting).toBeCloseTo(0.8);
 
     // Deband (spec 0004): round-trips enabled flag + strength.
     expect(patch.debandEnabled).toBe(false);
@@ -189,51 +143,18 @@ describe("storeToConfig / configToStorePatch", () => {
     const patch = configToStorePatch(DEFAULT_CONFIG);
     const defaults = useGradientStore.getState();
 
-    // Only fields that are in both buckets should match. `brightness` etc
-    // default to 1 in both; radialBlur default is 0 in both. Grain, tone map
-    // and cinematic bloom are the opening scene's own (initial-scene.ts),
-    // which differ from the schema baseline on purpose.
-    expect(patch.brightness).toBe(defaults.brightness);
-    expect(patch.saturation).toBe(defaults.saturation);
+    // The opening scene has its own grain, tone map and cinematic bloom.
     expect(defaults.grain).toBe(INITIAL_EFFECTS.grain);
     expect(patch.grain).toBe(0);
     expect(patch.vignette).toBe(defaults.vignette);
-    expect(patch.chromaticAberration).toBe(defaults.chromaticAberration);
-    expect(patch.hueShift).toBe(defaults.hueShift);
-    expect(patch.radialBlurAmount).toBe(defaults.radialBlurAmount);
     expect(patch.mouseReact).toBe(defaults.mouseReact);
     expect(patch.oklabEnabled).toBe(defaults.oklabEnabled);
     expect(defaults.toneMapMode).toBe(INITIAL_EFFECTS.toneMapMode);
     expect(patch.toneMapMode).toBe(1);
 
-    // DEFAULT_CONFIG has no effect groups set, so the patch omits triples
-    // rather than overwriting the store's existing values...
-    expect(patch.noiseEnabled).toBeUndefined();
-    expect(patch.bloomEnabled).toBeUndefined();
-    expect(patch.threeDEnabled).toBeUndefined();
-    // ...except cinematic bloom: absent reads as off, as in the engine, so a
     // config without it doesn't inherit the opening scene's.
     expect(defaults.realBloomEnabled).toBe(true);
     expect(patch.realBloomEnabled).toBe(false);
-  });
-
-  it("shape3d string → number mapping covers all five kinds", () => {
-    const kinds = ["sphere", "torus", "plane", "cylinder", "cube"] as const;
-    for (let i = 0; i < kinds.length; i++) {
-      const config: GradientConfig = {
-        ...DEFAULT_CONFIG,
-        shape3d: {
-          enabled: true,
-          shape: kinds[i],
-          perspective: 1.5,
-          rotationSpeed: 0.3,
-          zoom: 1,
-          lighting: 0.5,
-        },
-      };
-      const patch = configToStorePatch(config);
-      expect(patch.threeDShape).toBe(i);
-    }
   });
 
 });
@@ -292,7 +213,7 @@ describe("oversized config guard", () => {
 
     mod.initializeUrlSync();
     // Trigger the subscriber via a store change, then flush the debounce.
-    store.useGradientStore.setState({ brightness: 1.42 });
+    store.useGradientStore.setState({ vignette: 0.42 });
     await mod.__flushForTests();
 
     // replaceState must NOT have been called — oversize write was skipped.
@@ -305,7 +226,7 @@ describe("oversized config guard", () => {
     );
 
     // A second oversize attempt should not warn again (one-time guard).
-    store.useGradientStore.setState({ brightness: 1.43 });
+    store.useGradientStore.setState({ vignette: 0.43 });
     await mod.__flushForTests();
     expect(warn).toHaveBeenCalledTimes(1);
 
@@ -354,7 +275,7 @@ describe("lazy URL codec", () => {
       store.getState().setTimelinePosition(2);
       await sync.__flushForTests();
       expect(replaceState).not.toHaveBeenCalled();
-      store.setState({ brightness: 1.2, timelinePosition: 3 });
+      store.setState({ vignette: 0.2, timelinePosition: 3 });
       await sync.__flushForTests();
       expect(replaceState).toHaveBeenCalledOnce();
     } finally {
@@ -365,19 +286,19 @@ describe("lazy URL codec", () => {
   it("applies an empty hash synchronously without loading the codec", async () => {
     stubWindow("");
     const { sync, store } = await freshModules();
-    store.setState({ brightness: 1.7 });
+    store.setState({ vignette: 0.7 });
 
     const pending = sync.applyHashToStore();
 
     // Reset happened before anything was awaited.
-    expect(store.getState().brightness).toBe(DEFAULT_CONFIG.brightness);
+    expect(store.getState().vignette).toBe(DEFAULT_CONFIG.vignette);
     expect(sync.isUrlCodecLoaded()).toBe(false);
     await pending;
     expect(sync.isUrlCodecLoaded()).toBe(false);
   });
 
   it("waits for the codec to load before applying a shared hash", async () => {
-    const config = GradientConfig.parse({ ...DEFAULT_CONFIG, brightness: 1.42 });
+    const config = GradientConfig.parse({ ...DEFAULT_CONFIG, vignette: 0.42 });
     stubWindow(`#${encodeUrl(config)}`);
     const { sync, store } = await freshModules();
     expect(sync.isUrlCodecLoaded()).toBe(false);
@@ -385,18 +306,18 @@ describe("lazy URL codec", () => {
     await sync.applyHashToStore();
 
     expect(sync.isUrlCodecLoaded()).toBe(true);
-    expect(store.getState().brightness).toBeCloseTo(1.42);
+    expect(store.getState().vignette).toBeCloseTo(0.42);
   });
 
   it("applies a shared hash synchronously once the codec is loaded", async () => {
-    const config = GradientConfig.parse({ ...DEFAULT_CONFIG, saturation: 0.6 });
+    const config = GradientConfig.parse({ ...DEFAULT_CONFIG, grain: 0.6 });
     stubWindow(`#${encodeUrl(config)}`);
     const { sync, store } = await freshModules();
     await sync.loadUrlCodec();
 
     void sync.applyHashToStore();
 
-    expect(store.getState().saturation).toBeCloseTo(0.6);
+    expect(store.getState().grain).toBeCloseTo(0.6);
   });
 
   it("writes the URL after the codec loads, via replaceState", async () => {
@@ -405,7 +326,7 @@ describe("lazy URL codec", () => {
     sync.initializeUrlSync();
     expect(sync.isUrlCodecLoaded()).toBe(false);
 
-    store.setState({ brightness: 1.31 });
+    store.setState({ vignette: 0.31 });
     await sync.__flushForTests();
 
     expect(sync.isUrlCodecLoaded()).toBe(true);

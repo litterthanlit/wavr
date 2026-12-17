@@ -157,8 +157,7 @@ function stripDefaults(config: GC): Record<string, unknown> {
 
   // Globals with scalar defaults
   const globals: Array<keyof GC> = [
-    "brightness", "saturation", "grain", "vignette",
-    "chromaticAberration", "hueShift", "radialBlur",
+    "grain", "vignette",
     "mouseReact", "oklabEnabled", "toneMapMode", "colorProfile", "hdrHeadroom",
   ];
   for (const k of globals) {
@@ -167,9 +166,7 @@ function stripDefaults(config: GC): Record<string, unknown> {
 
   // Effect groups: keep if present (they're optional; undefined means absent)
   const groups: Array<keyof GC> = [
-    "noise", "bloom", "blur", "curl", "kaleidoscope", "reactionDiffusion",
-    "pixelSort", "feedback", "ascii", "dither", "parallax", "shape3d",
-    "meshDistortion", "ripple", "glow", "caustic", "liquify", "trail", "realBloom",
+    "realBloom", "deband",
   ];
   for (const k of groups) {
     const v = config[k];

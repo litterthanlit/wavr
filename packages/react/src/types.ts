@@ -74,39 +74,9 @@ export interface LayerConfig {
 
 export interface GradientConfig {
   layers: LayerConfig[];
-  brightness?: number;
-  saturation?: number;
-  bloom?: { enabled: boolean; intensity: number };
   vignette?: number;
   grain?: number;
-  noise?: { enabled: boolean; intensity: number; scale: number };
-  chromaticAberration?: number;
-  hueShift?: number;
   mouseReact?: number;
-  curl?: { enabled: boolean; intensity: number; scale: number };
-  kaleidoscope?: { enabled: boolean; segments: number; rotation: number };
-  reactionDiffusion?: { enabled: boolean; intensity: number; scale: number };
-  pixelSort?: { enabled: boolean; intensity: number; threshold: number };
-  blur?: { enabled: boolean; amount: number };
-  radialBlur?: number;
-  feedback?: { enabled: boolean; decay: number };
-  ascii?: { enabled: boolean; size: number };
-  dither?: { enabled: boolean; size: number };
-  parallax?: { enabled: boolean; strength: number };
-  shape3d?: {
-    enabled: boolean;
-    shape: "sphere" | "torus" | "plane" | "cylinder" | "cube";
-    perspective: number;
-    rotationSpeed: number;
-    zoom: number;
-    lighting: number;
-  };
-  meshDistortion?: {
-    enabled: boolean;
-    displacement: number;
-    frequency: number;
-    speed: number;
-  };
   oklabEnabled?: boolean;
   toneMapMode?: number;
   /**
@@ -120,11 +90,6 @@ export interface GradientConfig {
    * exports show the scene as it looks at 0.
    */
   hdrHeadroom?: number;
-  ripple?: { enabled: boolean; intensity: number };
-  glow?: { enabled: boolean; intensity: number; radius: number };
-  caustic?: { enabled: boolean; intensity: number };
-  liquify?: { enabled: boolean; intensity: number; scale: number };
-  trail?: { enabled: boolean; length: number; width: number };
   realBloomEnabled?: boolean;
   deband?: { enabled: boolean; strength: number };
 }
@@ -145,7 +110,7 @@ export interface GradientHandle {
   setMouse(x: number, y: number): void;
   /** The pointer entered (true) or left (false); the mouse effects ease in or out. */
   setPointerActive(active: boolean): void;
-  /** Starts a click ripple at (x, y), 0..1 with y up. Draws when `ripple` is enabled in the config. */
+  /** Starts a click ripple at (x, y), 0..1 with y up. Drives Resonance sonar. */
   triggerRipple(x: number, y: number): void;
   setTime(t: number): void;
   setSpeed(multiplier: number): void;

@@ -17,20 +17,20 @@ describe("timeline helpers", () => {
 
 describe("keyframe sampling", () => {
   const keys = Object.freeze([
-    { time: 6, params: { brightness: 6 } },
-    { time: 2, params: { brightness: 2 } },
-    { time: 4, params: { brightness: 4 } },
-    { time: 4, params: { brightness: 5 } },
+    { time: 6, params: { vignette: 6 } },
+    { time: 2, params: { vignette: 2 } },
+    { time: 4, params: { vignette: 4 } },
+    { time: 4, params: { vignette: 5 } },
   ]);
 
   it("handles unsorted imports and preserves stable order at coincident markers", () => {
-    const at = (time: number) => sampleTimeline(keys, time).globals.brightness;
+    const at = (time: number) => sampleTimeline(keys, time).globals.vignette;
     expect([0, 3, 4, 5, 9].map(at)).toEqual([2, 3, 5, 5.5, 6]);
   });
 
   it("picks up a replacement keyframe array without invalidating the old snapshot", () => {
-    const revised = [...keys, { time: 5, params: { brightness: 8 } }];
-    expect(sampleTimeline(revised, 5).globals).toEqual({ brightness: 8 });
-    expect(sampleTimeline(keys, 5).globals).toEqual({ brightness: 5.5 });
+    const revised = [...keys, { time: 5, params: { vignette: 8 } }];
+    expect(sampleTimeline(revised, 5).globals).toEqual({ vignette: 8 });
+    expect(sampleTimeline(keys, 5).globals).toEqual({ vignette: 5.5 });
   });
 });

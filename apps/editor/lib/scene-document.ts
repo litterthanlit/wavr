@@ -35,11 +35,7 @@ export interface SceneDocumentImportResult {
 }
 
 const GLOBAL_TIMELINE_PATHS: Record<typeof GLOBAL_KEYS[number], string> = {
-  brightness: "globals.brightness",
-  saturation: "globals.saturation",
-  hueShift: "globals.hueShift",
   vignette: "globals.vignette",
-  noiseIntensity: "postEffects.noise.params.intensity",
 };
 
 function trackIdFromPath(path: string): string {

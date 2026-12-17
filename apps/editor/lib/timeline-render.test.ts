@@ -62,14 +62,14 @@ it("binds legacy keys on load and keeps paused edits separate until keyed", () =
   read().addLayer();
   read().loadPreset({
     playing: false, timelineEnabled: true, timelinePosition: 0, activeLayerIndex: 1,
-    keyframes: [{ time: 0, params: { scale: 0.7, brightness: 0.5 } }],
+    keyframes: [{ time: 0, params: { scale: 0.7, vignette: 0.5 } }],
   });
   const source = createFrameSource(read);
   read().selectLayer(0);
   const frame = source.sample(0);
   expect(frame.layers[0]).toBe(read().layers[0]);
   expect(frame.layers[1].scale).toBe(0.7);
-  expect(frame.brightness).toBe(0.5);
+  expect(frame.vignette).toBe(0.5);
   expect(source.sample(100)).toBe(frame);
   read().selectLayer(1);
   read().setLayerParam({ scale: 1.4 });
@@ -83,7 +83,7 @@ it("samples sparse layer and global tracks independently across playback boundar
     ...initial, timelineEnabled: true, timelineDuration: 8,
     keyframes: [
       { time: 0, params: {}, layers: { 0: { scale: 1 } } },
-      { time: 4, params: { brightness: 1.3 } },
+      { time: 4, params: { vignette: 1.3 } },
       { time: 8, params: {}, layers: { 0: { scale: 2 } } },
     ],
   };

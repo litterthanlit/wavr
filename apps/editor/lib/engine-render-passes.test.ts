@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRADIENT_TYPE_IDS, GradientEngine, bakePalette, createLayer, effectiveBlend, resolveConfig } from "@wavr/core";
+import { GRADIENT_TYPE_IDS, GradientEngine, createLayer, resolveConfig } from "@wavr/core";
 import type { EngineState } from "@wavr/core";
 import { createFakeGL, type FakeGLOptions } from "./test-utils/fake-webgl";
 
@@ -38,18 +38,18 @@ describe("GradientEngine render passes", () => {
 
   it("post pass reads the composited scene from unit 6 and applies effects", () => {
     const { engine, draws, feedbackLoops } = setup();
-    engine.render(stateWith({ bloomEnabled: true, toneMapMode: 2, brightness: 1.3 }));
+    engine.render(stateWith({ grain: 1, toneMapMode: 2, vignette: 0.3 }));
 
     expect(draws).toHaveLength(2);
     const [layerPass, postPass] = draws;
 
-    expect(layerPass.uniforms.u_bloomEnabled).toBeUndefined();
+    expect(layerPass.uniforms.u_grain).toBeUndefined();
     expect(layerPass.uniforms.u_toneMapMode).toBeUndefined();
     expect(layerPass.uniforms.u_layerOpacity).toBe(1);
 
-    expect(postPass.uniforms.u_bloomEnabled).toBe(1);
+    expect(postPass.uniforms.u_grain).toBe(1);
     expect(postPass.uniforms.u_toneMapMode).toBe(2);
-    expect(postPass.uniforms.u_brightness).toBe(1.3);
+    expect(postPass.uniforms.u_vignette).toBe(0.3);
     expect(postPass.uniforms.u_sceneTexture).toBe(6);
     expect(postPass.boundTextures.get(6)).toBeTruthy();
     // Per-layer inputs belong to the layer pass only.
@@ -85,7 +85,7 @@ describe("GradientEngine render passes", () => {
   it("post pass reads the texture the last layer wrote", () => {
     for (const layerCount of [1, 2, 3]) {
       const { engine, draws, attachments } = setup();
-      engine.render(stateWith({ glowEnabled: true }, layerCount));
+      engine.render(stateWith({ grain: 1 }, layerCount));
       const lastLayer = draws[layerCount - 1];
       const post = draws[layerCount];
       expect(lastLayer.target).not.toBeNull();
@@ -101,38 +101,11 @@ describe("GradientEngine render passes", () => {
     expect(draws[2].boundTextures.get(5)).toBe(attachments.get(draws[1].target!));
   });
 
-  it("post pass takes its palette and clock from the last visible layer", () => {
-    const { engine, draws, uploads } = setup();
-    const first = createLayer({ gradientType: "lightWall", speed: 0.3, colors: [[1, 0, 0], [0, 1, 0]] });
-    const last = createLayer({
-      gradientType: "plasmaOrb",
-      blendMode: "screen",
-      speed: 0.9,
-      softness: 0.4,
-      colors: [[0, 0, 1], [1, 1, 0], [0, 1, 1]],
-    });
-    const hidden = createLayer({ gradientType: "image", visible: false, colors: [[1, 1, 1], [0, 0, 0]] });
-    engine.render(stateWith({ reactionDiffEnabled: true, layers: [first, last, hidden] }));
-
-    const post = draws[draws.length - 1];
-    expect(post.uniforms.u_speed).toBe(0.9);
-
-    // The palette texture is the one baked from the last visible layer's colours...
-    const palette = post.boundTextures.get(7);
-    const baked = uploads.find((u) => u.texture === palette);
-    const blend = effectiveBlend(last.softness);
-    expect(baked?.data).toEqual(Array.from(bakePalette(last.colors, true, blend)));
-    // ...which is the texture the last layer's own draw used, with the same domain.
-    expect(draws[1].boundTextures.get(7)).toBe(palette);
-    expect(post.uniforms.u_paletteDomain).toEqual(draws[1].uniforms.u_paletteDomain);
-    expect(draws[0].boundTextures.get(7)).not.toBe(palette);
-  });
-
   it("never samples a texture it is rendering into, across frames", () => {
     for (const layerCount of [1, 2, 3, 4]) {
       const { engine, feedbackLoops } = setup();
       const state = stateWith(
-        { bloomEnabled: true, feedbackEnabled: true, trailEnabled: true, realBloomEnabled: true },
+        { realBloomEnabled: true },
         layerCount,
       );
       engine.render(state);
@@ -143,32 +116,9 @@ describe("GradientEngine render passes", () => {
     }
   });
 
-  it("feeds the previous frame to the post pass under feedback, alternating targets", () => {
-    const { engine, draws, attachments } = setup();
-    const state = stateWith({ feedbackEnabled: true });
-    engine.render(state);
-    engine.render(state);
-
-    const [, post1, , post2] = draws;
-    expect(post1.target).not.toBeNull();
-    expect(post2.target).not.toBeNull();
-    expect(post2.target).not.toBe(post1.target);
-    // Each frame reads what the other one wrote.
-    expect(post1.boundTextures.get(0)).toBe(attachments.get(post2.target!));
-    expect(post2.boundTextures.get(0)).toBe(attachments.get(post1.target!));
-  });
-
-  it("binds the trail texture for the post pass", () => {
-    const { engine, draws } = setup();
-    engine.render(stateWith({ trailEnabled: true }));
-    const post = draws[draws.length - 1];
-    expect(post.uniforms.u_trailEnabled).toBe(1);
-    expect(post.boundTextures.get(4)).toBeTruthy();
-  });
-
   it("builds the cinematic bloom pyramid between the layer passes and the post pass, which adds it", () => {
     const { engine, draws, attachments, feedbackLoops } = setup();
-    engine.render(stateWith({ feedbackEnabled: true, realBloomEnabled: true }));
+    engine.render(stateWith({ realBloomEnabled: true }));
     // Layer pass, the pyramid (a 16x8 canvas has levels of 8x4 and 4x2: two passes down, one up), post pass.
     expect(draws.map((d) => d.viewport.slice(2))).toEqual([[16, 8], [8, 4], [4, 2], [8, 4], [16, 8]]);
     const [layer, down0, down1, up, post] = draws;
@@ -180,8 +130,8 @@ describe("GradientEngine render passes", () => {
     // Back up: the narrower level, blurred into the wider one.
     expect(up.target).toBe(down0.target);
     expect(up.boundTextures.get(0)).toBe(attachments.get(down1.target!));
-    // The post pass (into the feedback target) adds the top level, from unit 8.
-    expect(post.target).not.toBeNull();
+    // The post pass adds the top level, from unit 8.
+    expect(post.target).toBeNull();
     expect(post.uniforms.u_realBloomEnabled).toBe(1);
     expect(post.uniforms.u_realBloomGain).toBeGreaterThan(0);
     expect(post.uniforms.u_bloomTexture).toBe(8);
