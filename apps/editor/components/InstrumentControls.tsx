@@ -4,10 +4,11 @@ import {
   shaderControls,
   type ShaderControlKey,
 } from "../lib/shader-controls";
-import { defaultFormat } from "../lib/units";
+import { defaultFormat, percent } from "../lib/units";
 import { useState } from "react";
 import type { ColorProfile, LayerParams } from "@wavr/core";
 import { PIECES, findLook, type PresetEntry } from "@wavr/core/presets";
+import Knob from "./Knob";
 import GradientBar from "./ui/GradientBar";
 import { cssColor } from "../lib/css-color";
 import {
@@ -195,38 +196,52 @@ export function Dials({
   finish,
 }: Model & { finish: boolean }) {
   const levels = complexitySlider(s.gradientType, s.complexity);
-  function slider(
-    label: string,
-    key: ShaderControlKey | "grain" | "mouseReact",
-  ) {
-    const range =
-      key === "grain" || key === "mouseReact"
-        ? { min: 0.01, max: 1, step: 0.01 }
-        : controlRange(key, levels.max);
-    const { min, max, step } = range;
+  function knob(key: ShaderControlKey, label: string) {
+    const {
+      min,
+      max,
+      step,
+      format = defaultFormat(min, max, step),
+    } = controlRange(key, levels.max);
     const value = key === "complexity" ? levels.value : s[key];
-    const format = range.format ?? defaultFormat(min, max, step);
     return (
-      <label className="dial" key={key}>
+      <Knob
+        key={key}
+        label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        display={format(value)}
+        commit={commit}
+        onValue={(next) =>
+          change(
+            { [key]: key === "complexity" ? levels.fromSlider(next) : next },
+            true,
+          )
+        }
+      />
+    );
+  }
+  function slider(label: string, key: "grain" | "mouseReact") {
+    const display = percent(s[key]);
+    return (
+      <label className="dial">
         <span>
           {label}
-          <output>{format(value)}</output>
+          <output>{display}</output>
         </span>
         <input
           aria-label={label}
-          aria-valuetext={format(value)}
+          aria-valuetext={display}
           type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(e) => {
-            const next = Number(e.currentTarget.value);
-            change(
-              { [key]: key === "complexity" ? levels.fromSlider(next) : next },
-              true,
-            );
-          }}
+          min={0.01}
+          max={1}
+          step={0.01}
+          value={s[key]}
+          onChange={(e) =>
+            change({ [key]: e.currentTarget.valueAsNumber }, true)
+          }
           onPointerUp={commit}
           onPointerCancel={commit}
           onKeyUp={commit}
@@ -270,9 +285,8 @@ export function Dials({
     </>
   ) : (
     <>
-      <h2>Tune · {PIECES.find((p) => p.looks.includes(selection(s)))?.name}</h2>
       {shaderControls(s.gradientType, s.sonarEnabled !== false).map(
-        ({ key, label }) => slider(label, key),
+        ({ key, label }) => knob(key, label),
       )}
       {s.gradientType === "resonance" &&
         toggle("Sonar", s.sonarEnabled !== false, () =>

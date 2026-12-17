@@ -443,20 +443,60 @@
   }
 }
 
-/* Keep the active slider under the pointer while revealing the canvas. */
-.instrument [data-panel="Tune"]::before,
-.instrument [data-panel="Tune"] > * {
-  transition: opacity var(--litt-dur-instant) ease-out;
+.instrument .card[data-panel="Tune"] {
+  bottom: calc(var(--inset) + 60px);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  width: 520px;
+  padding: 12px 9px;
+  user-select: none;
 }
-.instrument [data-panel="Tune"]:has(input:active) {
-  box-shadow: none;
+.instrument .knob,
+.instrument [data-panel="Tune"] .toggle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  border-radius: var(--corner);
 }
-.instrument [data-panel="Tune"]:has(input:active)::before,
-.instrument [data-panel="Tune"]:has(input:active) > :not(:has(input:active)) {
+.instrument .knob svg {
+  width: min(46px, 100%);
+  margin-bottom: -5px;
+}
+.instrument .knob output {
+  font-size: 11px;
+}
+.instrument .knob input[type="range"] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
   opacity: 0;
+  cursor: ns-resize;
 }
-.instrument [data-panel="Tune"] .dial:has(input:active) {
-  background: var(--litt-glass-bg-solid);
-  box-shadow: 0 0 0 10px var(--litt-glass-bg-solid);
-  border-radius: var(--litt-radius-control);
+.instrument .knob:has(:focus-visible) {
+  outline: 2px solid var(--litt-fg);
+  outline-offset: 1px;
+}
+.instrument .knob:has(:active) output {
+  color: var(--litt-fg);
+}
+.instrument [data-panel="Tune"] .toggle {
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+}
+@media (max-width: 650px) {
+  .instrument .knob,
+  .instrument [data-panel="Tune"] .toggle {
+    font-size: 11px;
+  }
+}
+@media (max-width: 355px) {
+  .instrument .card[data-panel="Tune"] { padding-inline: 4px; }
+  .instrument .knob, .instrument .knob output { font-size: 10px; }
 }

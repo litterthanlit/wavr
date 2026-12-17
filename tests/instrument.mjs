@@ -27,14 +27,7 @@ try {
     await p.goto(origin + "/editor?preset=plasmaOrb");
     await p.locator(".rail .Pieces").filter({ hasText: "Orb" }).waitFor();
     await p.waitForTimeout(2000);
-    for (let name of [
-      "Rest",
-      "Pieces",
-      "Colors",
-      "Tune",
-      "Finish",
-      "Export",
-    ]) {
+    for (let name of ["Rest", "Pieces", "Colors", "Tune", "Finish", "Export"]) {
       if (name != "Rest") {
         await click(name);
         await p.locator('[data-panel="' + name + '"]').waitFor();
@@ -63,7 +56,7 @@ try {
     await p.locator("[data-panel=Export]").waitFor();
     await key("Escape");
     await click("Tune");
-    async function drag(selector, delta) {
+    async function drag(selector, delta, vertical = 0) {
       const el = p.locator(selector).first(),
         r = await el.boundingBox(),
         x = r.x + r.width / 2,
@@ -72,11 +65,21 @@ try {
         old = await read();
       await p.mouse.move(x, y);
       await p.mouse.down();
-      await p.mouse.move(x + delta, y, { steps: 5 });
+      await p.mouse.move(x + delta, y + vertical, { steps: 5 });
       await p.mouse.up();
       assert.notEqual(await read(), old);
     }
-    await drag("input[type=range]", 54);
+    const speed = p.locator('.knob input[aria-label="Speed"]');
+    const beforeDrag = await speed.inputValue();
+    await drag(".knob input", 0, -54);
+    assert.ok(Number(await speed.inputValue()) > Number(beforeDrag));
+    await key("Control+z");
+    assert.equal(await speed.inputValue(), beforeDrag);
+    await speed.press("ArrowRight");
+    assert.ok(Number(await speed.inputValue()) > Number(beforeDrag));
+    assert.ok(
+      (await p.locator('[data-panel="Tune"]').boundingBox()).height < 115,
+    );
     await click("Colors");
     await drag(".stop", 150);
     await key("Escape");
@@ -101,9 +104,13 @@ try {
     await p.waitForTimeout(700);
     await p.reload();
     // The server renders the opening piece before hydration decodes the URL.
-    await p.locator('.rail .Pieces[aria-description="Aperture / Ember"]').waitFor();
+    await p
+      .locator('.rail .Pieces[aria-description="Aperture / Ember"]')
+      .waitFor();
     await click("Pieces");
-    await p.locator('.looks [data-preset=emberCove][aria-pressed=true]').waitFor();
+    await p
+      .locator(".looks [data-preset=emberCove][aria-pressed=true]")
+      .waitFor();
     console.log(width, "passed");
   }
   assert.deepEqual(errors, []);
