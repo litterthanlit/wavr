@@ -12,17 +12,12 @@ describe("mouse warp wiring", () => {
   const layer = stripComments(read("layer.glsl"));
   const mouse = stripComments(read("mouse.glsl"));
 
-  it("layer main warps the uv once, right before the gradient, and not the 3D surface uv", () => {
+  it("layer main warps the uv once, right before the gradient", () => {
     const main = layer.slice(layer.indexOf("void main()"));
     expect(main.match(/\bmouseWarp\(/g)).toHaveLength(1);
     expect(main.indexOf("mouseWarp(")).toBeLessThan(main.indexOf("computeGradient("));
 
-    // It sits in the else branch of the 3D projection, so projected uvs are left alone.
-    const threeD = main.indexOf("if (u_3dEnabled)");
     const warp = main.indexOf("mouseWarp(");
-    expect(main.slice(threeD, warp)).toMatch(/\}\s*else\s*\{\s*uv = $/);
-    // After parallax and the distortion map.
-    expect(main.indexOf("u_parallaxEnabled")).toBeLessThan(warp);
     expect(main.indexOf("u_hasDistortionMap")).toBeLessThan(warp);
   });
 
@@ -81,20 +76,6 @@ describe("mouse warp wiring", () => {
 
   it("does not reintroduce the old displacement functions", () => {
     expect(mouse).not.toMatch(/\b(fluid|vortex|magnet|gravity)Displace\b|\brippleEffect\b/);
-  });
-
-  it("parallax is centred, presence-gated and mirrored rather than wrapped", () => {
-    expect(layer).toContain("(u_mouseSmooth - 0.5) * u_mousePresence");
-    expect(layer).not.toMatch(/fract\(uv \+ offset\)/);
-    expect(layer).toContain("1.0 - abs(1.0 - mod(uv + offset, 2.0))");
-  });
-
-  it("the mesh vertex lift is aspect-correct, compact and presence-gated", () => {
-    const vertex = stripComments(read("vertex.glsl"));
-    expect(vertex).toContain("uniform float u_mousePresence;");
-    expect(vertex).toContain("u_resolution.x / u_resolution.y");
-    expect(vertex).toContain("u_mouseReact * u_mousePresence");
-    expect(vertex).not.toContain("exp(");
   });
 
   it("the post pass has no leftover flat trail or ripple blending", () => {

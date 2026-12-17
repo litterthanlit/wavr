@@ -21,7 +21,7 @@ export function easePassage(t: number): number {
 }
 
 /** The globals a passage blends; every other one is taken from the nearer room, and must be the same in all rooms. */
-export const GALLERY_BLENDED_KEYS = ["brightness", "saturation", "grain", "vignette", "hdrHeadroom"] as const;
+export const GALLERY_BLENDED_KEYS = ["grain", "vignette", "hdrHeadroom"] as const;
 
 /**
  * The frame for a passage `mix` (0..1, already eased) of the way from `a` to
@@ -280,7 +280,6 @@ export class Gallery {
     if (edit.playing && this.settled?.room === frame) return this.settled.frame;
     const result = {
       ...frame, playing: edit.playing, mouseReact: 0,
-      rippleEnabled: edit.rippleEnabled, rippleIntensity: edit.rippleIntensity,
       realBloomEnabled: frame.realBloomEnabled && edit.performanceMode !== "battery",
     };
     if (!this.fade && edit.playing) this.settled = { room: frame, frame: result };

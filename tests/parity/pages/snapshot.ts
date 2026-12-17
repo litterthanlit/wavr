@@ -14,7 +14,7 @@
 // A frame has no history, so the pointer is staged: `mouse` puts it somewhere
 // and lets it settle (the mouse effects at rest under the pointer); `stroke`
 // moves it along a line at constant speed and captures mid-motion (the
-// velocity-driven parts, and the trail); `ripple` starts a click ripple and
+// velocity-driven parts); `ripple` starts a click ripple and
 // ages it.
 
 import {
@@ -55,7 +55,7 @@ export interface SnapshotOptions {
   mouse?: [number, number];
   /** The pointer travels from `from` to `to` over `seconds`, stepped at 60 Hz, and the frame is captured as it arrives. */
   stroke?: { from: [number, number]; to: [number, number]; seconds: number };
-  /** A click at `at`, `age` seconds ago (rippleEnabled is switched on). */
+  /** A click at `at`, `age` seconds ago for Resonance. */
   ripple?: { at: [number, number]; age: number };
   /** Overrides for the engine state (mouseReact, trailEnabled, ...). */
   state?: Record<string, number | boolean>;
@@ -174,7 +174,6 @@ window.__wavrSnapshotReady = new Promise<void>((resolve, reject) => {
         }
         if ("state" in job && job.state) state = { ...state, ...job.state };
         if (options.state) state = { ...state, ...options.state } as EngineState;
-        if (options.ripple) state = { ...state, rippleEnabled: true };
 
         // At the capture size already: the trail field is sized from the canvas,
         // and a resize inside captureImageData would throw a staged stroke away.
@@ -184,7 +183,7 @@ window.__wavrSnapshotReady = new Promise<void>((resolve, reject) => {
         }
 
         // Stage the pointer. The engine is shared between jobs, so start from
-        // nothing: pointer absent, no ripple running, an empty trail.
+        // nothing: pointer absent, no ripple running.
         engine.setPointerActive(false);
         engine.settlePointer();
         engine.advancePointer(10);

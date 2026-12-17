@@ -10,17 +10,13 @@ export interface KeyframeParams {
   complexity?: number;
   scale?: number;
   distortion?: number;
-  brightness?: number;
-  saturation?: number;
-  hueShift?: number;
-  noiseIntensity?: number;
   vignette?: number;
 }
 
 export type PlaybackMode = "loop" | "bounce" | "once";
 
 export const LAYER_KEYS = ["speed", "complexity", "scale", "distortion"] as const;
-export const GLOBAL_KEYS = ["brightness", "saturation", "hueShift", "noiseIntensity", "vignette"] as const;
+export const GLOBAL_KEYS = ["vignette"] as const;
 type LayerKey = typeof LAYER_KEYS[number];
 type GlobalKey = typeof GLOBAL_KEYS[number];
 type LayerKeys = Pick<KeyframeParams, LayerKey>;

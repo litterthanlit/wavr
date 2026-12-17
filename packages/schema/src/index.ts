@@ -9,7 +9,6 @@ export {
   ColorProfile,
   GradientType,
   BlendMode,
-  Shape3DKind,
 } from "./primitives";
 export * as effects from "./effects";
 export {

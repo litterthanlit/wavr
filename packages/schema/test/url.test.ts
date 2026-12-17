@@ -53,13 +53,8 @@ function randomConfig(rand: () => number): GC {
     version: "2.0.0",
     colorSpace: "linear",
     layers,
-    brightness: 0.1 + rand() * 1.9,
-    saturation: rand() * 2,
     grain: rand(),
     vignette: rand(),
-    chromaticAberration: rand(),
-    hueShift: rand() * 360 - 180,
-    radialBlur: rand(),
     mouseReact: rand(),
     oklabEnabled: rand() > 0.5,
     toneMapMode: Math.floor(rand() * 4),
@@ -68,11 +63,8 @@ function randomConfig(rand: () => number): GC {
   };
 
   // Randomly enable a few effect groups with mid-range params.
-  if (rand() > 0.5) config.noise = { enabled: true, intensity: rand(), scale: 0.1 + rand() * 9.9 };
-  if (rand() > 0.5) config.bloom = { enabled: true, intensity: rand() * 2 };
-  if (rand() > 0.7) config.blur = { enabled: true, amount: rand() };
-  if (rand() > 0.7) config.kaleidoscope = { enabled: true, segments: 2 + Math.floor(rand() * 15), rotation: rand() * 360 - 180 };
-  if (rand() > 0.7) config.dither = { enabled: true, size: 1 + Math.floor(rand() * 16) };
+  if (rand() > 0.5) config.realBloom = { enabled: true };
+  if (rand() > 0.5) config.deband = { enabled: false, strength: rand() };
 
   return config;
 }
@@ -147,8 +139,8 @@ describe("size budget (gate 2)", () => {
           depth: 0.3,
         },
       ],
-      noise: { enabled: true, intensity: 0.3, scale: 1 },
-      bloom: { enabled: true, intensity: 0.5 },
+      realBloom: { enabled: true },
+      deband: { enabled: true, strength: 0.7 },
       vignette: 0.3,
     };
     const encoded = encodeUrl(typical);
@@ -268,8 +260,8 @@ describe("V1 backwards-compat (live URL sample)", () => {
     if (!result.ok) return;
     expect(result.migrated).toBe(true);
     expect(result.config.version).toBe("2.0.0");
-    expect(result.config.noise).toEqual({ enabled: true, intensity: 0.4, scale: 1.5 });
-    expect(result.config.bloom).toEqual({ enabled: true, intensity: 0.3 });
+    expect(result.config).not.toHaveProperty("noise");
+    expect(result.config).not.toHaveProperty("bloom");
     expect(result.config.layers[0]!.type).toBe("lightWall");
     expect(result.config.layers[0]!.colors).toEqual(liveProjectState.layers[0]!.colors);
   });
@@ -373,10 +365,10 @@ describe("strip-defaults", () => {
   });
 
   it("preserves non-default scalar globals", () => {
-    const config: GC = { ...DEFAULT_CONFIG, brightness: 1.5, hueShift: 45 };
+    const config: GC = { ...DEFAULT_CONFIG, grain: 0.5, vignette: 0.45 };
     const decoded = decodeUrl(encodeUrl(config));
-    expect(decoded.brightness).toBe(1.5);
-    expect(decoded.hueShift).toBe(45);
+    expect(decoded.grain).toBe(0.5);
+    expect(decoded.vignette).toBe(0.45);
   });
 
   it("leaves the sRGB colour profile out, so URLs from before it decode as sRGB", () => {

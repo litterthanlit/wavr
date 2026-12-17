@@ -64,15 +64,14 @@ describe("WavrGradient pointer", () => {
     host.remove();
   });
 
-  it("the click trigger's ripple starts the engine's ripple at the click", async () => {
+  it("a click triggers Sonar without changing the config", async () => {
     const container = await mount({ events: { onClick: { effect: "ripple" } } });
-
+    handle.update.mockClear(); // Ignore the initial config applied on mount.
     await fire(container, "click", 110, 45);
 
     // Centre of the box, a quarter of the way down from the top: (0.5, 0.75) with y up.
     expect(handle.triggerRipple).toHaveBeenCalledWith(0.5, 0.75);
-    // And it switches the ripple effect on, or the engine would not draw it.
-    expect(handle.update).toHaveBeenCalledWith({ ripple: { enabled: true, intensity: 0.8 } });
+    expect(handle.update).not.toHaveBeenCalled();
   });
 
   it("does not ripple on a click when there is no click trigger and the component is not interactive", async () => {
@@ -99,7 +98,7 @@ describe("WavrGradient pointer", () => {
     expect(handle.setPointerActive).toHaveBeenCalledTimes(2);
   });
 
-  it("a click on an interactive component ripples when the config has a ripple on", async () => {
+  it("an interactive component forwards clicks to Sonar", async () => {
     const container = await mount();
     await fire(container, "click", 60, 70);
     expect(handle.triggerRipple).toHaveBeenCalledWith(0.25, 0.5);

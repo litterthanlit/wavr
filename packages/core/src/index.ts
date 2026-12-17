@@ -21,6 +21,7 @@ export {
   MASK_BLEND_MODES,
   TEXT_MASK_ALIGNS,
   RETIRED_GLOBALS,
+  RETIRED_PROJECT_FIELDS,
   RETIRED_GRADIENT_TYPES,
   currentGradientType,
 } from "@wavr/schema/enums";

@@ -24,54 +24,11 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
   return {
     layers: [createLayer()],
     activeLayerIndex: 0,
-    brightness: 1,
-    saturation: 1,
-    noiseEnabled: false,
-    noiseIntensity: 0,
-    noiseScale: 1,
     grain: 0,
     mouseReact: 0,
-    bloomEnabled: false,
-    bloomIntensity: 0,
     vignette: 0,
-    blurEnabled: false,
-    blurAmount: 0,
-    radialBlurAmount: 0,
-    chromaticAberration: 0,
-    hueShift: 0,
-    asciiEnabled: false,
-    asciiSize: 8,
-    ditherEnabled: false,
-    ditherSize: 4,
-    curlEnabled: false,
-    curlIntensity: 0,
-    curlScale: 1,
-    kaleidoscopeEnabled: false,
-    kaleidoscopeSegments: 6,
-    kaleidoscopeRotation: 0,
-    reactionDiffEnabled: false,
-    reactionDiffIntensity: 0,
-    reactionDiffScale: 1,
-    pixelSortEnabled: false,
-    pixelSortIntensity: 0,
-    pixelSortThreshold: 0.5,
-    feedbackEnabled: false,
-    feedbackDecay: 0,
     oklabEnabled: true,
     toneMapMode: 1,
-    rippleEnabled: false,
-    rippleIntensity: 0,
-    glowEnabled: false,
-    glowIntensity: 0,
-    glowRadius: 0,
-    causticEnabled: false,
-    causticIntensity: 0,
-    liquifyEnabled: false,
-    liquifyIntensity: 0,
-    liquifyScale: 1,
-    trailEnabled: false,
-    trailLength: 0,
-    trailWidth: 0,
     realBloomEnabled: false,
     debandEnabled: true,
     debandStrength: 1,
@@ -83,18 +40,6 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
     keyframes: [],
     timelinePosition: 0,
     customGLSL: null,
-    parallaxEnabled: false,
-    parallaxStrength: 0,
-    threeDEnabled: false,
-    threeDShape: 0,
-    threeDPerspective: 1,
-    threeDRotationSpeed: 0,
-    threeDZoom: 1,
-    threeDLighting: 0,
-    meshDistortionEnabled: false,
-    meshDisplacement: 0,
-    meshFrequency: 1,
-    meshSpeed: 0,
     gradientType: "lightWall",
     speed: 0.4,
     complexity: 3,
@@ -158,7 +103,7 @@ describe("project export", () => {
     localStorage.clear();
 
     await saveProject("Scene doc", minimalState({
-      brightness: 1.25,
+      vignette: 0.25,
       performanceMode: "quality",
     }));
 
@@ -167,7 +112,7 @@ describe("project export", () => {
     expect(projects[0].sceneDocument).toMatchObject({
       version: "wavr.scene.v1",
       meta: { name: "Scene doc" },
-      globals: { brightness: 1.25 },
+      globals: { vignette: 0.25 },
       performanceProfile: "quality",
     });
   });
@@ -175,7 +120,7 @@ describe("project export", () => {
   it("can load from scene-document-only saved projects", async () => {
     const state = minimalState({
       layers: [createLayer({ gradientType: "plasmaOrb", speed: 0.7 })],
-      brightness: 1.3,
+      vignette: 0.3,
     });
     await saveProject("Future scene", state);
     const saved = JSON.parse(localStorage.getItem("wavr-projects") ?? "[]")[0];
@@ -184,32 +129,34 @@ describe("project export", () => {
     const { patch } = await projectStateForLoad(saved);
 
     expect(patch).toMatchObject({
-      brightness: 1.3,
       layers: [
         expect.objectContaining({
           gradientType: "plasmaOrb",
           speed: 0.7,
         }),
       ],
+      vignette: 0.3,
     });
   });
 
   it("opens a project saved with a retired gradient type as lightWall, with its colours", async () => {
     const colors = [[0.1, 0.2, 0.9], [0.9, 0.3, 0.2], [0.2, 0.9, 0.5]];
     const layer = { ...createLayer({ speed: 0.7 }), gradientType: "mesh", colors };
-    const project = { name: "Mesh", timestamp: 1, state: { ...exportProjectState(minimalState()), domainWarp: 0.3, layers: [layer] } };
+    const project = { name: "Mesh", timestamp: 1, state: { ...exportProjectState(minimalState()), domainWarp: 0.3, trailEnabled: true, brightness: 1.4, layers: [layer] } };
     localStorage.setItem("wavr-projects", JSON.stringify([project]));
 
     const { patch } = await projectStateForLoad(loadProjects()[0]);
 
     expect(patch.layers).toEqual([{ ...layer, gradientType: "lightWall" }]);
     expect(patch).not.toHaveProperty("domainWarp");
+    expect(patch).not.toHaveProperty("trailEnabled");
+    expect(patch).not.toHaveProperty("brightness");
   });
 
   it("opens a project saved with the colour blend or audio reactivity without their fields", async () => {
     const retired = {
       colorBlend: 0.4, audioEnabled: true, audioSource: "mic", audioBassTarget: "distortion",
-      audioTrebleTarget: "brightness", audioEnergyTarget: "scale", audioSensitivity: 0.5,
+      audioTrebleTarget: "vignette", audioEnergyTarget: "scale", audioSensitivity: 0.5,
     };
     const project = { name: "Loud", timestamp: 1, state: { ...exportProjectState(minimalState()), ...retired } };
     localStorage.setItem("wavr-projects", JSON.stringify([project]));

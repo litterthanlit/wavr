@@ -297,28 +297,25 @@ describe("render scale", () => {
   });
 
   describe("targets that follow the final output, not the layer pass", () => {
-    it("feedback, trail and cinematic bloom are sized from the canvas", () => {
+    it("cinematic bloom is sized from the canvas", () => {
       const { engine, frame, texturesOfSize, draws } = setup([100, 50], { floatTargets: true });
       engine.setRenderScale(0.5);
       const state = stateWith([meshLayer(), plasmaLayer()], {
-        feedbackEnabled: true,
-        trailEnabled: true,
         realBloomEnabled: true,
       });
       const start = draws.length;
       engine.render(state);
 
-      // Composite 2 + feedback 2 at canvas size, trail 2 at a quarter, and the bloom pyramid
+      // Two composite targets at canvas size, and the bloom pyramid
       // from half the canvas down (50x25, 25x12, 12x6, 6x3), whatever the layer scale.
-      expect(texturesOfSize(100, 50)).toHaveLength(2 + 2);
-      expect(texturesOfSize(25, 12)).toHaveLength(2 + 1);
+      expect(texturesOfSize(100, 50)).toHaveLength(2);
+      expect(texturesOfSize(25, 12)).toHaveLength(1);
       expect(texturesOfSize(50, 25)).toHaveLength(1);
       expect(texturesOfSize(12, 6)).toHaveLength(1);
       expect(texturesOfSize(6, 3)).toHaveLength(1);
 
       const passes = draws.slice(start);
       // 2 layers at the layer scale, the pyramid down and back up, then the post pass.
-      // (The trail is stepped on pointer time by updateTrail(), not by render().)
       expect(passes.map((d) => d.viewport)).toEqual([
         [0, 0, 50, 25],
         [0, 0, 50, 25],
@@ -335,33 +332,14 @@ describe("render scale", () => {
       expect(passes[2].uniforms.u_sourceScale).toEqual([0.5, 0.5]);
       expect(frame(state)).toBeDefined();
 
-      // The trail draws at a quarter of the canvas whatever the layer scale.
-      engine.setMouse(0.5, 0.5);
-      engine.advancePointer(1 / 60);
-      const beforeTrail = draws.length;
-      engine.updateTrail(state);
-      const trailViewports = draws.slice(beforeTrail).map((d) => d.viewport);
-      expect(trailViewports.length).toBeGreaterThan(0);
-      for (const viewport of trailViewports) expect(viewport).toEqual([0, 0, 25, 12]);
     });
 
-    it("the post pass reads the feedback target of the previous frame at full size, under a reduced scale", () => {
-      const { engine, frame, feedbackLoops } = setup();
-      engine.setRenderScale(0.6);
-      const state = stateWith([meshLayer()], { feedbackEnabled: true, bloomEnabled: true });
-      frame(state);
-      const [, post] = frame(state);
-      expect(post.viewport).toEqual([0, 0, 100, 50]);
-      expect(feedbackLoops).toEqual([]);
-    });
   });
 
   it("never binds the texture a pass draws into to a sampler, at any scale", () => {
     const { engine, feedbackLoops } = setup();
     const state = stateWith([meshLayer(), plasmaLayer(), meshLayer({ blendMode: "overlay" })], {
-      bloomEnabled: true,
-      feedbackEnabled: true,
-      trailEnabled: true,
+      realBloomEnabled: true,
     });
     for (const scale of [1, 0.5, 0.8, 1]) {
       engine.setRenderScale(scale);

@@ -28,7 +28,13 @@ export function currentGradientType<T extends string>(type: T): T | GradientType
 }
 
 /** Global config fields only retired gradient types read. Old configs still carry them; they are dropped. */
-export const RETIRED_GLOBALS: readonly string[] = ["domainWarp"];
+export const RETIRED_GLOBALS: readonly string[] = [
+  "domainWarp", "noise", "reactionDiffusion", "bloom", "glow",
+  "caustic", "radialBlur", "curl", "liquify", "kaleidoscope",
+  "dither", "ascii", "pixelSort", "parallax", "meshDistortion",
+  "shape3d", "feedback", "brightness", "saturation", "hueShift",
+  "chromaticAberration", "blur", "ripple", "trail",
+];
 
 // 26-value Photoshop set.
 export const BLEND_MODES = [
@@ -57,3 +63,18 @@ export type TextMaskAlign = (typeof TEXT_MASK_ALIGNS)[number];
 // in. Named as the browser names them (PredefinedColorSpace).
 export const COLOR_PROFILES = ["srgb", "display-p3"] as const;
 export type ColorProfile = (typeof COLOR_PROFILES)[number];
+
+/** Old editor projects used flat controls instead of nested effect groups. */
+export const RETIRED_PROJECT_FIELDS = [
+  "noiseEnabled", "noiseIntensity", "noiseScale", "bloomEnabled", "bloomIntensity",
+  "blurEnabled", "blurAmount", "radialBlurAmount", "asciiEnabled", "asciiSize",
+  "ditherEnabled", "ditherSize", "curlEnabled", "curlIntensity", "curlScale",
+  "kaleidoscopeEnabled", "kaleidoscopeSegments", "kaleidoscopeRotation", "reactionDiffEnabled", "reactionDiffIntensity",
+  "reactionDiffScale", "pixelSortEnabled", "pixelSortIntensity", "pixelSortThreshold", "feedbackEnabled",
+  "feedbackDecay", "parallaxEnabled", "parallaxStrength", "threeDEnabled", "threeDShape",
+  "threeDPerspective", "threeDRotationSpeed", "threeDZoom", "threeDLighting", "meshDistortionEnabled",
+  "meshDisplacement", "meshFrequency", "meshSpeed", "rippleEnabled", "rippleIntensity",
+  "glowEnabled", "glowIntensity", "glowRadius", "causticEnabled", "causticIntensity",
+  "liquifyEnabled", "liquifyIntensity", "liquifyScale", "trailEnabled", "trailLength",
+  "trailWidth",
+];

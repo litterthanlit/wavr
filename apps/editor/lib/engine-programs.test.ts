@@ -211,9 +211,9 @@ describe("parallel shader compilation", () => {
 
   it("a skipped frame touches no render targets or frame state", () => {
     const { engine, controls, attachments, textureFormats, draws } = setup({ parallelCompile: true });
-    const state = stateWith([layerOf("lightWall")], { feedbackEnabled: true, trailEnabled: true, realBloomEnabled: true });
+    const state = stateWith([layerOf("lightWall")], { realBloomEnabled: true });
     expect(engine.render(state)).toBe(false);
-    // No composite, feedback, trail or bloom targets were allocated or advanced.
+    // No composite or bloom targets were allocated or advanced.
     expect(attachments.size).toBe(0);
     expect(textureFormats.size).toBe(0);
 
@@ -285,11 +285,10 @@ describe("context restore", () => {
     const { engine, programs, draws, programOf } = setup();
     const state = stateWith([layerOf("lightWall"), layerOf("plasmaOrb", { blendMode: "screen" })], {
       realBloomEnabled: true,
-      trailEnabled: true,
     });
     engine.render(state);
     const old = [...programs];
-    expect(old.length).toBeGreaterThanOrEqual(6); // 2 layers, post, bloom x2, trail
+    expect(old.length).toBeGreaterThanOrEqual(5); // 2 layers, post, bloom x2
 
     engine.initProgram();
     for (const program of old) expect(program.deleted).toBe(true);

@@ -8,7 +8,7 @@ import { createFakeGL } from "./test-utils/fake-webgl";
 
 const rooms = galleryRooms();
 const initial = useGradientStore.getState();
-const live = { ...initial, playing: true, rippleEnabled: true };
+const live = { ...initial, playing: true };
 const local = { ...live, layers: [...live.layers, ...live.layers], scene3DEnabled: true };
 
 function setup(edit = initial) {
@@ -20,7 +20,7 @@ function setup(edit = initial) {
     releaseOutgoing: vi.fn(),
   };
   const sample = (now: number, playing = true, reduced = false) =>
-    gallery.sample(now, { ...edit, rippleEnabled: !reduced && playing, playing }, reduced, engine);
+    gallery.sample(now, { ...edit, playing }, reduced, engine);
   return { gallery, engine, sample };
 }
 
@@ -135,7 +135,6 @@ describe("Gallery in Play", () => {
     expect(sample(40).outgoingWeight).toBe(1);
     expect(sample(43).outgoingWeight).toBe(0.5);
     const paused = sample(44, false);
-    expect(paused.rippleEnabled).toBe(false);
     expect(sample(46, false)).toBe(paused);
     gallery.resetClock();
     expect(sample(106).outgoingWeight).toBe(0.5);
