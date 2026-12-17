@@ -2,18 +2,9 @@ import { create } from "zustand";
 import { pickFields } from "./pick-fields";
 import { LayerParams, BlendMode, ColorProfile, createLayer, MAX_LAYERS } from "@wavr/core";
 import { Keyframe, PlaybackMode, GLOBAL_KEYS, LAYER_KEYS, bindLegacyFrame, remapFrames } from "./timeline";
+import type { ShaderLook } from "./presets";
 import { defaultSoftnessForType, lookPatch, randomLook } from "./gradient-types";
 import { INITIAL_EFFECTS, INITIAL_LAYER_PARAMS } from "./initial-scene";
-import {
-  DEFAULT_SCENE_3D_STATE,
-  cloneScene3D,
-  createParticleField,
-  createSceneObject,
-  type ParticleField,
-  type Scene3DState,
-  type SceneObject3D,
-  type SceneObjectKind,
-} from "./scene3d";
 // Coupling note: url-sync.ts subscribes to this store and reads the
 // `markPushPoint` signal below to decide between pushState vs replaceState on
 // the next debounced URL write. Per spec 0003 §3.3, discrete/committed actions
@@ -23,44 +14,15 @@ import { markPushPoint } from "./url-sync";
 import type { PerformanceMode } from "./performance-settings";
 
 export interface GradientState {
+  lookId?: string;
   // Layers
   layers: LayerParams[];
   activeLayerIndex: number;
 
   // Global effects (applied after layer compositing)
-  brightness: number;
-  saturation: number;
-  noiseEnabled: boolean;
-  noiseIntensity: number;
-  noiseScale: number;
   grain: number;
   mouseReact: number;
-  bloomEnabled: boolean;
-  bloomIntensity: number;
   vignette: number;
-  blurEnabled: boolean;
-  blurAmount: number;
-  radialBlurAmount: number;
-  chromaticAberration: number;
-  hueShift: number;
-  asciiEnabled: boolean;
-  asciiSize: number;
-  ditherEnabled: boolean;
-  ditherSize: number;
-  curlEnabled: boolean;
-  curlIntensity: number;
-  curlScale: number;
-  kaleidoscopeEnabled: boolean;
-  kaleidoscopeSegments: number;
-  kaleidoscopeRotation: number;
-  reactionDiffEnabled: boolean;
-  reactionDiffIntensity: number;
-  reactionDiffScale: number;
-  pixelSortEnabled: boolean;
-  pixelSortIntensity: number;
-  pixelSortThreshold: number;
-  feedbackEnabled: boolean;
-  feedbackDecay: number;
 
   // Shader quality (Phase 11)
   oklabEnabled: boolean;
@@ -69,19 +31,6 @@ export interface GradientState {
   colorProfile: ColorProfile;
   /** Stops light may rise above white on an HDR display; 0 is standard range. */
   hdrHeadroom: number;
-  rippleEnabled: boolean;
-  rippleIntensity: number;
-  glowEnabled: boolean;
-  glowIntensity: number;
-  glowRadius: number;
-  causticEnabled: boolean;
-  causticIntensity: number;
-  liquifyEnabled: boolean;
-  liquifyIntensity: number;
-  liquifyScale: number;
-  trailEnabled: boolean;
-  trailLength: number;
-  trailWidth: number;
   realBloomEnabled: boolean;
   debandEnabled: boolean;
   debandStrength: number;
@@ -100,27 +49,6 @@ export interface GradientState {
   // Custom GLSL
   customGLSL: string | null;
 
-  // 3D Depth Effects (Phase 7)
-  // Parallax
-  parallaxEnabled: boolean;
-  parallaxStrength: number;
-  // 3D Shape Projection
-  threeDEnabled: boolean;
-  threeDShape: number; // 0=sphere, 1=torus, 2=plane, 3=cylinder, 4=cube
-  threeDPerspective: number;
-  threeDRotationSpeed: number;
-  threeDZoom: number;
-  threeDLighting: number;
-  // Mesh Distortion
-  meshDistortionEnabled: boolean;
-  meshDisplacement: number;
-  meshFrequency: number;
-  meshSpeed: number;
-
-  // Real Three/R3F scene overlay (editor-only)
-  scene3DEnabled: boolean;
-  scene3D: Scene3DState;
-
   // Convenience getters for active layer (derived)
   gradientType: LayerParams["gradientType"];
   speed: number;
@@ -130,6 +58,7 @@ export interface GradientState {
   softness: number;
   fill: number;
   focus: number;
+  sonarEnabled?: boolean;
   colors: [number, number, number][];
 
   // Actions
@@ -140,7 +69,7 @@ export interface GradientState {
   addColor: () => void;
   removeColor: (index: number) => void;
   loadPreset: (preset: Partial<GradientState>) => void;
-  setLook: (type: LayerParams["gradientType"]) => void;
+  setLook: (look: ShaderLook) => void;
   randomize: () => void;
   undo: () => void;
   redo: () => void;
@@ -158,16 +87,6 @@ export interface GradientState {
   // Image actions
   setLayerImage: (layerIndex: number, dataURL: string | null) => void;
 
-  // Scene actions
-  setScene3D: (partial: Partial<Scene3DState>) => void;
-  addSceneObject: (kind: SceneObjectKind) => void;
-  updateSceneObject: (id: string, partial: Partial<SceneObject3D>) => void;
-  removeSceneObject: (id: string) => void;
-  selectSceneObject: (id: string | null) => void;
-  addParticleField: () => void;
-  updateParticleField: (id: string, partial: Partial<ParticleField>) => void;
-  removeParticleField: (id: string) => void;
-
   // Timeline actions
   toggleTimeline: () => void;
   addKeyframe: () => void;
@@ -180,7 +99,7 @@ export interface GradientState {
 // These legacy top-level controls mirror the active layer. Only the layer
 // belongs in history. Actions are filtered by type when taking a snapshot.
 const LAYER_FIELDS = [
-  "gradientType", "speed", "complexity", "scale", "distortion", "softness", "fill", "focus", "colors",
+  "gradientType", "speed", "complexity", "scale", "distortion", "softness", "fill", "focus", "sonarEnabled", "colors",
 ] as const satisfies readonly (keyof GradientState & keyof LayerParams)[];
 const HISTORY_EXCLUDE_KEYS = new Set<keyof GradientState>(["playing", "customGLSL", ...LAYER_FIELDS]);
 
@@ -202,8 +121,6 @@ function takeSnapshot(state: GradientState): Snapshot {
     const val = state[key];
     if (key === "layers") {
       snap[key] = deepCopyLayers(val as LayerParams[]);
-    } else if (key === "scene3D") {
-      snap[key] = cloneScene3D(val as Scene3DState);
     } else if (Array.isArray(val)) {
       snap[key] = val.map((item: unknown) =>
         Array.isArray(item) ? [...item] : item
@@ -250,52 +167,9 @@ const DEFAULTS = {
   layers: [initialLayer],
   activeLayerIndex: 0,
   ...deriveActiveLayerFields([initialLayer], 0),
-  brightness: 1.0,
-  saturation: 1.0,
-  noiseEnabled: false,
-  noiseIntensity: 0.3,
-  noiseScale: 1.0,
   mouseReact: 0.5,
-  bloomEnabled: false,
-  bloomIntensity: 0.3,
   vignette: 0.0,
-  blurEnabled: false,
-  blurAmount: 0,
-  radialBlurAmount: 0,
-  chromaticAberration: 0,
-  hueShift: 0,
-  asciiEnabled: false,
-  asciiSize: 8,
-  ditherEnabled: false,
-  ditherSize: 4,
-  curlEnabled: false,
-  curlIntensity: 0.5,
-  curlScale: 1.0,
-  kaleidoscopeEnabled: false,
-  kaleidoscopeSegments: 6,
-  kaleidoscopeRotation: 0,
-  reactionDiffEnabled: false,
-  reactionDiffIntensity: 0.5,
-  reactionDiffScale: 1.0,
-  pixelSortEnabled: false,
-  pixelSortIntensity: 0.5,
-  pixelSortThreshold: 0.5,
-  feedbackEnabled: false,
-  feedbackDecay: 0.5,
   oklabEnabled: true,
-  rippleEnabled: false,
-  rippleIntensity: 0.5,
-  glowEnabled: false,
-  glowIntensity: 0.5,
-  glowRadius: 0.05,
-  causticEnabled: false,
-  causticIntensity: 0.5,
-  liquifyEnabled: false,
-  liquifyIntensity: 0.3,
-  liquifyScale: 2.0,
-  trailEnabled: false,
-  trailLength: 0.96,
-  trailWidth: 0.05,
   debandEnabled: true,
   debandStrength: 1.0,
   // The opening scene's own grain, tone map, bloom, colour profile and HDR headroom.
@@ -308,21 +182,6 @@ const DEFAULTS = {
   keyframes: [] as Keyframe[],
   timelinePosition: 0,
   customGLSL: null,
-  // 3D Depth Effects
-  parallaxEnabled: false,
-  parallaxStrength: 0.5,
-  threeDEnabled: false,
-  threeDShape: 0,
-  threeDPerspective: 1.5,
-  threeDRotationSpeed: 0.3,
-  threeDZoom: 1.0,
-  threeDLighting: 0.5,
-  meshDistortionEnabled: false,
-  meshDisplacement: 0.3,
-  meshFrequency: 2.0,
-  meshSpeed: 0.5,
-  scene3DEnabled: false,
-  scene3D: cloneScene3D(DEFAULT_SCENE_3D_STATE),
 };
 
 const MAX_HISTORY = 50;
@@ -350,8 +209,9 @@ function editorPatch(state: GradientState, patch: Partial<GradientState>): Parti
   if (!keys.length) return patch;
 
   const changes = pickFields(patch, keys);
-  if (patch.gradientType && patch.softness === undefined) {
-    changes.softness = defaultSoftnessForType(patch.gradientType);
+  if (patch.gradientType) {
+    changes.softness ??= defaultSoftnessForType(patch.gradientType);
+    changes.sonarEnabled = patch.gradientType === "resonance" ? patch.sonarEnabled !== false : undefined;
   }
   const layers = state.layers.slice();
   const index = state.activeLayerIndex;
@@ -451,9 +311,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
       const rest = { ...preset };
       delete rest.layers;
       delete rest.activeLayerIndex;
-      if (rest.scene3D) {
-        rest.scene3D = cloneScene3D(rest.scene3D);
-      }
       rawSet({
         ...rest,
         layers: nextLayers,
@@ -463,14 +320,12 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
       return;
     }
 
-    const patch = preset.scene3D ? { ...preset, scene3D: cloneScene3D(preset.scene3D) } : preset;
-    rawSet(editorPatch(current, patch));
+    rawSet(editorPatch(current, preset));
   },
 
-  setLook: (type) => {
+  setLook: (look) => {
     const current = useGradientStore.getState();
-    if (current.gradientType === type) return;
-    current.setDiscrete(lookPatch(type));
+    if (current.gradientType !== look.gradientType) current.setDiscrete(look);
   },
 
   randomize: () => {
@@ -478,13 +333,7 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     const current = useGradientStore.getState();
     pushHistory(takeSnapshot(current));
     const look = randomLook(Math.random, current.colorProfile);
-    const newLayers = current.layers.map((l, i) =>
-      i === current.activeLayerIndex ? { ...l, ...look } : l
-    );
-    rawSet({
-      layers: newLayers,
-      ...deriveActiveLayerFields(newLayers, current.activeLayerIndex),
-    });
+    rawSet(editorPatch(current, look));
   },
 
   undo: () => {
@@ -640,93 +489,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     rawSet({ layers: newLayers });
   },
 
-  setScene3D: (partial) => {
-    if (pendingSnapshot === null) {
-      pendingSnapshot = takeSnapshot(useGradientStore.getState());
-    }
-    const current = useGradientStore.getState();
-    rawSet({
-      scene3D: {
-        ...cloneScene3D(current.scene3D),
-        ...partial,
-      },
-    });
-  },
-
-  addSceneObject: (kind) => {
-    markPushPoint();
-    flushPending();
-    const current = useGradientStore.getState();
-    pushHistory(takeSnapshot(current));
-    const scene = cloneScene3D(current.scene3D);
-    const object = createSceneObject(kind, scene.objects.length);
-    scene.objects = [...scene.objects, object];
-    scene.selectedObjectId = object.id;
-    rawSet({ scene3DEnabled: true, scene3D: scene });
-  },
-
-  updateSceneObject: (id, partial) => {
-    if (pendingSnapshot === null) {
-      pendingSnapshot = takeSnapshot(useGradientStore.getState());
-    }
-    const current = useGradientStore.getState();
-    const scene = cloneScene3D(current.scene3D);
-    scene.objects = scene.objects.map((object) =>
-      object.id === id ? { ...object, ...partial } : object
-    );
-    rawSet({ scene3D: scene });
-  },
-
-  removeSceneObject: (id) => {
-    markPushPoint();
-    flushPending();
-    const current = useGradientStore.getState();
-    pushHistory(takeSnapshot(current));
-    const scene = cloneScene3D(current.scene3D);
-    scene.objects = scene.objects.filter((object) => object.id !== id);
-    if (scene.selectedObjectId === id) {
-      scene.selectedObjectId = scene.objects[0]?.id ?? null;
-    }
-    rawSet({ scene3D: scene });
-  },
-
-  selectSceneObject: (id) => {
-    const current = useGradientStore.getState();
-    rawSet({ scene3D: { ...cloneScene3D(current.scene3D), selectedObjectId: id } });
-  },
-
-  addParticleField: () => {
-    markPushPoint();
-    flushPending();
-    const current = useGradientStore.getState();
-    pushHistory(takeSnapshot(current));
-    const scene = cloneScene3D(current.scene3D);
-    scene.particles = [...scene.particles, createParticleField(scene.particles.length)];
-    rawSet({ scene3DEnabled: true, scene3D: scene });
-  },
-
-  updateParticleField: (id, partial) => {
-    if (pendingSnapshot === null) {
-      pendingSnapshot = takeSnapshot(useGradientStore.getState());
-    }
-    const current = useGradientStore.getState();
-    const scene = cloneScene3D(current.scene3D);
-    scene.particles = scene.particles.map((field) =>
-      field.id === id ? { ...field, ...partial } : field
-    );
-    rawSet({ scene3D: scene });
-  },
-
-  removeParticleField: (id) => {
-    markPushPoint();
-    flushPending();
-    const current = useGradientStore.getState();
-    pushHistory(takeSnapshot(current));
-    const scene = cloneScene3D(current.scene3D);
-    scene.particles = scene.particles.filter((field) => field.id !== id);
-    rawSet({ scene3D: scene });
-  },
-
   // Timeline
   toggleTimeline: () => {
     markPushPoint();
@@ -783,3 +545,10 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
 
 export function canUndo() { return past.length > 0 || pendingSnapshot !== null; }
 export function canRedo() { return future.length > 0; }
+
+export function clearHistory(){
+ past.length=0;
+ future=[];
+ pendingSnapshot=null;
+ useGradientStore.setState({});
+}

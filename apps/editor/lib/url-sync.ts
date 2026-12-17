@@ -29,7 +29,6 @@
 import {
   DEFAULT_CONFIG,
   type GradientConfig,
-  type Shape3DKind,
   type GradientType,
   type BlendMode as SchemaBlendMode,
 } from "@wavr/schema";
@@ -112,26 +111,6 @@ let warnedParseFailed = false;
 /** One-shot init guard for React 18 dev double-effects. */
 let initialized = false;
 
-// ---------- shape conversion helpers -------------------------------------
-
-const SHAPE_NAMES: readonly Shape3DKind[] = [
-  "sphere",
-  "torus",
-  "plane",
-  "cylinder",
-  "cube",
-];
-
-function shapeNumberToKind(n: number): Shape3DKind {
-  const i = Math.max(0, Math.min(SHAPE_NAMES.length - 1, Math.trunc(n)));
-  return SHAPE_NAMES[i] ?? "sphere";
-}
-
-function shapeKindToNumber(k: Shape3DKind): number {
-  const i = SHAPE_NAMES.indexOf(k);
-  return i < 0 ? 0 : i;
-}
-
 // ---------- store → config -----------------------------------------------
 
 /**
@@ -145,106 +124,13 @@ export function storeToConfig(state: GradientState): GradientConfig {
     version: "2.0.0",
     colorSpace: "linear",
     layers,
-    brightness: state.brightness,
-    saturation: state.saturation,
     grain: state.grain,
     vignette: state.vignette,
-    chromaticAberration: state.chromaticAberration,
-    hueShift: state.hueShift,
-    radialBlur: state.radialBlurAmount, // rename: radialBlurAmount → radialBlur
     mouseReact: state.mouseReact,
     oklabEnabled: state.oklabEnabled,
     toneMapMode: state.toneMapMode,
     colorProfile: state.colorProfile,
     hdrHeadroom: state.hdrHeadroom,
-    // Effect groups. Always emit so store state round-trips (disabled-with-
-    // tweaked-intensity is preserved). Schema tolerates presence.
-    noise: {
-      enabled: state.noiseEnabled,
-      intensity: state.noiseIntensity,
-      scale: state.noiseScale,
-    },
-    bloom: {
-      enabled: state.bloomEnabled,
-      intensity: state.bloomIntensity,
-    },
-    blur: {
-      enabled: state.blurEnabled,
-      amount: state.blurAmount,
-    },
-    curl: {
-      enabled: state.curlEnabled,
-      intensity: state.curlIntensity,
-      scale: state.curlScale,
-    },
-    kaleidoscope: {
-      enabled: state.kaleidoscopeEnabled,
-      segments: state.kaleidoscopeSegments,
-      rotation: state.kaleidoscopeRotation,
-    },
-    reactionDiffusion: {
-      enabled: state.reactionDiffEnabled,
-      intensity: state.reactionDiffIntensity,
-      scale: state.reactionDiffScale,
-    },
-    pixelSort: {
-      enabled: state.pixelSortEnabled,
-      intensity: state.pixelSortIntensity,
-      threshold: state.pixelSortThreshold,
-    },
-    feedback: {
-      enabled: state.feedbackEnabled,
-      decay: state.feedbackDecay,
-    },
-    ascii: {
-      enabled: state.asciiEnabled,
-      size: state.asciiSize,
-    },
-    dither: {
-      enabled: state.ditherEnabled,
-      size: state.ditherSize,
-    },
-    parallax: {
-      enabled: state.parallaxEnabled,
-      strength: state.parallaxStrength,
-    },
-    shape3d: {
-      enabled: state.threeDEnabled,
-      shape: shapeNumberToKind(state.threeDShape),
-      perspective: state.threeDPerspective,
-      rotationSpeed: state.threeDRotationSpeed,
-      zoom: state.threeDZoom,
-      lighting: state.threeDLighting,
-    },
-    meshDistortion: {
-      enabled: state.meshDistortionEnabled,
-      displacement: state.meshDisplacement,
-      frequency: state.meshFrequency,
-      speed: state.meshSpeed,
-    },
-    ripple: {
-      enabled: state.rippleEnabled,
-      intensity: state.rippleIntensity,
-    },
-    glow: {
-      enabled: state.glowEnabled,
-      intensity: state.glowIntensity,
-      radius: state.glowRadius,
-    },
-    caustic: {
-      enabled: state.causticEnabled,
-      intensity: state.causticIntensity,
-    },
-    liquify: {
-      enabled: state.liquifyEnabled,
-      intensity: state.liquifyIntensity,
-      scale: state.liquifyScale,
-    },
-    trail: {
-      enabled: state.trailEnabled,
-      length: state.trailLength,
-      width: state.trailWidth,
-    },
     realBloom: {
       enabled: state.realBloomEnabled,
     },
@@ -258,10 +144,7 @@ export function storeToConfig(state: GradientState): GradientConfig {
 }
 
 function layerParamsToConfig(l: LayerParams): GradientConfig["layers"][number] {
-  // Schema LayerConfig has exactly: type, colors, speed, complexity, scale,
-  // distortion, softness, fill, focus, opacity, blendMode, depth. Skip: visible, imageData,
-  // imageScale, imageOffset, distortionMap*, imageBlendMode, imageBlendOpacity,
-  // mask*, textMask* — all layer-extension fields (editor-only).
+  // Skip editor-only extensions such as visibility, image data and masks.
   return {
     type: l.gradientType as GradientType,
     colors: l.colors.map((c) => [...c] as [number, number, number]),
@@ -272,6 +155,7 @@ function layerParamsToConfig(l: LayerParams): GradientConfig["layers"][number] {
     softness: l.softness,
     fill: l.fill,
     focus: l.focus,
+    ...(l.gradientType === "resonance" && l.sonarEnabled === false && { sonarEnabled: false }),
     opacity: l.opacity,
     blendMode: l.blendMode as SchemaBlendMode,
     depth: l.depth,
@@ -289,13 +173,8 @@ function layerParamsToConfig(l: LayerParams): GradientConfig["layers"][number] {
 export function configToStorePatch(config: GradientConfig): Partial<GradientState> {
   const patch: Partial<GradientState> = {
     layers: config.layers.map(layerConfigToParams),
-    brightness: config.brightness,
-    saturation: config.saturation,
     grain: config.grain,
     vignette: config.vignette,
-    chromaticAberration: config.chromaticAberration,
-    hueShift: config.hueShift,
-    radialBlurAmount: config.radialBlur,
     mouseReact: config.mouseReact,
     oklabEnabled: config.oklabEnabled,
     toneMapMode: config.toneMapMode,
@@ -303,99 +182,7 @@ export function configToStorePatch(config: GradientConfig): Partial<GradientStat
     hdrHeadroom: config.hdrHeadroom,
   };
 
-  // Effect groups: flatten back to triples. Each group is optional on the
-  // schema; when absent we leave the store's existing value alone (don't
-  // overwrite with undefined — loadPreset spreads the patch so undefined
-  // would clobber). So we only set keys when the group is present.
-  if (config.noise) {
-    patch.noiseEnabled = config.noise.enabled;
-    patch.noiseIntensity = config.noise.intensity;
-    patch.noiseScale = config.noise.scale;
-  }
-  if (config.bloom) {
-    patch.bloomEnabled = config.bloom.enabled;
-    patch.bloomIntensity = config.bloom.intensity;
-  }
-  if (config.blur) {
-    patch.blurEnabled = config.blur.enabled;
-    patch.blurAmount = config.blur.amount;
-  }
-  if (config.curl) {
-    patch.curlEnabled = config.curl.enabled;
-    patch.curlIntensity = config.curl.intensity;
-    patch.curlScale = config.curl.scale;
-  }
-  if (config.kaleidoscope) {
-    patch.kaleidoscopeEnabled = config.kaleidoscope.enabled;
-    patch.kaleidoscopeSegments = config.kaleidoscope.segments;
-    patch.kaleidoscopeRotation = config.kaleidoscope.rotation;
-  }
-  if (config.reactionDiffusion) {
-    patch.reactionDiffEnabled = config.reactionDiffusion.enabled;
-    patch.reactionDiffIntensity = config.reactionDiffusion.intensity;
-    patch.reactionDiffScale = config.reactionDiffusion.scale;
-  }
-  if (config.pixelSort) {
-    patch.pixelSortEnabled = config.pixelSort.enabled;
-    patch.pixelSortIntensity = config.pixelSort.intensity;
-    patch.pixelSortThreshold = config.pixelSort.threshold;
-  }
-  if (config.feedback) {
-    patch.feedbackEnabled = config.feedback.enabled;
-    patch.feedbackDecay = config.feedback.decay;
-  }
-  if (config.ascii) {
-    patch.asciiEnabled = config.ascii.enabled;
-    patch.asciiSize = config.ascii.size;
-  }
-  if (config.dither) {
-    patch.ditherEnabled = config.dither.enabled;
-    patch.ditherSize = config.dither.size;
-  }
-  if (config.parallax) {
-    patch.parallaxEnabled = config.parallax.enabled;
-    patch.parallaxStrength = config.parallax.strength;
-  }
-  if (config.shape3d) {
-    patch.threeDEnabled = config.shape3d.enabled;
-    patch.threeDShape = shapeKindToNumber(config.shape3d.shape);
-    patch.threeDPerspective = config.shape3d.perspective;
-    patch.threeDRotationSpeed = config.shape3d.rotationSpeed;
-    patch.threeDZoom = config.shape3d.zoom;
-    patch.threeDLighting = config.shape3d.lighting;
-  }
-  if (config.meshDistortion) {
-    patch.meshDistortionEnabled = config.meshDistortion.enabled;
-    patch.meshDisplacement = config.meshDistortion.displacement;
-    patch.meshFrequency = config.meshDistortion.frequency;
-    patch.meshSpeed = config.meshDistortion.speed;
-  }
-  if (config.ripple) {
-    patch.rippleEnabled = config.ripple.enabled;
-    patch.rippleIntensity = config.ripple.intensity;
-  }
-  if (config.glow) {
-    patch.glowEnabled = config.glow.enabled;
-    patch.glowIntensity = config.glow.intensity;
-    patch.glowRadius = config.glow.radius;
-  }
-  if (config.caustic) {
-    patch.causticEnabled = config.caustic.enabled;
-    patch.causticIntensity = config.caustic.intensity;
-  }
-  if (config.liquify) {
-    patch.liquifyEnabled = config.liquify.enabled;
-    patch.liquifyIntensity = config.liquify.intensity;
-    patch.liquifyScale = config.liquify.scale;
-  }
-  if (config.trail) {
-    patch.trailEnabled = config.trail.enabled;
-    patch.trailLength = config.trail.length;
-    patch.trailWidth = config.trail.width;
-  }
-  // Absent means off, as the engine reads it (resolveConfig), not "keep the
-  // store's": the opening scene turns cinematic bloom on, and a config written
-  // without it (a preset, a hand-made URL) must not pick that up.
+  // Older links may omit either group.
   patch.realBloomEnabled = config.realBloom?.enabled ?? false;
   if (config.deband) {
     patch.debandEnabled = config.deband.enabled;
@@ -415,6 +202,7 @@ function layerConfigToParams(l: GradientConfig["layers"][number]): LayerParams {
     softness: l.softness,
     fill: l.fill,
     focus: l.focus,
+    sonarEnabled: l.sonarEnabled,
     colors: l.colors.map((c) => [...c] as [number, number, number]),
     opacity: l.opacity,
     blendMode: l.blendMode as CoreBlendMode,
@@ -542,7 +330,7 @@ function applyEncodedHash(c: UrlCodec, rawHash: string): void {
 }
 
 function applyConfig(config: GradientConfig): void {
-  const patch = configToStorePatch(config);
+  const patch = { ...configToStorePatch(config), lookId: undefined };
   applyingFromUrl = true;
   try {
     useGradientStore.getState().loadPreset(patch);

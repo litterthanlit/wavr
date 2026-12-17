@@ -29,7 +29,7 @@ Every type but `image` is light. Earlier types (`mesh`, `aurora`, `silk` and the
 
 Light modes: `liquidChrome` `horizonGlow` `inkSmoke` `plasmaOrb` `flow` `pulse` `iridescentFoil` `lightLeak`. `flow` is ribbons of light streaming across the frame like silk in a slow current (complexity the folds, distortion the turbulence, scale the ribbon width); `pulse` is a breathing light whose swells roll out from the centre on a beat of about 4.5 s at speed 1 (complexity how many swells show at once, scale their reach). They read the palette as light, darkest stop first and brightest last, so give them a dark-to-light palette (or start from their presets).
 
-Light fields (coloured light in a space, after light installations; mixed in linear light, so the most saturated, gallery-like looks): `aperture` (a knife-edged opening of light in a wall: first colour the wall, the rest the light from the opening's core to its rim; complexity sets the proportions, from a tall slit at 1 to a wide band at 8, distortion the haze that spills it into the room), `cove` (light pouring in from every edge of the frame round a dark core, the look of a softly glowing card or button: first colour the dark core, the last the pale rim, the ones between the coloured lights that drift round the frame; its frame is the canvas, so it fits a banner, a square or a tall card alike; softness is how far the light reaches in, distortion how much it wanders, complexity the number of pools of colour, scale the size of the frame of light against the canvas), `chamber` (a room lit by a distant opening), `halo` (a loop of light in a dark room; a dark-to-light palette like the light modes), `corona` (fine streamers of light pouring out round a dark eye, as in a long exposure through ribbed glass; a dark-to-light palette; its layer reads `focus`, 0 a burst of rays round a small eye to 1 curtains hanging either side of the dark, and `fill`, 0 a few streamers to 1 a bright wash, both 0–1 and 0.5 by default; scale sizes the streamers), `lightWall` (lights drifting behind frosted glass panels: first colour the glass's glow, the rest the lights). Their presets set `toneMapMode: 0`, `colorProfile: "display-p3"` and an `hdrHeadroom` (1–2 stops), and most turn on `realBloomEnabled`; keep them when you adapt one.
+Light fields (coloured light in a space, after light installations; mixed in linear light, so the most saturated, gallery-like looks): `aperture` (light drifting inside a fixed rectangular opening), `cove` (light pouring in from every edge of the frame round a dark core, the look of a softly glowing card or button: first colour the dark core, the last the pale rim, the ones between the coloured lights that drift round the frame; its frame is the canvas, so it fits a banner, a square or a tall card alike; softness is how far the light reaches in, distortion how much it wanders, complexity the number of pools of colour, scale the size of the frame of light against the canvas), `chamber` (drifting folds of light reflected in water), `resonance` (pressure waves travelling through mist), `halo` (a loop of light in a dark room; a dark-to-light palette like the light modes), `corona` (fine streamers of light pouring out round a dark eye, as in a long exposure through ribbed glass; a dark-to-light palette; its layer reads `focus`, 0 a burst of rays round a small eye to 1 curtains hanging either side of the dark, and `fill`, 0 a few streamers to 1 a bright wash, both 0–1 and 0.5 by default; scale sizes the streamers), `lightWall` (moving light refracted through curved glass panels: first colour the glass's glow, the rest the lights). Their presets set `toneMapMode: 0`, `colorProfile: "display-p3"` and an `hdrHeadroom` (1–2 stops), and most turn on `realBloomEnabled`; keep them when you adapt one.
 
 Skip `image` unless the user supplies a texture.
 
@@ -41,13 +41,19 @@ Skip `image` unless the user supplies a texture.
 
 ## Presets (`@wavr/gradient/presets`)
 
-Light fields: `aperture` `cobaltAperture` `duskAperture` `ganzfeld` `cove` `emberCove` `chamber` `skyChamber` `halo` `iceHalo` `corona` `iceVeil` `lightWall` `lagoonWall`
+Light fields: `aperture` `cobaltAperture` `duskAperture` `ganzfeld` `cove` `emberCove` `chamber` `skyChamber` `resonance` `halo` `iceHalo` `corona` `iceVeil` `lightWall` `lagoonWall`
 
 Light: `liquidChrome` `goldChrome` `horizonGlow` `iceHorizon` `inkSmoke` `roseSmoke` `plasmaOrb` `limeOrb` `flow` `pulse` `iridescentFoil` `midnightFoil` `lightLeak` `violetLeak`
 
-## A card or button of light
+## Shaping Aperture, Resonance and Chamber
 
-In `chamber`, the first colour sets the room and the other colours run from the core of the opening to its rim. Scale sizes the far wall, complexity sizes the opening, softness rounds the corners and softens the rim, and distortion adds haze. The pointer shifts the viewpoint while the frame stays fixed. Set `mouseReact: 0` to keep only the slow drift.
+In `aperture`, the first colour sets the wall, the second lights the centre and the last lights the rim. Complexity changes the proportions from tall to wide, with a square at 4. Distortion controls haze and softness controls how far the light spreads. Move the pointer to shift the light while the opening stays still.
+
+In `resonance`, colours run from deep shadow to the brightest fog. Speed controls the wave rate (one pulse every 2.5 seconds at 0.65), complexity controls the spacing of the echoes, and distortion bends their path. Increase softness for a gentler shimmer.
+
+In `chamber`, colours run from deep shadow to the brightest light on the water. Scale zooms the folds and their reflection together. Complexity controls fold density, softness diffuses the edges and distortion roughens the contours and ripples. Set `mouseReact: 0` to keep only the slow drift of the viewpoint.
+
+## A card or button of light
 
 `cove` is made for a container, not only a full-bleed hero. Give the container `position: relative`, `overflow: hidden` and its border radius, render the gradient first and the content over it:
 

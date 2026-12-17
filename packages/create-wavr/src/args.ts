@@ -10,6 +10,7 @@ export const PRESETS = [
   "emberCove",
   "chamber",
   "skyChamber",
+  "resonance",
   "halo",
   "iceHalo",
   "corona",

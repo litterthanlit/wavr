@@ -1,60 +1,82 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { halo, inkSmoke } from "@wavr/core/presets";
+import { it, expect, vi } from "vitest";
+import {
+  halo,
+  inkSmoke,
+  resonance,
+  PIECES,
+  LOOKS,
+  PRESET_CATALOG,
+} from "@wavr/core/presets";
 import { mountWavrEditor } from "../src/editor";
+import { act } from "preact/test-utils";
 
-describe("mountWavrEditor", () => {
-  afterEach(() => {
-    document.body.innerHTML = "";
-    window.history.replaceState({}, "", "/");
+it("groups each original preset exactly once", () => {
+  expect(PIECES).toHaveLength(13);
+  expect(LOOKS.map((x) => x.id).sort()).toEqual(
+    PRESET_CATALOG.map((x) => x.id).sort(),
+  );
+});
+it("shares the instrument and applies changes only on request", async () => {
+  const onChange = vi.fn(),
+    onApply = vi.fn(),
+    onPlayback = vi.fn();
+  const editor = mountWavrEditor(document.body, {
+    config: halo,
+    onChange,
+    onApply,
+    onPlayback,
   });
+  const shadow = document.querySelector("[data-wavr-editor=root]")!.shadowRoot!;
+  const click = (selector: string) =>
+    act(() => shadow.querySelector<HTMLButtonElement>(selector)!.click());
+  await click("[aria-label=Pieces]");
+  expect(shadow.querySelectorAll(".pieces button")).toHaveLength(13);
+  await click("[data-preset=inkSmoke]");
+  expect(editor.getConfig()).toEqual(inkSmoke);
+  expect(onChange).toHaveBeenCalled();
+  expect(onApply).not.toHaveBeenCalled();
+  await click(".apply");
+  expect(onApply).toHaveBeenCalledWith(inkSmoke);
+  await click("[aria-label=Undo]");
+  expect(editor.getConfig()).toEqual(halo);
+  await click("[aria-label=Pause]");
+  expect(onPlayback).toHaveBeenCalledWith(false);
+  onChange.mockClear();
+  editor.update(resonance);
+  expect(onChange).not.toHaveBeenCalled();
+  await click("[aria-label=Tune]");
+  const frequency = "input[aria-label='Wave frequency']";
+  expect(shadow.querySelector(frequency)).toBeTruthy();
+  await click("[role=switch]");
+  expect(shadow.querySelector(frequency)).toBeNull();
+  expect(editor.getConfig().layers[0].sonarEnabled).toBe(false);
+  await click("[role=switch]");
+  expect(editor.getConfig()).toEqual(resonance);
+  editor.destroy();
+  expect(document.querySelector("[data-wavr-editor=root]")).toBeNull();
+});
 
-  it("mounts, applies a preset, and returns the matching config", () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const onChange = vi.fn();
-    const handle = mountWavrEditor(host, { config: halo, onChange, visible: true });
-
-    const root = document.body.querySelector("[data-wavr-editor='root']");
-    expect(root?.parentElement).toBe(document.body);
-    expect(root?.shadowRoot).toBeTruthy();
-    const panel = root?.shadowRoot?.querySelector("[data-wavr-editor='panel']");
-    expect(panel).toBeTruthy();
-    expect((panel as HTMLElement).hidden).toBe(false);
-
-    const inkSmokeBtn = root?.shadowRoot?.querySelector("[data-preset='inkSmoke']") as HTMLButtonElement;
-    inkSmokeBtn.click();
-
-    expect(handle.getConfig().layers[0]?.type).toBe("inkSmoke");
-    expect(onChange).toHaveBeenCalled();
-    const last = onChange.mock.calls.at(-1)?.[0];
-    expect(last.layers[0].type).toBe(inkSmoke.layers[0]?.type);
-    handle.destroy();
-    expect(document.body.querySelector("[data-wavr-editor='root']")).toBeNull();
-  });
-
-  it("toggles the panel with the E key and the chip", () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const handle = mountWavrEditor(host, { config: halo, visible: true });
-    const root = document.body.querySelector("[data-wavr-editor='root']");
-    const panel = root?.shadowRoot?.querySelector("[data-wavr-editor='panel']") as HTMLElement;
-    const chip = root?.shadowRoot?.querySelector("[data-wavr-editor='chip']") as HTMLButtonElement;
-
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", bubbles: true }));
-    expect(panel.hidden).toBe(true);
-    chip.click();
-    expect(panel.hidden).toBe(false);
-    handle.destroy();
-  });
-
-  it("updates from outside without emitting", () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const onChange = vi.fn();
-    const handle = mountWavrEditor(host, { config: halo, onChange, visible: true });
-    handle.update(inkSmoke);
-    expect(handle.getConfig().layers[0]?.type).toBe("inkSmoke");
-    expect(onChange).not.toHaveBeenCalled();
-    handle.destroy();
-  });
+it("offers the right controls for every look", async () => {
+  const editor = mountWavrEditor(document.body, { config: halo });
+  const shadow = document.querySelector("[data-wavr-editor=root]")!.shadowRoot!;
+  await act(() =>
+    shadow.querySelector<HTMLButtonElement>("[aria-label=Tune]")!.click(),
+  );
+  for (const { config } of LOOKS) {
+    editor.update(config);
+    const controls = Array.from(
+      shadow.querySelectorAll("input[type=range]"),
+      (el) => el.getAttribute("aria-label"),
+    );
+    expect(controls.slice(0, 2)).toEqual(["Speed", "Scale"]);
+    expect(controls.length).toBeGreaterThanOrEqual(4);
+    expect(controls.length).toBeLessThanOrEqual(6);
+    expect(controls.includes("Core intensity")).toBe(
+      config.layers[0].type === "plasmaOrb",
+    );
+    expect(controls.includes("Glass blur")).toBe(
+      config.layers[0].type === "lightWall",
+    );
+  }
+  editor.destroy();
 });

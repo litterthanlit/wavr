@@ -143,6 +143,7 @@ export function WavrGradient({
         if (cancelled || !container) return;
         const overlay = mountWavrEditor(container, {
           config: configRef.current,
+          onPlayback(playing){if(playing)handleRef.current?.play();else handleRef.current?.pause()},
           visible: true,
           onChange(next) {
             setLiveConfig(next);
@@ -298,8 +299,6 @@ export function WavrGradient({
       const y = 1 - (e.clientY - rect.top) / rect.height;
 
       if (click.effect === "ripple") {
-        // The engine's built-in ripple at the click: switch it on, then start it.
-        handleRef.current?.update({ ripple: { enabled: true, intensity: 0.8 } });
         handleRef.current?.triggerRipple(x, y);
       }
 

@@ -1,11 +1,7 @@
 import { PRESET_CATALOG, type PresetEntry } from "@wavr/core/presets";
-import { presetToStorePatch } from "./preset-patch";
+import { resolveConfig } from "@wavr/core";
 import { useGradientStore } from "./store";
 import { replaceNextWrite } from "./url-sync";
-
-// `/editor?preset=<id>` opens the editor on a catalogue preset: the landing's
-// looks link here. The page imports this module only when the URL has a query,
-// so the catalogue stays out of the initial /editor bundle.
 
 export type PresetId = PresetEntry["id"];
 
@@ -20,7 +16,7 @@ export function presetFromSearch(search: string, hash: string): PresetId | null 
 }
 
 /**
- * Loads the preset `?preset=` names, as the Presets panel does, and drops the
+ * Loads the preset `?preset=` names, and drops the
  * query, so url-sync mirrors the scene into the hash as usual. The visit
  * starts here, so that write replaces the history entry rather than pushing
  * one Back would return to. An unknown name leaves the initial scene.
@@ -38,6 +34,12 @@ export function openPresetFromSearch(search: string, hash: string): void {
   window.history.replaceState(null, "", pathname + current);
   const entry = PRESET_CATALOG.find((preset) => preset.id === id);
   if (!entry) return;
-  useGradientStore.getState().loadPreset(presetToStorePatch(entry.config));
+  const state = useGradientStore.getState();
+  state.loadPreset({
+    ...resolveConfig(entry.config),
+    playing: state.playing,
+    lookId: entry.id,
+    activeLayerIndex: 0,
+  });
   replaceNextWrite();
 }

@@ -1,12 +1,13 @@
 import type { EngineState, GradientEngine } from "@wavr/core";
 import type { GradientState } from "./store";
+import type { RoomCamera } from "./room-camera";
 
 /** Seconds spent in a room before the passage to the next begins. */
 export const GALLERY_HOLD_SECONDS = 24;
 /** Seconds a passage takes when the gallery moves on by itself. */
 export const GALLERY_FADE_SECONDS = 6;
 /** Seconds a passage takes when the visitor asks for it. */
-export const GALLERY_SKIP_SECONDS = 4;
+export const GALLERY_SKIP_SECONDS = 1.6;
 
 export interface GalleryRoom {
   id: string;
@@ -20,7 +21,7 @@ export function easePassage(t: number): number {
 }
 
 /** The globals a passage blends; every other one is taken from the nearer room, and must be the same in all rooms. */
-export const GALLERY_BLENDED_KEYS = ["brightness", "saturation", "grain", "vignette", "hdrHeadroom"] as const;
+export const GALLERY_BLENDED_KEYS = ["grain", "vignette", "hdrHeadroom"] as const;
 
 /**
  * The frame for a passage `mix` (0..1, already eased) of the way from `a` to
@@ -56,7 +57,7 @@ export interface GalleryStatus {
 
 // Compare the authored engine fields once, before Play adds its pulse override.
 function matchingRoom(edit: GradientState, rooms: GalleryRoom[]) {
-  if (edit.scene3DEnabled || edit.customGLSL || (edit.timelineEnabled && edit.keyframes.length)) return -1;
+  if (edit.customGLSL || (edit.timelineEnabled && edit.keyframes.length)) return -1;
   return rooms.findIndex(({ state }) => {
     if (edit.layers.length !== 1 || edit.layers[0].gradientType !== state.layers[0].gradientType) return false;
     return (Object.keys(state) as (keyof EngineState)[]).every(key => {
@@ -77,6 +78,8 @@ export class Gallery {
   private direction: Direction = 1;
   private fade = 0;
   private requested = false;
+  private auto = false;
+  private queued?: Direction;
   private generation = 0;
   private renderer?: Renderer;
   private prepared?: GalleryRoom;
@@ -92,7 +95,7 @@ export class Gallery {
   };
   snapshot = () => this.status;
   // Warm up the output during the first hold, even for an SDR edit.
-  wantsHdr = () => this.rooms.some(room => room.state.hdrHeadroom > 0);
+  wantsHdr = () => (this.auto || this.requested || !this.first || this.fade > 0) && this.rooms.some(room => room.state.hdrHeadroom > 0);
   showingEdit = () => this.overlay > 0;
 
   private publish(status: GalleryStatus) {
@@ -103,20 +106,29 @@ export class Gallery {
     for (const listener of this.listeners) listener();
   }
 
-  async toggle(edit: GradientState) {
-    if (this.status.phase !== "off" && this.status.phase !== "error") return this.stop();
+  touring = () => this.auto;
+
+  toggleTour() {
+    this.auto = !this.auto;
+    if (!this.fade) this.elapsed = 0;
+    this.previous = undefined;
+    for (const listener of this.listeners) listener();
+  }
+
+  async open(edit: GradientState) {
     this.stop();
     const generation = this.generation;
     this.publish({ phase: "loading" });
     try {
       const { galleryRooms } = await import("./gallery-rooms");
-      if (generation === this.generation) this.start(edit, galleryRooms());
+      if (generation === this.generation) this.start(edit, galleryRooms(), this.auto);
     } catch {
       if (generation === this.generation) this.publish({ phase: "error" });
     }
   }
 
-  start(edit: GradientState, rooms: GalleryRoom[]) {
+  start(edit: GradientState, rooms: GalleryRoom[], auto = true) {
+    this.auto = auto;
     if (!rooms.length) throw new Error("No gallery presets");
     this.rooms = rooms;
     this.index = matchingRoom(edit, rooms);
@@ -127,6 +139,7 @@ export class Gallery {
 
   stop() {
     this.generation++;
+    this.auto = false;
     this.rooms = [];
     this.overlay = 1;
     this.resetInterval();
@@ -147,12 +160,17 @@ export class Gallery {
     this.elapsed = this.fade = 0;
     this.direction = 1;
     this.requested = false;
+    this.queued = undefined;
   }
 
   skip(direction: Direction) {
     if (!this.rooms.length) return;
-    if (!this.fade) this.direction = direction;
+    // A second click during a manual dissolve queues one more room. Do
+    // not retarget a partially blended image or build up a long backlog.
+    if (this.fade === GALLERY_SKIP_SECONDS) this.queued = direction;
+    else if (!this.fade) this.direction = direction;
     this.requested = true;
+    for (const listener of this.listeners) listener();
     this.pausedFrame = undefined;
   }
 
@@ -168,17 +186,17 @@ export class Gallery {
     this.onPassage = listener;
   }
 
-  sample(now: number, edit: GradientState, reduced: boolean, engine: Renderer): EngineState {
-    const frame = this.render(now, edit, reduced, engine);
+  sample(now: number, edit: GradientState, reduced: boolean, engine: Renderer, camera?: RoomCamera | null): EngineState {
+    const frame = this.render(now, edit, reduced, engine, camera);
     this.onPassage?.(
       this.rooms[this.index],
       this.status.phase === "blend" ? this.rooms[this.destination()] : undefined,
       this.fade ? easePassage(this.elapsed / this.fade) : 0,
     );
-    return frame;
+    return camera ? camera.project(frame, now * 1000, reduced) : frame;
   }
 
-  private render(now: number, edit: GradientState, reduced: boolean, engine: Renderer): EngineState {
+  private render(now: number, edit: GradientState, reduced: boolean, engine: Renderer, camera?: RoomCamera | null): EngineState {
     if (!this.rooms.length) return edit;
     this.renderer = engine;
     const delta = this.previous === undefined || !edit.playing ? 0 : Math.max(0, now - this.previous);
@@ -190,23 +208,31 @@ export class Gallery {
     if (target === this.index) return this.present(base, edit);
     const next = this.rooms[target];
     const name = current?.name ?? "Your edit";
-    const manual = reduced || !edit.playing;
+    const instant = reduced || !edit.playing;
+    const advance = this.auto && !instant;
     const local = this.first && this.index < 0;
 
     try {
       // Begin compilation while the current room is still on screen.
-      if (this.prepared !== next && engine.isReady(next.state)) this.prepared = next;
-      if (!this.fade && !manual && !this.requested) {
+      if ((advance || this.requested || this.fade > 0) && this.prepared !== next && engine.isReady(next.state)) this.prepared = next;
+      if (!this.fade && advance && !this.requested) {
         this.elapsed = Math.min(GALLERY_HOLD_SECONDS, this.elapsed + delta);
       }
-      const due = this.requested || this.fade > 0 || (!manual && this.elapsed >= GALLERY_HOLD_SECONDS);
+      const due = this.requested || this.fade > 0 || (advance && this.elapsed >= GALLERY_HOLD_SECONDS);
       if (!due) {
         this.publish({ phase: "hold", name, preset: current?.id, next: next.name,
-          seconds: reduced ? undefined : Math.ceil(GALLERY_HOLD_SECONDS - this.elapsed) });
+          seconds: reduced || !this.auto ? undefined : Math.ceil(GALLERY_HOLD_SECONDS - this.elapsed) });
         return this.present(base, edit);
       }
-      const cut = manual && this.requested;
-      if (this.prepared !== next || (local && !cut && !engine.freezeOutgoing(base, next.state.colorProfile))) {
+      const cut = instant && this.requested;
+      // A custom edit may have any number of layers and its own projection.
+      // Freeze the view the visitor sees, including the floor and camera angle.
+      let ready = this.prepared === next;
+      if (ready && local && !cut && !this.fade) {
+        const view = camera ? camera.project(base, now * 1000, reduced) : base;
+        ready = engine.freezeOutgoing(view, next.state.colorProfile);
+      }
+      if (!ready) {
         this.publish({ phase: "waiting", name, next: next.name });
         return this.present(base, edit);
       }
@@ -225,10 +251,12 @@ export class Gallery {
         this.index = target;
         this.first = false;
         this.overlay = 0;
+        const queued = this.queued;
         this.resetInterval();
+        if (queued && !cut) this.skip(queued);
         this.previous = now;
         this.publish({ phase: "hold", name: next.name, preset: next.id,
-          next: this.rooms[this.destination()].name, seconds: reduced ? undefined : GALLERY_HOLD_SECONDS });
+          next: this.rooms[this.destination()].name, seconds: reduced || !this.auto ? undefined : GALLERY_HOLD_SECONDS });
         return this.present(next.state, edit);
       }
       this.publish({ phase: "blend", name, next: next.name });
@@ -252,7 +280,6 @@ export class Gallery {
     if (edit.playing && this.settled?.room === frame) return this.settled.frame;
     const result = {
       ...frame, playing: edit.playing, mouseReact: 0,
-      rippleEnabled: edit.rippleEnabled, rippleIntensity: edit.rippleIntensity,
       realBloomEnabled: frame.realBloomEnabled && edit.performanceMode !== "battery",
     };
     if (!this.fade && edit.playing) this.settled = { room: frame, frame: result };

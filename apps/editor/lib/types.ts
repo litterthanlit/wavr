@@ -1,5 +1,5 @@
 export const SIDEBAR_TABS = [
-  { id: "gradient", label: "Gradient" },
+  { id: "gradient", label: "Edit" },
   { id: "effects", label: "Effects" },
   { id: "presets", label: "Presets" },
 ] as const;

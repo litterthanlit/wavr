@@ -92,23 +92,28 @@ export const plasmaOrb: GradientConfig = {
   layers: [{
     type: "plasmaOrb",
     colors: LIGHT_GRADIENT_PALETTES.plasmaOrb,
-    speed: 0.4,
+    speed: 0.52,
     complexity: 3,
     scale: 1,
     distortion: 0.3,
     softness: 0.5,
   }],
+  toneMapMode: 0,
+  colorProfile: "display-p3",
+  hdrHeadroom: 1,
+  grain: 0,
+  realBloomEnabled: false,
 };
 
 export const limeOrb: GradientConfig = {
   layers: [{
     type: "plasmaOrb",
     colors: [[0.016, 0.071, 0.059], [0.059, 0.71, 0.627], [0.776, 0.957, 0.196], [0.957, 1, 0.816]],
-    speed: 0.4,
-    complexity: 3,
-    scale: 1,
-    distortion: 0.3,
-    softness: 0.5,
+    speed: 0.55,
+    complexity: 5,
+    scale: 0.91,
+    distortion: 0.55,
+    softness: 0.32,
   }],
 };
 
@@ -169,30 +174,33 @@ export const midnightFoil: GradientConfig = {
   vignette: 0.2,
 };
 
-// Heavy grain and ACES make it read as film.
+// Film grain catches the moving flare.
 export const lightLeak: GradientConfig = {
   layers: [{
     type: "lightLeak",
     colors: LIGHT_GRADIENT_PALETTES.lightLeak,
-    speed: 0.4,
+    speed: 0.56,
     complexity: 3,
     scale: 1,
     distortion: 0.3,
     softness: 0.5,
   }],
   grain: 0.6,
-  toneMapMode: 2,
+  toneMapMode: 0,
+  colorProfile: "display-p3",
+  hdrHeadroom: 1,
+  realBloomEnabled: false,
 };
 
 export const violetLeak: GradientConfig = {
   layers: [{
     type: "lightLeak",
     colors: [[0.012, 0.004, 0.024], [0.165, 0.043, 0.29], [0.753, 0.165, 0.549], [1, 0.478, 0.416], [1, 0.89, 0.816]],
-    speed: 0.4,
-    complexity: 3,
+    speed: 0.48,
+    complexity: 5,
     scale: 1,
-    distortion: 0.3,
-    softness: 0.5,
+    distortion: 0.52,
+    softness: 0.26,
   }],
   grain: 0.6,
   toneMapMode: 2,

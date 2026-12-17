@@ -21,6 +21,7 @@ export {
   MASK_BLEND_MODES,
   TEXT_MASK_ALIGNS,
   RETIRED_GLOBALS,
+  RETIRED_PROJECT_FIELDS,
   RETIRED_GRADIENT_TYPES,
   currentGradientType,
 } from "@wavr/schema/enums";
@@ -43,6 +44,7 @@ export {
   POINTER_OMEGA,
   PRESENCE_OMEGA_IN,
   PRESENCE_OMEGA_OUT,
+  RIPPLE_DURATION,
   SNAP_PRESENCE,
 } from "./pointer";
 export {

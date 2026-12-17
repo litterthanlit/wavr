@@ -1,66 +1,28 @@
 "use client";
 
-import { useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { GradientEngine, attachPointer, type EngineMetrics } from "@wavr/core";
+import { useEffect, useRef, useState } from "react";
+import { GradientEngine, attachPointer } from "@wavr/core";
 import { attachHdrOutput } from "@/lib/attach-hdr-output";
-import type { Gallery } from "@/lib/gallery";
 import { useGradientStore } from "@/lib/store";
 import { getEditorPerformanceSettings } from "@/lib/performance-settings";
-import { applyEnginePerformanceSettings, createFrameSource, type Preview } from "@/lib/frame-state";
+import { applyEnginePerformanceSettings, createFrameSource } from "@/lib/frame-state";
 import { createTextMaskSync } from "@/lib/text-mask";
 import { setHdrStatus } from "@/lib/hdr-status";
 import { useHdrDisplay } from "@/lib/useHdrDisplay";
-import { renderStatsShown, useRenderStats } from "@/lib/useRenderStats";
-import Toast from "@/components/ui/Toast";
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 interface CanvasProps {
-  gallery: Gallery;
-  preview: Preview | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
   onEngineReady?: (engine: GradientEngine) => void;
 }
 
-export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady }: CanvasProps) {
+export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hdrCanvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GradientEngine | null>(null);
-  const editHdr = useGradientStore((state) => state.hdrHeadroom > 0);
-  const galleryHdr = useSyncExternalStore(gallery.subscribe, gallery.wantsHdr, gallery.wantsHdr);
-  const hdrWanted = editHdr || galleryHdr;
+  const hdrWanted = useGradientStore(state => state.hdrHeadroom > 0);
   const hdrDisplay = useHdrDisplay();
-  const showStats = useRenderStats();
-  const [fps, setFps] = useState(0);
-  const [metrics, setMetrics] = useState<EngineMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
-  const [compiling, setCompiling] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const degradedRef = useRef(false);
   const initErrorRef = useRef<string | null>(null);
-
-  const previewRef = useRef<Preview | null>(null);
-  const framesRef = useRef<ReturnType<typeof createFrameSource> | null>(null);
-  const inPlay = preview !== null;
-  useLayoutEffect(() => {
-    if (!inPlay) return;
-    const restore = engineRef.current?.beginPreview();
-    return () => {
-      gallery.stop();
-      restore?.();
-    };
-  }, [inPlay, gallery]);
-
-  useLayoutEffect(() => {
-    previewRef.current = preview;
-    framesRef.current?.setPreview(preview);
-    gallery.resetClock();
-    if (preview) engineRef.current?.resetMotionDelta();
-  }, [preview, gallery]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -102,7 +64,7 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
-      gallery.stop();
+
       setContextLost(true);
       engine.stopLoop();
     };
@@ -120,65 +82,13 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
       }
     };
 
-    const handleFps = (newFps: number) => {
-      if (renderStatsShown()) {
-        setFps(newFps);
-        setMetrics(engine.getMetrics());
-      }
-
-      // In auto mode the engine lowers its render scale on its own when frames
-      // run late (and raises it again later). The user's settings are not
-      // touched; tell them once why the picture may be softer.
-      if (!degradedRef.current && engine.getRenderScale() < 1 && useGradientStore.getState().performanceMode === "auto") {
-        degradedRef.current = true;
-        setToastMsg("Lowered render resolution to keep playback smooth");
-      }
-    };
-
-    // Gradient types compile the first time they are drawn. Frames are skipped
-    // until then (the last one stays on screen); only hint at it when a
-    // compile takes noticeable time.
-    let compilingSince = 0;
-    let compilingShown = false;
-    const trackCompiling = () => {
-      if (!engine.isCompiling()) {
-        compilingSince = 0;
-        if (compilingShown) {
-          compilingShown = false;
-          setCompiling(false);
-        }
-        return;
-      }
-      const now = performance.now();
-      if (compilingSince === 0) compilingSince = now;
-      if (!compilingShown && now - compilingSince > 300) {
-        compilingShown = true;
-        setCompiling(true);
-      }
-    };
-
     const frames = createFrameSource(useGradientStore.getState);
-    framesRef.current = frames;
-    const stage = canvas.parentElement?.parentElement;
-    let overlay = 1;
-    const getFrameState = () => {
-      trackCompiling();
-      const now = performance.now();
-      const edit = frames.sample(now);
-      const mode = previewRef.current;
-      const frame = mode ? gallery.sample(now / 1000, edit, mode.reduced, engine) : edit;
-      if (overlay !== gallery.overlay) {
-        overlay = gallery.overlay;
-        stage?.style.setProperty("--scene-opacity", String(overlay));
-      }
-      return frame;
-    };
-
+    const getFrameState = () => frames.sample(performance.now());
     const startEngineLoop = () => {
-      gallery.resetClock();
+
       frames.resetClock();
       // A shader that fails to compile surfaces here, from the first frame that needs it.
-      engine.startLoop(getFrameState, handleFps, (err) => setError(err.message));
+      engine.startLoop(getFrameState, undefined, (err) => setError(err.message));
     };
 
     const handleVisibilityChange = () => {
@@ -196,8 +106,7 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
       setMouse: (x, y) => engine.setMouse(x, y),
       setPointerActive: active => engine.setPointerActive(active),
       triggerRipple(x, y) {
-        const mode = previewRef.current;
-        if (!mode || (mode.playing && !mode.reduced)) engine.triggerRipple(x, y);
+        if (useGradientStore.getState().mouseReact > 0) engine.triggerRipple(x, y);
       },
     }, { ripple: true });
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -223,7 +132,7 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
       unsubscribe();
       engine.destroy();
     };
-  }, [gallery, onCanvasReady, onEngineReady]);
+  }, [onCanvasReady, onEngineReady]);
 
   // Attach after engine creation and reattach if the engine is rebuilt.
   useEffect(() => {
@@ -238,13 +147,13 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
       const { createWebGPUHdrOutput } = await import("@wavr/core/webgpu-hdr-output");
       return createWebGPUHdrOutput(hdrCanvas, useGradientStore.getState().colorProfile, signal);
     });
-  }, [hdrWanted, hdrDisplay, contextLost, gallery, onCanvasReady, onEngineReady]);
+  }, [hdrWanted, hdrDisplay, contextLost, onCanvasReady, onEngineReady]);
 
   // Reduced motion: pause by default
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (mq.matches) {
-      useGradientStore.getState().set({ playing: false });
+      useGradientStore.setState({ playing: false });
     }
   }, []);
 
@@ -278,25 +187,6 @@ export default function Canvas({ gallery, preview, onCanvasReady, onEngineReady 
           <p className="text-litt-fg-muted text-litt-body">Recovering WebGL context...</p>
         </div>
       )}
-      {compiling && !contextLost && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="rounded-litt-control bg-litt-surface-1/70 px-2 py-1 text-litt-small text-litt-fg-muted">Compiling shader...</p>
-        </div>
-      )}
-      {!inPlay && showStats && (
-        <div className="absolute bottom-4 left-4 text-litt-caption font-normal tabular-nums text-litt-fg-subtle bg-litt-surface-1/70 px-2 py-1 rounded-litt-control">
-          {fps} FPS
-          {metrics && (
-            <> · {metrics.lastCpuFrameMs.toFixed(1)}ms CPU · {metrics.framebufferCount} FBO · {formatBytes(metrics.estimatedBytes)}</>
-          )}
-          {metrics && metrics.renderScale < 1 && <> · {Math.round(metrics.renderScale * 100)}% res</>}
-        </div>
-      )}
-      <Toast
-        message={toastMsg ?? ""}
-        visible={!inPlay && toastMsg !== null}
-        onDismiss={() => setToastMsg(null)}
-      />
     </div>
   );
 }

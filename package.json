@@ -15,7 +15,7 @@
     "snapshots": "pnpm build:parity-runner && node tests/parity/snapshot.mjs",
     "snapshots:diff": "node tests/parity/snapshot-diff.mjs",
     "thumbnails": "pnpm build:parity-runner && node tests/parity/thumbnails.mjs",
-    "export-parity": "node tests/parity/export-parity.mjs",
+    "test:instrument": "node tests/instrument.mjs",
     "test:parity": "pnpm build:parity-runner && playwright test --config tests/parity/playwright.config.ts",
     "parity:generate": "PARITY_WRITE=1 pnpm test:parity"
   },

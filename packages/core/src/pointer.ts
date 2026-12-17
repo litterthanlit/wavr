@@ -1,4 +1,4 @@
-// Pointer model behind the mouse-reactive warp, ripple and trail: a critically
+// Pointer model behind the mouse-reactive warp and Resonance sonar: a critically
 // damped smoother for the position, an eased presence value and the velocity
 // derived from them. Pure maths, no GL, so it is unit-testable and shared by
 // the engine and its tests. All times are real seconds.
@@ -17,12 +17,8 @@ export const PRESENCE_OMEGA_OUT = 15;
 export const MAX_POINTER_STEP = 0.25;
 /** Cap on the velocity handed to shaders, canvas heights per second. */
 export const MAX_POINTER_SPEED = 6;
-/** Pointer speed (canvas heights per second) at which motion-driven effects reach full strength. Keep in step with MOUSE_SPEED_REF in mouse.glsl. */
-export const POINTER_SPEED_REF = 1.5;
-/** Seconds a click ripple lives. Keep in step with RIPPLE_LIFE in post.glsl. */
+/** Seconds a click ripple lives. Keep in step with resonanceGradient in gradients.glsl. */
 export const RIPPLE_DURATION = 1.6;
-/** Trail energy removed per 60 Hz frame on top of the multiplicative decay, so 8-bit energy reaches zero instead of stalling. */
-export const TRAIL_FLOOR_PER_FRAME = 0.0025;
 /** Entering with less than this much presence jumps the smoothed pointer to the real one instead of sweeping across the canvas. */
 export const SNAP_PRESENCE = 0.15;
 

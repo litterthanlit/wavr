@@ -21,7 +21,7 @@
 // Light gradients
 // ============================================================
 // Light on a surface or in the dark: a mirror, a film, a planet's limb, a leak,
-// smoke, a soft orb, silk in a current, a breathing light. Their palette is a
+// smoke, a glass orb, silk in a current, a breathing light. Their palette is a
 // light ramp, from the deepest shadow (the first stop) to the brightest light
 // (the last), so they need a palette that starts dark and ends light (their
 // presets have one).
@@ -86,7 +86,7 @@ vec3 liquidChromeGradient(vec2 uv, float time) {
   vec2 g = vec2(hx1 - hx0, hy1 - hy0) / (2.0 * e);
   float relief = 0.8 + 0.8 * u_distortion;
   vec3 n = normalize(vec3(-g * relief, 1.0));
-  vec3 v = vec3(0.0, 0.0, 1.0);
+  vec3 v = normalize(vec3(0.42 * mouseEye(), 1.0));
   vec3 r = reflect(-v, n);
   float s = chromeEnv(r);
   vec3 col = getGradientColor(s);
@@ -221,6 +221,9 @@ vec3 horizonGlowGradient(vec2 uv, float time) {
 
   // Where the sun sits on the limb: drifts slowly, never jumps.
   float s0 = 0.22 + 0.24 * sin(time * 0.23) + 0.06 * sin(time * 0.61 + 1.3);
+  // Guide the sun along the limb. Height changes the reach of its glow.
+  vec3 hand = lightPointer();
+  s0 = mix(s0, hand.x, 0.78 * hand.z);
   float along = (s - s0) / 0.85;
   float lit = exp(-along * along);                  // 1 at the bright spot
   float wide0 = exp(-pow(along * 0.5, 2.0));
@@ -236,6 +239,7 @@ vec3 horizonGlowGradient(vec2 uv, float time) {
 
   // Atmospheric scattering: a tight inner layer, a mid one, a broad faint one.
   float spread = mix(0.85, 1.2, clamp(u_softness, 0.0, 1.0));
+  spread *= 1.0 + hand.y * hand.z;
   float inner = exp(-hgt / (0.016 * spread));
   float mid = exp(-hgt / (0.072 * spread));
   float outer = exp(-hgt / (0.26 * spread));
@@ -282,110 +286,93 @@ vec3 horizonGlowGradient(vec2 uv, float time) {
 }
 #endif
 
-// lightLeak: a near-black frame with warm light bleeding in over the film edge.
-// The big leak off the right edge is a curtain of light hugging the border (its
-// depth and brightness torn by slow 1D noise along the edge, so it pushes in as
-// ragged tongues) with a hot, horizontally stretched (anamorphic) core on it; a
-// smaller leak sits past the lower-left corner. The plane is domain-warped by
-// slow smooth noise so every boundary is organic. The core burns out toward the
-// palette's lightest stop inside a crimson halation skirt, and one crisp, level
-// anamorphic line runs through it. Made for heavy film grain (its presets set
-// it). Two snoise for the warp, two for the curtain, one 3-octave fbm, one smear
-// snoise, a handful of exp(); the light is summed and tone-mapped through the
-// palette like a heat ramp.
+// Light leak: light entering the side of a film gate. The brightest part
+// of the exposure follows the uneven lip of the fold in the emulsion.
 #if WAVR_GRADIENT == 20
-vec2 lightLeakWarp(vec2 p, float time) {
-  return vec2(snoise(p * 1.25 + vec2(time * 0.045, 3.0)),
-              snoise(p * 1.25 + vec2(8.0, -time * 0.04)));
+float lightLeakReflection(vec2 film, float edge, float scale, float time) {
+  // A second, much fainter exposure grazes the opposite edge.
+  float echo = 0.5 + 0.5 * cos(time * 1.35 + 0.98);
+  vec2 fold = vec2(film.x + edge, film.y + 0.29 - 0.24 * sin(time * 0.86 + 0.4)) / scale;
+  float seam = fold.x - (0.4 * echo - 0.2) + fold.y * (0.38 + 0.64 * fold.y);
+  float feather = seam / (0.074 + 0.14 * u_softness + 0.038 * echo);
+  float burn = (0.11 + 0.62 * echo) * exp(-4.0 * fold.y * fold.y);
+  return burn * (0.57 * exp(-feather * feather) + 0.79 * exp(-2.8 * abs(seam)));
 }
 
-// One stretched lobe: core, body and skirt of light around `centre`.
-float lightLeakLobe(vec2 p, vec2 centre, vec2 stretch, float tilt) {
-  vec2 d = p - centre;
-  float c = cos(tilt);
-  float s = sin(tilt);
-  vec2 e = vec2(c * d.x - s * d.y, s * d.x + c * d.y) / stretch;
-  float r = length(e);
-  float hot = 2.3 * exp(-pow(r / 0.14, 1.8));
-  float body = 0.95 * exp(-pow(r / 0.34, 1.25));
-  float skirt = 0.12 * exp(-r / 0.80);
-  return hot + body + skirt;
+// The portable player uses standard range, so it can omit both conversions.
+vec3 lightLeakHDR(vec3 color, float light) {
+  if (framePeak() <= 1.0) return color;
+  float gain = mix(1.0, framePeak(), smoothstep(0.18, 1.3, light));
+  return linearToSrgb(srgbToLinear(color) * gain);
 }
 #endif
 
 #if WAVR_GRADIENT == 20
 vec3 lightLeakGradient(vec2 uv, float time) {
-  float aspect = u_resolution.x / u_resolution.y;
-  // One "pixel" in canvas heights, as at 540 lines: the crisp line keeps the same
-  // share of the frame in a 4K export (and never gets thinner than a device pixel).
-  float px = max(1.0 / u_resolution.y, 1.0 / 540.0);
   vec2 p = centeredUV(uv);
-  float wobAmt = 0.45 + 1.1 * u_distortion;
-  float S = u_scale;
-
-  // Smooth domain warp: organic, slowly drifting boundaries (no spikes).
-  vec2 pw = p + 0.15 * wobAmt * lightLeakWarp(p, time);
-  // A coarser field makes the light swell and recede in patches.
-  float leakPatch = fbm(p * 0.9 + vec2(-time * 0.04, time * 0.03) + 11.0, 3);
-
+  float aspect = u_resolution.x / u_resolution.y;
   float edge = 0.5 * aspect;
-  float swellA = 1.0 + 0.10 * sin(time * 0.33) + 0.05 * sin(time * 0.87 + 1.0);
-  float yA = 0.24 + 0.06 * sin(time * 0.21);
-  vec2 cA = vec2(edge + 0.05, yA);
+  float scale = u_scale * min(1.0, sqrt(aspect));
+  float scatter = 0.52 + 0.15 * u_complexity;
 
-  // The curtain: light hugging the right border, deeper and brighter in some
-  // stretches than others (1D noise along the edge), always strongest at the edge.
-  float inward = max(edge - pw.x, 0.0);
-  float n1 = snoise(vec2(pw.y * 2.6 + 2.0, time * 0.05));
-  float n2 = snoise(vec2(pw.y * 5.5 - 6.0, time * 0.07));
-  float depth = (0.16 + 0.20 * (0.5 + 0.5 * n1)) * S;
-  float strength = 0.34 + 0.50 * (0.5 + 0.5 * n2);
-  float curtain = strength * exp(-pow(inward / depth, 0.85)) * (0.70 + 0.30 * smoothstep(-0.9, 0.3, -abs(pw.y - 0.05)));
+  // Travel and exposure breathe at different rates. The flare can recede
+  // while the light is still crossing the gate, or bloom near the edge.
+  float phase = time * 0.92 + 0.48 * sin(time * 0.59) + 0.13 * sin(time * 1.32);
+  float sweep = 0.5 + 0.5 * sin(phase + 0.16);
+  float lift = 0.24 * cos(time * 1.17 + 0.73) + 0.087 * sin(time * 0.82 + 0.15);
+  float pulse = 0.5 + 0.5 * sin(1.72 * time + 0.45 * sin(time * 1.03));
+  float exposure = smoothstep(0.06, 0.96, 0.40 * sweep + 0.60 * pulse);
 
-  // Leak A: the hot core on the curtain, with an amber lobe below and a redder
-  // one high up.
-  float I = swellA * (
-      1.05 * lightLeakLobe(pw, cA, vec2(0.80, 0.44) * S, 0.06)
-    + 0.46 * lightLeakLobe(pw, vec2(edge + 0.10, -0.26 + 0.05 * sin(time * 0.17 + 2.0)), vec2(0.66, 0.28) * S, -0.18)
-    + 0.34 * lightLeakLobe(pw, vec2(edge - 0.02, 0.74), vec2(0.50, 0.22) * S, 0.25)
-    + curtain);
+  // Pull the burn in from the edge and lift it with the pointer.
+  vec3 hand = lightPointer();
+  lift = mix(lift, hand.y, hand.z * 0.84);
+  sweep = mix(sweep, clamp(0.94 - hand.x / edge, 0.0, 1.0), hand.z * 0.74);
+  exposure += 0.28 * hand.z * (1.0 - exposure);
 
-  // Leak B: past the lower-left corner, smaller and redder, out of phase.
-  float swellB = 1.0 + 0.12 * sin(time * 0.29 + 2.4);
-  I += swellB * (
-      0.70 * lightLeakLobe(pw, vec2(-edge - 0.05, -0.56), vec2(0.90, 0.50) * S, -0.35)
-    + 0.26 * lightLeakLobe(pw, vec2(-edge - 0.12, -0.12), vec2(0.56, 0.28) * S, 0.2));
+  // The film bows slightly. Finer variations travel with the fold.
+  float wobble = 0.018 + 0.12 * u_distortion;
+  vec2 film = p + wobble * vec2(snoise(p * 1.3 + vec2(time * 0.13, 3.0)),
+                               snoise(p * 1.1 + vec2(8.0, -time * 0.15)));
+  float y = (film.y - lift) / scale;
+  float bend = 0.41 * sin(phase + 0.4) + 0.30;
+  float x = (film.x - edge * (0.96 - 0.88 * sweep)) / scale;
+  float curl = snoise(vec2(3.1 * y + 0.1 * time, x + time * 0.33));
+  float lip = x + y * (bend - 0.78 * y) + 0.18 * wobble * curl;
+  float width = (0.054 + 0.13 * u_softness) * (1.0 + 0.26 * curl);
+  float veil = snoise(vec2(5.1 * lip + 0.24 * time, 1.65 * y - time * 0.18));
 
-  I *= 0.9 + 0.22 * (0.5 + 0.5 * leakPatch);
-  // Light dragged sideways through the lens: soft level streaks across the whole
-  // leak (blurred, never hairline), strongest where the light is.
-  float drag = snoise(vec2(p.x * 1.1 + 5.0, p.y * 14.0 + time * 0.05));
-  I *= 1.0 + 0.055 * drag * smoothstep(0.05, 0.6, I);
+  // Light trails out towards the gate, falling away faster on the dark side.
+  float reach = width + (0.39 + 0.26 * exposure) * smoothstep(-0.16, 0.35, lip);
+  float spread = lip / reach;
+  float wash = exp(-spread * spread - 5.3 * y * y);
+  float falloff = (y + 0.063 * curl) / (0.26 + 0.10 * pulse);
+  float d = lip / width;
+  float burn = exp(-d * d - falloff * falloff);
+  float light = (0.28 + 0.64 * exposure) * wash * (1.0 + 0.30 * veil);
+  light += scatter * (0.34 + 1.19 * exposure) * burn;
+  light += 0.24 * exp(-abs(lip) / 0.48 - 2.8 * y * y);
 
-  // Where the main core really lands on screen (the warp has pushed it): the
-  // straight optical line is laid on that point, un-warped, as a lens would.
-  vec2 core = cA - 0.15 * wobAmt * lightLeakWarp(cA, time);
-  vec2 dc = p - core;
-  float reachA = max(-dc.x, 0.0);
-  float inFrame = smoothstep(0.0, 0.03, edge - p.x);
+  // A diffused reflection lingers at the edge as the bright fold passes.
+  float lag = 0.5 + 0.5 * sin(phase - 1.15);
+  vec2 gate = vec2(edge - film.x, film.y - 0.32 * cos(phase + 0.2)) / scale;
+  float trace = gate.x - 0.21 * lag + 0.18 * gate.y;
+  float glow = exp(-2.5 * gate.y * gate.y);
+  light += (0.18 + 0.89 * glow) * exp(-abs(gate.x) / (0.16 + 0.36 * lag));
+  light += lag * glow * exp(-abs(trace) / (width * 0.47)) * 0.75;
+  light += lightLeakReflection(film, edge, scale, time);
 
-  // Streak: a short soft smear plus one crisp, perfectly level anamorphic line.
-  float sn = snoise(vec2(dc.y * 15.0 + 7.0, time * 0.07));
-  float smear = pow(0.5 + 0.5 * sn, 3.0);
-  I += smear * 0.20 * exp(-reachA / 0.20) * exp(-pow(dc.y / 0.28, 2.0)) * inFrame;
-  I += 1.2 * exp(-pow(dc.y / (1.1 * px), 2.0)) * exp(-reachA / 0.40) * inFrame;
+  // Light scattered along the grain of the film softens the transition.
+  float fibres = snoise(vec2(2.4 * film.x, 17.0 * film.y + 0.18 * time));
+  light *= 1.0 + 0.024 * fibres + 0.06 * curl;
+  light += (0.04 + 0.15 * pulse) * exp(-abs(y + 0.21 * x) * 3.2 - abs(x) * 1.5);
 
-  // Film base fog.
-  I += 0.006;
-
-  // Light through a heat ramp: black, plum, crimson, orange, amber, cream; past
-  // that it burns out to white. The curve keeps faint light near black so most of
-  // the frame stays negative space.
-  float t = pow(1.0 - exp(-I * 1.15), 1.3);
+  // Film base through to burnt white. Reserve the HDR gain for the flare.
+  light += 0.006;
+  float t = pow(1.0 - exp(-light * 1.15), 1.3);
   vec3 col = getGradientColor(clamp(t, 0.0, 1.0));
   vec3 hot = mix(getGradientColor(1.0), vec3(1.0), 0.55);
-  col = mix(col, hot, smoothstep(1.7, 4.2, I));
-  return col;
+  col = mix(col, hot, smoothstep(1.7, 4.2, light));
+  return lightLeakHDR(col, light);
 }
 #endif
 
@@ -479,65 +466,96 @@ vec3 inkSmokeGradient(vec2 uv, float time) {
 }
 #endif
 
-// plasmaOrb: a soft round glow in a dark room, like light through a diffuser.
-// Inside a gaussian body seven broad gaussian blobs drift on slow sines, each
-// carrying its own colour from the palette; their colours are averaged in linear
-// light, weighted by the blobs, so neighbouring lobes melt into each other as
-// light does instead of stacking. The body's tail and a faint wide glow fade into
-// a room lit by the first stop. There is no rim and no highlight: the edge is a
-// falloff.
+// Orb: suspended sheets of plasma inside a glass sphere. Looking through
+// the sphere maps a ray onto two bent, counter-rotating surfaces. Light
+// collects along their folds and escapes as a soft glow around the limb.
 #if WAVR_GRADIENT == 22
-// The melted blob colour at q (in orb radii) in linear light, and how much of
-// the blobs is there (0..1).
-vec4 plasmaOrbField(vec2 q, float time) {
-  q += u_distortion * 0.35 * vec2(snoise(q * 0.6 + vec2(0.0, time * 0.02)),
-                                  snoise(q * 0.6 + vec2(5.2, 1.3 - time * 0.02)));
-  float width = mix(0.8, 0.48, (u_complexity - 1.0) / 9.0);
-  // A faint weight on the middle stop, so far out, where the blobs' weights
-  // underflow, the colour settles on it instead of jumping.
-  float sum = 1e-4;
-  vec3 acc = sum * srgbToLinear(getGradientColor(0.5));
-  const float places[7] = float[7](0.3, 0.601, 0.902, 0.503, 0.804, 0.405, 0.706);
-  for (int i = 0; i < 7; i++) {
-    float fi = float(i);
-    vec2 ha = hash22(vec2(fi, 1.7));
-    vec2 hb = hash22(vec2(fi, 4.3));
-    vec2 hc = hash22(vec2(fi, 8.9));
-    // Angular rates under 0.15: every period is over 40 s at speed 1.
-    vec2 c = 0.7 * vec2(sin(time * (0.06 + 0.08 * ha.x) + 6.283 * ha.y),
-                        cos(time * (0.05 + 0.08 * hb.x) + 6.283 * hb.y));
-    float s = width * (0.85 + 0.3 * hc.x);
-    vec2 d = q - c;
-    float w = exp(-dot(d, d) / (s * s));
-    // Palette places spread over the upper stops, in no order, so lobes of
-    // different colours sit side by side.
-    acc += w * srgbToLinear(getGradientColor(places[i]));
-    sum += w;
-  }
-  // Coverage falls smoothly where the blobs thin out, so the body's outline
-  // stays soft and drifts with them.
-  return vec4(acc / sum, 1.0 - exp(-2.0 * sum));
+float plasmaFold(vec3 n, float t) {
+  vec2 axis = vec2(cos(t), sin(t));
+  vec2 p = vec2(dot(n.xy, axis), dot(n.xy, vec2(-axis.y, axis.x)));
+  p.y += 0.46 * sin(t * 1.3) * n.z;
+  float turbulence = snoise(p * 1.05 + vec2(0.35 * t, n.z));
+  float bend = (0.23 + 0.52 * u_distortion) * sin(p.x * (2.1 + 0.46 * u_complexity)
+                                                 + 1.7 * t + 0.74 * turbulence);
+  float drift = snoise(p * 2.8 + vec2(turbulence, t * 0.32));
+  return p.y + bend + (0.073 + 0.32 * u_distortion) * (turbulence + 0.32 * drift);
 }
 #endif
 
 #if WAVR_GRADIENT == 22
 vec3 plasmaOrbGradient(vec2 uv, float time) {
-  vec2 p = centeredUV(uv);
-  float R = 0.33 * u_scale * (1.0 + 0.015 * sin(time * 0.5));
-  vec2 q = p / R;
-  float r2 = dot(q, q);
-  float body = exp(-mix(2.0, 0.8, u_softness) * r2);
-  vec4 field = plasmaOrbField(q, time);
-  // The wide glow takes the lobes' colour near the body, so the edge varies
-  // with them, and settles on the middle stop further out.
-  vec3 glow = mix(srgbToLinear(getGradientColor(0.5)), field.rgb, exp(-0.25 * r2));
-  vec3 light = field.rgb * field.a * body * 2.2
-             + glow * 0.25 * exp(-sqrt(r2 + 0.05))
-             + srgbToLinear(getGradientColor(0.0)) * 0.06;
-  // A shoulder on the brightest channel that only approaches 1, so bright
-  // lobes keep their hue and nothing clips flat.
-  float m = max(max(light.r, light.g), max(light.b, 1e-5));
-  return linearToSrgb(light * (1.0 - exp(-1.2 * m)) / m);
+  float aspect = u_resolution.x / u_resolution.y;
+  float radius = 0.34 * u_scale * min(1.0, 1.24 * aspect) * (1.0 + 0.031 * sin(time));
+  vec2 q = centeredUV(uv) / radius;
+  q -= 0.11 * vec2(sin(0.5 * time), cos(0.63 * time));
+  float r = length(q);
+  float soft = clamp(u_softness, 0.0, 1.0);
+  float px = 1.0 / (u_resolution.y * radius);
+  float blur = px + 0.001 + 0.012 * soft * soft;
+  float shell = 1.0 - smoothstep(1.0 - blur, 1.0 + blur, r);
+  vec2 key = vec2(cos(0.37 * time - 0.6), sin(0.37 * time - 0.6));
+  float side = dot(q, key) / max(1.0, r);
+  vec3 dark = srgbToLinear(getGradientColor(0.0));
+  vec3 cold = srgbToLinear(getGradientColor(0.27));
+  vec3 warm = srgbToLinear(getGradientColor(0.75));
+  vec3 hot = srgbToLinear(getGradientColor(1.0));
+  vec3 tint = mix(cold, warm, smoothstep(-0.45, 0.87, side));
+  vec3 light = 0.12 * dark + tint * (0.12 + 0.12 * side * side) * exp(-3.1 * abs(r - 1.0));
+
+  if (shell > 0.0) {
+    vec3 n = vec3(q, sqrt(max(1.0 - r * r, 0.0)));
+    n.xy *= 1.0 - 0.17 * n.z;
+    float a = plasmaFold(n, 0.32 * time - 0.83);
+    float b = plasmaFold(vec3(n.xy * (1.0 + 0.17 * n.z), -n.z), -0.26 * time + 2.3);
+    float width = 0.065 + 0.27 * soft;
+    float front = exp(-abs(a) / width);
+    float back = exp(-abs(b) / (1.55 * width));
+    float rim = pow(1.0 - n.z, 3.0);
+
+    vec2 flow = vec2(1.7 * b, 3.2 * a + time * 0.21);
+    float eddy = snoise(flow + n.xy);
+    float filament = eddy + 0.46 * snoise(flow * 2.7 + vec2(eddy, n.z + time * 0.25));
+    filament += 0.18 * snoise(flow * 6.2 + vec2(time * 0.34, filament));
+    float crest = a + 0.047 * filament;
+    float focus = exp(-abs(crest) / (0.007 + 0.075 * width + px));
+    float silk = 0.5 + 0.5 * sin(42.0 * crest + 2.5 * filament);
+    float veil = exp(-abs(crest + width * 0.52) / width);
+    float inner = exp(-abs(b) / (0.012 + 0.12 * width));
+
+    float shadow = smoothstep(-0.19, 0.38, a);
+    vec3 volume = cold * (0.021 + 0.97 * back);
+    volume += mix(hot, cold, 0.57) * inner * (0.54 - 0.33 * side);
+    volume *= 1.0 - 0.72 * shadow;
+    volume += warm * (0.07 * shadow + 0.43 * front + veil * (0.27 + 0.12 * silk));
+    volume += hot * (0.21 + back + 0.13 * eddy) * (1.28 * focus + 0.39 * veil);
+
+    // A third sheet crosses the core.
+    float pulse = 0.5 + 0.5 * sin(2.7 * time + eddy);
+    float field = plasmaFold(vec3(n.yx, n.z - 1.0), 0.41 * time) + 0.12 * filament;
+    float core = exp(-5.2 * r * r);
+    // Draw the current beneath the glass without distorting its silhouette.
+    vec3 hand = lightPointer();
+    vec2 delta = (centeredUV(uv) - hand.xy) / radius;
+    float charge = hand.z * exp(-4.2 * dot(delta, delta));
+    field *= 1.0 - 0.89 * charge;
+    core += 1.45 * charge * n.z;
+    // Orb uses fill as core exposure. At the curated midpoint the gain is 1.
+    // Only the inner sheet changes, leaving the glass and silhouette intact.
+    float energy = exp2(5.0 * (clamp(u_fill, 0.0, 1.0) - 0.5));
+    core *= energy;
+    float arc = exp(-abs(field) / (0.015 + 0.15 * width + px));
+    float current = exp(-abs(field + 0.21 * eddy) / width);
+    volume += mix(cold, warm, 0.28) * current * (0.37 + core);
+    volume += hot * arc * n.z * (0.64 + pulse + charge) * mix(1.0, energy, n.z);
+    volume += mix(cold, hot, 0.39) * core * (0.69 + pulse) * (0.32 + front + back + current);
+
+    volume += tint * (0.022 + 0.89 * rim + 0.13 * r * r * r * r);
+    float glint = exp(-abs(r - 0.94) / (0.018 + 0.057 * soft)) * smoothstep(0.45, 0.94, side);
+    volume += hot * (glint * (0.16 + max(front, back)) + rim * (0.64 + side * 0.54));
+    light = mix(light, volume, shell);
+  }
+
+  return lightToDisplay(light * mix(1.0, framePeak(), shell));
 }
 #endif
 
@@ -556,6 +574,10 @@ vec3 flowGradient(vec2 uv, float time) {
   vec2 p = centeredUV(uv) / u_scale;
   // The current's heading bends across the frame, and the bends drift.
   float bend = 0.18 * sin(p.x * 1.4 - time * 0.13) + 0.1 * sin(p.x * 0.6 + time * 0.08 + 2.0);
+  // Lift a length of ribbon along the current.
+  vec3 hand = lightPointer();
+  vec2 d = (centeredUV(uv) - hand.xy) * vec2(1.7, 4.0);
+  bend += hand.z * (0.16 * d.y - 0.092) * exp(-dot(d, d)) / u_scale;
   vec2 q = vec2((p.x - time * 0.1) * 0.55, p.y + bend);
   float amt = 0.2 + 0.55 * u_distortion;
   vec2 w1 = vec2(snoise(q * 1.1 + vec2(0.0, time * 0.04)),
@@ -601,6 +623,8 @@ float pulseBeat(float x, float a) {
 vec3 pulseGradient(vec2 uv, float time) {
   vec2 p = centeredUV(uv);
   vec2 c = vec2(0.07 * sin(time * 0.13), 0.05 * cos(time * 0.11 + 1.0));
+  vec3 hand = lightPointer();
+  c = mix(c, hand.xy, hand.z * 0.84);
   // In reaches: the light has faded to 1/e one reach out.
   vec2 d = (p - c) / (0.42 * u_scale);
   float wob = 0.1 + 0.4 * u_distortion;
@@ -628,42 +652,18 @@ vec3 pulseGradient(vec2 uv, float time) {
 // ============================================================
 // Light fields
 // ============================================================
-// Coloured light in a space, after light installations: an opening of light in
-// a wall, a frame lit from its edges, a room seen from its mouth, a luminous
-// ring in the dark, a backlit wall. These add light rather
-// than walk a palette: they work in linear light, where light sums, blurs and
-// spills as it does in a room (common.glsl, "Light"), and every glow is in
-// closed form (blurredBox(), exponentials) rather than a blur pass, so it is
-// exact at any radius and the code exports carry it. Stops mix in linear light
-// too (two lights overlapping), whatever the Oklab switch says. The result
-// reaches the display through lightToDisplay(), where light past white bleaches
-// toward white, so like the light gradients these may burn toward white.
+// Glass, water and glowing surfaces mix light in linear space. Sample the
+// stops directly so the colour of the light is independent of palette blur.
+// lightToDisplay() rolls the brightest highlights towards white.
 
-// Aperture: a knife-edged opening in a wall, filled with light. The first stop
-// is the wall; the others are the light in the opening, from its deep core
-// (stop 1) out to its rim (the last stop), so the light seems to come from the
-// edges: pale where they are, deepening to a saturated core. Softness widens
-// the passage from rim to core. Distortion is the haze in the room: it softens
-// and rounds the opening and spills its light onto the wall. Complexity sets
-// the proportions (a tall slit at 1, square at 4, a wide band at 8) and scale
-// the size. The light breathes and drifts, slowly; the opening stays put.
+// Aperture: one sharp opening in a softly lit plane. The light drifts
+// beneath the cut while the opening itself stays perfectly still.
 #if WAVR_GRADIENT == 23
-// Width over height of the opening: 0.42 at complexity 1, 1 at 4, 3.2 at 8.
-float apertureAspect() {
-  return exp2((clamp(u_complexity, 1.0, 8.0) - 4.0) * 0.42);
-}
-
-// The light at depth `k` into the opening: 0 on the rim (the last stop), 1 in
-// the core (stop 1).
-vec3 apertureLight(float k) {
+// The first stop is the wall. The others run from deep light to the lip.
+vec3 apertureLight(float depth) {
   int last = max(u_colorCount - 1, 0);
   int first = min(1, last);
-  return lightStops(mix(float(last), float(first), clamp(k, 0.0, 1.0)), first, last);
-}
-
-// min(a, b), rounded where they are within about k of each other.
-float apertureSmin(float a, float b, float k) {
-  return min(a, b) - k * log(1.0 + exp(-abs(a - b) / k));
+  return lightStops(mix(float(first), float(last), clamp(depth, 0.0, 1.0)), first, last);
 }
 #endif
 
@@ -671,55 +671,50 @@ float apertureSmin(float a, float b, float k) {
 vec3 apertureGradient(vec2 uv, float time) {
   float px = 1.0 / u_resolution.y;
   vec2 p = centeredUV(uv);
+  vec2 eye = mouseEye();
   float haze = clamp(u_distortion, 0.0, 1.0);
   float soft = clamp(u_softness, 0.0, 1.0);
+  float aspect = exp2((clamp(u_complexity, 1.0, 8.0) - 4.0) * 0.42);
+  // Keep the frame visible on narrow screens without changing its proportions.
+  float fit = min(1.0, u_resolution.x / (aspect * u_resolution.y));
+  vec2 halfSize = vec2(aspect, 1.0) * (0.32 * u_scale * fit);
+  float width = min(halfSize.x, halfSize.y);
+  float d = sdRoundedBox(p, halfSize, 0.14 * width * haze * haze);
+  float blur = 0.73 * px + 0.017 * haze * haze;
+  float open = 1.0 - smoothstep(-blur, blur, d);
 
-  vec2 halfSize = vec2(apertureAspect(), 1.0) * 0.32 * u_scale;
-  float minHalf = min(halfSize.x, halfSize.y);
+  // The core drifts under the cut. Warmth pools on the opposite side.
+  vec2 q = clamp(p / halfSize, -1.0, 1.0);
+  float breath = sin(1.48 * time + 0.36 * sin(0.7 * time));
+  vec2 sweep = vec2(sin(0.96 * time + 0.4), cos(1.13 * time)) + 0.76 * eye;
+  vec2 center = vec2(0.39, 0.6) * sweep;
+  vec2 offset = q - center;
+  float warmth = 1.0 - exp(-dot(offset, offset) * (0.44 + 0.14 * breath));
 
-  // The opening: a knife edge, anti-aliased over about a pixel. Haze softens
-  // and rounds it, as fog does an edge seen through it.
-  float d = sdRoundedBox(p, halfSize, minHalf * 0.45 * haze * haze);
-  float edgeSigma = 0.6 * px + 0.012 * haze;
-  float open = 0.5 - 0.5 * erfApprox(d / (1.41421 * edgeSigma));
+  // Edge light falls off over a different distance on each side.
+  vec2 reach = (1.0 - 0.35 * q * sweep) * (0.08 + 0.30 * soft) * width;
+  vec2 inset = max(halfSize - abs(p), 0.0);
+  vec2 fall = 1.0 - exp(-inset / reach);
+  float edge = 1.0 - fall.x * fall.y;
+  float crisp = 1.0 - smoothstep(0.1, 0.28, -d / width);
+  float depth = mix(crisp, 0.1 + 0.40 * edge + 0.59 * warmth + 0.092 * breath, smoothstep(0.0, 1.0, soft));
+  vec3 light = apertureLight(depth);
+  vec3 lip = srgbToLinear(u_colors[max(u_colorCount - 1, 0)]);
+  float line = exp(-abs(d) / (0.66 * px + 0.004 * width));
+  light = mix(light, lip, 0.50 * line);
+  light *= 0.85 + 0.08 * breath + 0.52 * line + 0.11 * edge + 0.16 * warmth;
 
-  // Light comes in from every edge and falls off exponentially into the
-  // opening, so near a corner the light of two edges adds up: the corners run
-  // pale and the iso-lines round off. `depth` is how deep a point sits in that
-  // light (the two edges' depths smoothly combined; negative in a corner lit
-  // from both sides). Softness lengthens the falloff: at 1 the colour follows
-  // the light itself, from the rim stop at the edge toward the core; at 0 the
-  // rim holds its colour, then turns to the core over a short passage.
-  float breathe = 0.6 * sin(time * 0.21) + 0.4 * sin(time * 0.13 + 1.7);
-  vec2 drift = 0.09 * minHalf * vec2(sin(time * 0.17), cos(time * 0.11 + 0.6));
-  vec2 inset = halfSize - abs(p - drift);
-  float lambda = mix(0.06, 0.34, soft) * minHalf * (1.0 + 0.28 * breathe);
-  float depth = apertureSmin(inset.x, inset.y, lambda);
-  float rim = mix(0.36, 0.3, soft) * minHalf * (1.0 + 0.22 * breathe);
-  float crisp = smoothstep(rim - 0.07 * minHalf, rim + 0.07 * minHalf, depth);
-  float falloff = 1.0 - exp(-max(depth, 0.0) / lambda);
-  vec3 light = apertureLight(mix(crisp, falloff, smoothstep(0.1, 0.9, soft)));
-  // The lip runs a little hot, and a corner lit from both sides hotter still;
-  // lightToDisplay pales them toward white.
-  light *= 1.0 + 0.1 * exp(-abs(depth) / (0.02 * minHalf)) + 0.6 * clamp(-depth / lambda, 0.0, 1.0);
-  // ...and the whole field glows a little brighter and dimmer, slowly.
-  light *= 1.0 + 0.07 * sin(time * 0.29 + 0.8);
-
-  // The wall, falling off a little toward the corners of the frame (a room,
-  // not a flat card).
-  vec2 v = p / vec2(0.5 * u_resolution.x / u_resolution.y, 0.5);
-  vec3 wall = srgbToLinear(u_colors[0]) * (1.0 - 0.1 * smoothstep(0.3, 1.6, dot(v, v)));
-  vec3 col = lightToDisplay(mix(wall, light * framePeak(), open));
-
-  // Haze scatters the opening's light into the room: around it the wall takes
-  // on its colour (a mix, not an addition, so pink light in a cyan room turns
-  // the wall around it violet), and in front of it the light is veiled a
-  // little. The glow is the exact blur of the opening, normalised to its middle
-  // and wider along the opening's long side, as in a lit fog.
-  vec2 spread = (0.9 * halfSize + 0.08) * mix(0.35, 1.0, haze);
-  float glow = blurredBox(p, halfSize, spread) / blurredBox(vec2(0.0), halfSize, spread);
-  vec3 mean = lightToDisplay(mix(apertureLight(1.0), apertureLight(0.0), 0.35) * framePeak());
-  return mix(col, mean, haze * mix(0.82 * min(glow, 1.0), 0.3, open));
+  // A broad wash of reflected light on the wall and a narrow halo at the cut.
+  vec2 screen = uv * 2.0 - 1.0;
+  vec3 wall = srgbToLinear(u_colors[0]) * (1.0 - 0.73 * smoothstep(0.0, 1.6, dot(screen, screen)));
+  vec2 gap = max(abs(p) - halfSize, 0.0);
+  float spill = exp(-length(gap / (halfSize + 0.09)) * (1.33 - haze));
+  float halo = exp(-max(d, 0.0) / (0.028 + 0.18 * haze));
+  vec3 core = srgbToLinear(u_colors[clamp(u_colorCount - 1, 0, 1)]);
+  vec3 bounce = mix(core, lip, 0.065 + 0.68 * warmth);
+  float wash = (0.53 * spill + 0.28 * halo) * (1.0 + 0.2 * breath);
+  wall = mix(wall, bounce * framePeak(), min(1.0, haze * wash));
+  return lightToDisplay(mix(wall, light * framePeak(), open));
 }
 #endif
 
@@ -792,6 +787,7 @@ vec3 haloGradient(vec2 uv, float time) {
   float soft = clamp(u_softness, 0.0, 1.0);
   float wobble = 0.15 + 0.85 * clamp(u_distortion, 0.0, 1.0);
   float a = 0.31 * u_scale;
+  vec2 tilt = mouseEye();
   int loops = 1 + int(u_complexity >= 3.0) + int(u_complexity >= 6.0);
 
   vec3 col = lightRamp(0.0);
@@ -809,10 +805,10 @@ vec3 haloGradient(vec2 uv, float time) {
     if (i >= loops) break;
     float fi = float(i);
     // Echo loops: higher up, more open, tilted, softer and fainter.
-    float tiltAngle = 0.06 * fi * sin(time * 0.13 + fi);
+    float tiltAngle = 0.38 * tilt.x + 0.06 * fi * sin(time * 0.13 + fi);
     mat2 rot = mat2(cos(tiltAngle), sin(tiltAngle), -sin(tiltAngle), cos(tiltAngle));
     vec2 lp = rot * (p - vec2(0.0, 0.06 * fi));
-    float cosTilt = (0.34 + 0.05 * sin(time * 0.19 + fi * 2.0)) * (1.0 + 0.3 * fi);
+    float cosTilt = (0.34 + 0.23 * tilt.y + 0.05 * sin(time * 0.19 + fi * 2.0)) * (1.0 + 0.3 * fi);
     vec3 core;
     vec3 glow;
     vec3 l = haloLoop(lp, a * (1.0 + 0.05 * fi), cosTilt, time + fi * 7.0, soft, wobble, 1.0 + 2.0 * fi, px, core, glow);
@@ -876,6 +872,10 @@ vec3 coronaGradient(vec2 uv, float time) {
   // there is smooth. The waist runs from 0.03 to 0.48 canvas heights, 0.12 at
   // the default focus.
   float k = 0.03 * exp2(4.0 * clamp(u_focus, 0.0, 1.0));
+  // Fan the streamers about the waist, leaving the central eye anchored.
+  vec2 fan = mouseEye();
+  k *= exp2(0.82 * fan.y);
+  p.x -= fan.x * p.y * 0.64;
   float sy = asinh(p.y / k);
   float s = sqrt(sy * sy + 0.3);
   float u = atan(p.x, sqrt(p.y * p.y + k * k));
@@ -928,63 +928,101 @@ vec3 coronaGradient(vec2 uv, float time) {
 }
 #endif
 
-// Light wall: coloured light seen through a wall of frosted glass panels. The
-// first stop is the glass's own glow; each other stop lights soft, wide clouds
-// behind the glass that drift sideways past each other and breathe. They add
-// as light does, so where clouds overlap the wall burns pale. The panels meet
-// at hairline seams (the same share of the frame in a 4x export, never
-// thinner than a pixel) and each lets through a slightly different amount of
-// light. Complexity adds clouds, softness makes
-// them larger and vaguer, distortion bends them out of round, scale zooms the
-// wall, panels included.
+// Light wall: a bank of cast-glass fins with moving lights behind it.
+// Each curved pane shifts the view sideways, breaking pools of light into
+// overlapping colours. The highlights slide across the glass with the lamps.
 #if WAVR_GRADIENT == 25
 vec3 lightWallGradient(vec2 uv, float time) {
-  float px = 1.0 / u_resolution.y;
-  float aspect = u_resolution.x / u_resolution.y;
   vec2 p = centeredUV(uv) / u_scale;
   float soft = clamp(u_softness, 0.0, 1.0);
   float warp = clamp(u_distortion, 0.0, 1.0);
   int last = max(u_colorCount - 1, 0);
   int lights = max(last, 1);
 
-  // The light behind the glass, bent by slow noise stretched along the wall so
-  // the clouds are not ellipses.
-  vec2 q = p + (0.06 + 0.22 * warp) * vec2(
-    snoise(p * vec2(0.55, 1.5) + vec2(time * 0.03, 1.0)),
-    0.5 * snoise(p * vec2(0.45, 1.3) + vec2(4.0, -time * 0.025)));
-  vec3 light = srgbToLinear(u_colors[0]) * 0.5;
-  int n = clamp(int(u_complexity) + 4, 5, 12);
-  float size = mix(0.1, 0.2, soft);
-  // Clouds wrap round a strip wider than the frame, fading out before they
-  // reach its ends, so none appears or vanishes in sight.
-  float span = aspect / u_scale + 3.0;
-  for (int i = 0; i < 12; i++) {
-    if (i >= n) break;
-    float fi = float(i);
-    vec2 h = hash22(vec2(fi, 3.7));
-    float dir = mod(fi, 2.0) < 1.0 ? 1.0 : -0.7;
-    float x = mod(h.x * span + time * (0.025 + 0.03 * h.y) * dir, span) - 0.5 * span;
-    float y = (h.y - 0.5) * 0.8 + 0.06 * sin(time * 0.11 + fi * 1.7);
-    // Long, low clouds (light smeared along the wall), each with a hot core.
-    vec2 d = (q - vec2(x, y)) / (size * vec2(3.0 + 2.5 * hash(vec2(fi, 5.3)), 1.0));
-    float r2 = dot(d, d);
-    float breathe = (0.75 + 0.25 * sin(time * 0.23 + fi * 2.3)) * smoothstep(0.5 * span, 0.5 * span - 1.2, abs(x));
-    vec3 c = srgbToLinear(u_colors[min(1 + i % lights, last)]);
-    light += c * (exp(-r2) + 0.8 * exp(-r2 * 4.0)) * (0.5 + 0.7 * hash(vec2(fi, 9.1))) * breathe;
-  }
-  // Streaks along the wall, as light carried behind a diffuser smears.
-  light *= 1.0 + 0.22 * snoise(vec2(q.x * 0.7 + time * 0.02, q.y * 6.0 + 2.0)) * (0.4 + 0.6 * soft);
+  // The glass stays still. Small differences in thickness along each flute
+  // change how a moving source is refracted and where its reflection falls.
+  float panelW = 1.0 / (2.5 + 0.85 * u_complexity);
+  float panel = p.x / panelW + 0.5;
+  float id = floor(panel);
+  float face = fract(panel) * 2.0 - 1.0;
+  // Round off the refraction at each seam instead of blurring the whole
+  // image. At a shared edge both panes converge on the same ray.
+  float blur = clamp(u_focus, 0.0, 1.0);
+  float edge = 1.0 - abs(face);
+  float px = 2.0 / (panelW * u_resolution.y * u_scale);
+  // A shallow focal plane crosses the glass as the lights pass behind it.
+  float depth = sin(2.4 * p.x + 0.84 * time + 0.4 * p.y);
+  blur += 0.58 * blur * (1.0 - blur) * depth;
+  float radius = max(px, 0.91 * blur * blur);
+  float clarity = smoothstep(0.0, radius, edge);
+  float contrast = 1.0 - blur * blur;
+  float thickness = snoise(vec2(id * 1.57, p.y * 1.4)) * clarity;
+  face *= clarity;
+  float bevel = face * face * face;
+  float ripple = snoise(vec2(panel * 2.4, p.y * 1.9));
+  float bend = warp * contrast * (-0.82 * face + 2.12 * bevel + 0.42 * thickness + 0.09 * ripple);
 
-  // The panels: each transmits a little more or less, and darkens a touch
-  // toward its edges; a hairline seam where two meet.
-  float panelW = 0.44;
-  float xp = p.x / panelW + 0.5;
-  float id = floor(xp);
-  float edge = min(fract(xp), 1.0 - fract(xp)) * panelW * u_scale;
-  float seamW = max(0.0011, 0.7 * px);
-  float seam = exp(-(edge / seamW) * (edge / seamW));
-  light *= (0.96 + 0.08 * hash(vec2(id, 1.3))) * (0.95 + 0.05 * smoothstep(0.0, 0.08, edge));
-  light *= 1.0 - 0.5 * seam;
+  vec2 q = p;
+  vec3 pull = wallLight(uv);
+  q += pull.xy / u_scale;
+  q.x += panelW * bend;
+  q.y += 0.038 * bend + 0.076 * warp * contrast * thickness;
+  q.y += 0.054 * snoise(q * vec2(1.54, 1.27) + vec2(0.13, 0.22) * time);
+
+  vec3 glass = srgbToLinear(u_colors[0]);
+  vec3 light = 0.044 * glass;
+  float span = 0.5 * u_resolution.x / u_resolution.y / u_scale;
+  float size = mix(0.10, 0.35, soft);
+  float width = 0.081 + 0.26 * soft + 0.53 * blur * blur;
+  // Project red and blue to opposite sides of the reflected highlight.
+  float split = min(0.52 * width, 0.24 * warp * contrast * (0.7 + abs(face)));
+  vec3 dispersion = vec3(split, 0.0, -split);
+  int count = max(4, lights);
+  for (int i = 0; i < 7; i++) {
+    if (i >= count) break;
+
+    // Soft pools of light come into focus at different distances behind
+    // the glass. Each one casts a reflection on the side facing it.
+    float fi = float(i);
+    float orbit = (0.74 + 0.052 * fi) * time + fi * 2.39 - 0.88 + 0.31 * sin(0.52 * time + fi);
+    float focus = 0.5 + 0.5 * cos(orbit + 0.4 * fi);
+    float x = (span * 0.87 + 0.09) * sin(orbit);
+    float y = 0.325 * sin(orbit * 1.42 + 0.44 * fi);
+
+    vec2 d = q - vec2(x, y);
+    d.y += d.x * 0.55 * sin(orbit + fi) + 0.38 * d.x * d.x * cos(orbit);
+    d /= vec2(0.21 + 0.39 * span, size * (1.38 - 0.55 * focus));
+    float wash = (0.23 + 0.79 * focus) * exp(-dot(d, d));
+    float source = exp(-3.2 * d.x * d.x - 2.7 * d.y * d.y);
+    float reflection = face + 1.24 * d.x + 0.27 * thickness + 0.065 * ripple;
+    vec3 ray = (reflection + dispersion) / width;
+    vec3 gleam = exp(-ray * ray);
+
+    // The back surface reflects a faint, broader image of the same source.
+    float back = exp(-abs(face - d.x + 0.14 * thickness) / (1.7 * width));
+    int stop = min(1 + i % lights, last);
+    vec3 reflected = wash * mix(vec3(1.13), 0.68 + 1.03 * gleam + 0.53 * back, contrast);
+    vec3 tint = srgbToLinear(u_colors[stop]);
+    light += tint * (reflected + source * (0.21 + 0.75 * focus));
+
+    // Only the pane facing a nearby source catches its pale reflection.
+    vec3 catchLight = source * gleam * gleam * contrast * focus;
+    light += sqrt(tint) * catchLight * 1.07;
+  }
+
+  // Spill the existing colours into the reflection, even in darker panes.
+  light += pull.z * (0.94 * light + 0.42 * glass) * (1.0 + contrast * face);
+
+  // A thin return of light on one side of the glass spreads as it frosts.
+  float seam = exp(-edge / (0.022 + radius * 0.43));
+  float rim = exp(-edge / (0.10 + radius * 0.54)) * (0.5 + 0.5 * face);
+  float striae = snoise(vec2(panel * 13.0, p.y * 1.9));
+  float transmission = 0.32 * face + 0.92 * rim - 0.62 * seam;
+  light *= 0.92 + contrast * (transmission + 0.092 * ripple + 0.045 * striae);
+  light += glass * 0.42 * rim * contrast;
+
+  // The frosted surface scatters even the brightest reflections.
+  light = 1.0 - exp(-1.32 * light);
   return lightToDisplay(light * framePeak());
 }
 #endif
@@ -1072,6 +1110,9 @@ vec3 coveGradient(vec2 uv, float time) {
   float reach = unit * mix(0.08, 0.42, soft)
               * (1.0 + 0.06 * sin(time * 0.21))
               * (1.0 + 0.45 * wander * n1);
+  // Light spills farther inward from the edge nearest the hand.
+  vec2 lean = mouseEye();
+  reach *= exp(0.78 * dot(clamp(p / halfSize, -1.0, 1.0), lean));
   float body = coveLight(p, halfSize, reach) * exp(0.35 * wander * n2);
   float lip = coveLight(p, halfSize, 0.38 * reach) * exp(0.9 * wander * n2);
 
@@ -1081,127 +1122,203 @@ vec3 coveGradient(vec2 uv, float time) {
 }
 #endif
 
-// Chamber: a room, seen from its mouth. The frame is the mouth; the side
-// walls, floor and ceiling run back from it to a far wall with an opening
-// full of light. The first stop is the room; the others are the light in the
-// opening, from its deep core (stop 1) out to its pale rim (the last stop), as
-// in aperture. The opening lights the room: each surface takes what it
-// receives from that rectangle of light (exactly: Lambert's formula), so the
-// walls glow beside the far wall and fall to dark toward the eye, and the
-// polished floor mirrors the opening. The eye drifts a little, slowly, so near
-// walls slide past the far one: the room has depth. Scale is the far wall's
-// size on screen (smaller is a deeper room), complexity the opening's size
-// (a window at 1, the whole far wall at 8), softness coves the room's corners
-// and lengthens the passage from rim to core, and distortion is the haze: the
-// opening's light hanging in the air in front of it.
+// Chamber: translucent strata surround a sliver of light. Opposing currents
+// catch and scatter each stratum's reflection across a shallow pool.
 #if WAVR_GRADIENT == 30
-// One edge of Lambert's formula: what a point with normal `n` receives from
-// the edge of a glowing polygon that runs from direction `a` to direction `b`
-// (unit vectors from the point to the edge's two ends).
-float chamberEdge(vec3 a, vec3 b, vec3 n) {
-  vec3 x = cross(a, b);
-  float s = length(x);
-  return atan(s, dot(a, b)) * dot(x, n) / max(s, 1e-6);
-}
+vec3 chamberGradient(vec2 uv, float time) {
+  vec2 p = (uv - 0.5) * vec2(1.72, 1.0);
+  vec2 eye = mouseEye() + vec2(0.35 * sin(0.43 * time), 0.13 * cos(0.36 * time));
+  float soft = clamp(u_softness, 0.0, 1.0);
+  float turbulence = clamp(u_distortion, 0.0, 1.0);
 
-// The irradiance (0..1) at `pos`, on a surface with normal `n`, from a
-// uniformly glowing rectangle spanning -halfSize..halfSize on the plane
-// z = `z`: Lambert's formula, exact. The rectangle lies inside the room's
-// section, so it never dips under a wall's horizon and needs no clipping.
-float chamberIrradiance(vec3 pos, vec3 n, vec2 halfSize, float z) {
-  vec3 v0 = normalize(vec3(-halfSize.x, -halfSize.y, z) - pos);
-  vec3 v1 = normalize(vec3(halfSize.x, -halfSize.y, z) - pos);
-  vec3 v2 = normalize(vec3(halfSize.x, halfSize.y, z) - pos);
-  vec3 v3 = normalize(vec3(-halfSize.x, halfSize.y, z) - pos);
-  float e = chamberEdge(v0, v1, n) + chamberEdge(v1, v2, n) + chamberEdge(v2, v3, n) + chamberEdge(v3, v0, n);
-  return abs(e) / 6.2831853;
+  // Fold the view at the waterline before shading. The projected currents
+  // spread out closer to the eye, and vanish where the two halves meet.
+  p.y += 0.152 + 0.044 * eye.y;
+  float pool = max(-p.y, 0.0);
+  float water = smoothstep(0.0, 0.008, pool);
+  p.y = abs(p.y);
+  float waves = 0.0;
+  if (pool > 0.0) {
+    vec2 w = vec2(p.x, 6.7 * p.y) / (0.142 + pool);
+    waves = snoise(w * 1.65 + vec2(0.1, 0.64) * time)
+          + 0.54 * snoise(w * vec2(3.0, 5.0) - 0.53 * time)
+          + 0.24 * snoise(w * vec2(7.7, 13.0) + 1.04 * time);
+    p.y += waves * min(0.061, pool * 0.37) * (0.65 + turbulence);
+    p.x += water * waves * 0.016;
+  }
+
+  // Zoom the light and its reflection together, keeping the horizon steady.
+  p /= 0.45 + 0.55 * u_scale;
+  float px = max(1.72 / u_resolution.x, 1.0 / u_resolution.y);
+  float drift = 0.13 * sin(0.54 * time);
+  float beam = p.x + 0.28 * p.y - drift - 0.07;
+  float shafts = snoise(vec2(beam * 10.0, 0.19 * time))
+               + 0.3 * snoise(vec2(beam * 47.0, time * 0.21));
+  float field = 0.765 - 0.13 * p.y + 0.037 * shafts
+              + 0.16 * exp(-abs(beam) * 11.0);
+
+  // Share the fine texture across depths. Each layer below only needs
+  // one additional noise sample to give the fold its own silhouette.
+  vec2 rock = p * vec2(5.3, 3.2) + eye * 0.35;
+  float grain = snoise(rock + 0.08 * time)
+              + 0.44 * snoise(rock * 3.1 + 0.13 * time)
+              + 0.20 * snoise(rock * 10.0 - 0.09 * time);
+  vec2 fine = rock * vec2(0.36, 1.05) + vec2(0.0, time * 0.33);
+  float nearGrain = snoise(fine);
+  float farGrain = snoise(fine + 6.7);
+
+  // Composite back to front. The nearest folds move furthest with the eye.
+  float density = 7.0 + u_complexity * 0.60;
+  for (int i = 0; i < 10; ++i) {
+    float z = float(i) / density;
+    vec2 q = p + vec2(0.28, 0.13) * eye * z;
+    float fold = 4.7 * q.y + 3.4 * z + 0.5 * time;
+    float x = q.x + (0.115 + 0.142 * z) * sin(fold)
+            + 0.05 * sin(fold * 1.83 + z) + 0.07 * cos(time * 0.46 + 2.0 * z);
+    vec2 v = q * vec2(0.56, 1.35) + vec2(2.1 * z, 0.17 * time);
+    float relief = snoise(v) + 0.23 * mix(farGrain, nearGrain, z) + grain * (0.028 + 0.21 * z);
+    float d = abs(x) - 0.065 - 0.69 * z + (0.045 + 0.073 * turbulence) * relief
+            + 0.033 * sin(11.0 * q.y - 5.3 * z + time);
+    float edge = exp(-abs(d) / (0.029 + 0.046 * soft));
+    float glow = 0.5 + 0.5 * sin(3.9 * x - 5.1 * z + 4.4 * q.y - 0.97 * time);
+    float shade = 0.565 - 0.61 * z + 0.096 * relief + 0.142 * glow - 0.2 * p.y;
+    shade += (0.055 + 0.22 * glow) * edge + 0.096 * exp(-abs(d) * 380.0);
+    // Follow the contour of each edge with fine veins of light.
+    float strata = d * (290.0 + 100.0 * z) + grain * 2.8 + q.y * 3.0;
+    float ridges = cos(strata) + 0.44 * cos(2.61 * strata + 1.7);
+    shade += (0.009 + 0.024 * glow) * ridges * edge;
+    float blur = px + 0.005 * turbulence + 0.013 * water + 0.008 * soft * max(0.0, 1.0 - z);
+    field = mix(field, shade, smoothstep(-blur, blur, d));
+  }
+
+  // Scatter the light through the folds, then pick out the wave crests.
+  field += 0.102 * (1.0 + turbulence) * exp(-abs(beam) * 5.8) * (1.0 + 0.51 * shafts);
+  float patina = snoise(p * 47.0 + time * 0.24);
+  float threads = snoise(vec2(beam * 138.0, 0.45 * p.y - time * 0.11));
+  field += 0.011 * patina + 0.015 * threads * field;
+  field += 0.067 * exp(-abs(p.y) * 12.5) * field;
+  float glint = 0.19 * smoothstep(0.58, 1.18, waves) * field;
+  field -= water * (0.036 + 0.71 * pool - 0.041 * waves - glint);
+  return lightToDisplay(lightRamp(field) * mix(1.0, framePeak(), clamp(field, 0.0, 1.0)));
 }
 #endif
 
-#if WAVR_GRADIENT == 30
-vec3 chamberGradient(vec2 uv, float time) {
-  float px = 1.0 / u_resolution.y;
-  vec2 p = centeredUV(uv);
-  float soft = clamp(u_softness, 0.0, 1.0);
-  float haze = clamp(u_distortion, 0.0, 1.0);
-  int last = max(u_colorCount - 1, 0);
-  int first = min(1, last);
+// Resonance: backlit cloud banks. The large folds set the lighting and
+// smaller eddies break up their silhouettes without speckling the shadows.
+#if WAVR_GRADIENT == 31
+float resonanceBank(vec2 p, float time, out float relief, out float ridge) {
+  const mat2 turn = mat2(1.59, 1.24, -1.24, 1.59);
+  float footprint = max(length(dFdx(p)), length(dFdy(p)));
+  float falloff = 0.68 - 0.15 * u_softness;
+  vec2 current = vec2(2.1, 1.8) + vec2(0.06, -0.07) * time;
+  float density = 0.0;
+  float weight = 0.53;
+  relief = 0.0;
+  ridge = 0.0;
+  for (int i = 0; i < 8; ++i) {
+    // Smooth the cusp of abs(noise) to round off each billow.
+    float n = snoise(p);
+    float billow = sqrt(n * n + 0.02) - 0.362 + 0.31 * n;
+    density += weight * billow;
+    // Keep a smoother version of this bank for the travelling crests.
+    // Fine detail still shapes the light, but can't fragment the wave.
+    if (i == 0) ridge = density;
+    if (i == 1) {
+      ridge = mix(ridge, density, 0.62);
+      vec2 slope = vec2(dFdx(density), dFdy(density)) * u_resolution.y;
+      relief = dot(slope, vec2(0.32, -0.72)) / (length(slope) + 2.0);
+    }
+    p = turn * p + current;
+    footprint *= 2.016;
+    weight *= falloff;
+    // Fade features smaller than a pixel. Keep derivatives out of the
+    // first two octaves so both the slope and crest width are well-defined.
+    if (i >= 1) weight *= 1.0 - smoothstep(0.16, 0.58, footprint);
+  }
+  return density;
+}
+#endif
 
-  // The room. Its mouth is the frame itself, CHAMBER_FOCAL in front of the
-  // eye; its far wall has the same shape and shows at `far` of the frame's
-  // size. One unit is the canvas height.
-  const float CHAMBER_FOCAL = 1.25;
-  vec2 room = vec2(0.5 * u_resolution.x / u_resolution.y, 0.5);
-  float far = clamp(0.4 * u_scale, 0.12, 0.85);
-  float zFar = CHAMBER_FOCAL / far;
+#if WAVR_GRADIENT == 31
+vec3 resonanceGradient(vec2 uv, float time) {
+  float scale = u_scale / sqrt(max(0.65, u_resolution.x / u_resolution.y));
+  vec2 p = centeredUV(uv) * scale;
+  vec2 lightAt = 0.048 * vec2(cos(0.32 * time), sin(0.32 * time)) - vec2(0.09, 0.0);
+  // Nearby cloud banks part more than the clouds in the distance.
+  vec3 hand = lightPointer();
+  vec2 fromHand = p - scale * hand.xy;
+  float lift = hand.z * exp(-9.0 * dot(fromHand, fromHand));
+  float lightDistance = length(p - lightAt);
+  vec2 flow = vec2(snoise(p * 2.2 + 0.085 * time), snoise(p * 1.5 - 0.055 * time + 2.7));
 
-  // The eye drifts a little, slowly, so the near walls slide past the far one,
-  // and follows the pointer as a head would (mouseEye(), mouse.glsl), up to
-  // CHAMBER_LOOK of the way to the mouth's edge. It never leaves the mouth.
-  const float CHAMBER_LOOK = 0.6;
-  vec2 eye = vec2(0.07 * sin(time * 0.11), 0.035 * sin(time * 0.083 + 1.3))
-           + mouseEye() * CHAMBER_LOOK * max(0.8 * room - vec2(0.07, 0.035), 0.0);
-  vec3 dir = vec3(p - eye, CHAMBER_FOCAL);
+  // The pulse shares its clock with resonancePulse. At speed 0.65 each
+  // breath lasts ten seconds and emits four packets of finer waves.
+  float cycle = time * (6.2831853 / 1.625);
+  float breath = 0.25 * cycle;
+  float frequency = 91.0 + 11.0 * u_complexity;
+  float backlight = exp(-2.2 * lightDistance);
+  float fog = 0.66 + 0.33 * backlight + 0.072 * flow.y;
+  p += flow * (0.007 + 0.019 * u_distortion);
 
-  // Where the ray from the eye meets the side walls (x), the floor or ceiling
-  // (y) and the far wall (z); the nearest is what we see.
-  vec2 side = mix(vec2(-1.0), vec2(1.0), step(0.0, dir.xy));
-  vec3 ts = vec3((side * room - eye) / (side * max(abs(dir.xy), 1e-6)), zFar / CHAMBER_FOCAL);
-  float t = min(min(ts.x, ts.y), ts.z);
-  vec3 pos = vec3(eye, 0.0) + dir * t;
-  float along = clamp((pos.z - CHAMBER_FOCAL) / (zFar - CHAMBER_FOCAL), 0.0, 1.0);
+  // The click clock runs in real seconds, independent of the cloud speed.
+  // Pull the cloud field toward the tap. Only the arrival time depends on
+  // distance, so the crests still follow each bank's folds.
+  bool struck = u_sonarEnabled > 0.5 && u_rippleTime < 1.6;
+  float hit = 0.0;
+  if (struck) {
+    vec2 delta = centeredUV(uv) - centeredUV(u_rippleOrigin);
+    float reach = sqrt(u_resolution.x / u_resolution.y);
+    float inward = 1.0 - smoothstep(-0.15, 1.32, u_rippleTime);
+    float arrival = length(delta) / reach * (1.0 + 0.18 * flow.x) - 0.78 * inward;
+    float width = 0.105 + 0.14 * inward;
+    float fade = smoothstep(0.0, 0.16, u_rippleTime) * (1.0 - smoothstep(1.05, 1.6, u_rippleTime));
+    hit = fade * exp(-arrival * arrival / (width * width));
+    p += delta * scale * ((0.115 - 0.076 * inward) * hit);
+  }
 
-  // Its normal. Softness coves the corners: near a junction the normals of the
-  // two surfaces blend, so the edge between them dissolves.
-  vec3 wts = exp(-(ts - t) / (mix(0.004, 0.22, soft * soft) * ts.z));
-  vec3 n = normalize(vec3(-side * wts.xy, -wts.z));
-  wts /= wts.x + wts.y + wts.z;
+  // Composite from back to front. The near bank expands further and
+  // lags behind the others as the wave travels through the clouds.
+  for (int i = 0; i < 3; ++i) {
+    float z = float(i);
+    float swell = sin(breath - 0.37 * z);
+    float magnification = (1.89 - 0.517 * z) * (1.0 - (0.052 + 0.026 * z) * swell);
+    vec2 drift = vec2(0.026 - 0.034 * z, 0.036 - 0.012 * z) * time;
+    vec2 sampleAt = magnification * p + drift + z * (vec2(7.5, 3.2) + 0.006 * flow.yx);
+    sampleAt -= fromHand * lift * (0.06 + 0.22 * z);
+    float relief, ridge;
+    float billows = resonanceBank(sampleAt, time, relief, ridge);
+    float fold = 0.23 * sin(dot(p, vec2(2.4, 5.2)) + 2.23 * z + 0.22 * sin(0.5 * time));
 
-  // The opening in the far wall: a knife edge, anti-aliased over about a
-  // pixel, softened by haze.
-  float size = mix(0.34, 1.0, clamp((u_complexity - 1.0) / 7.0, 0.0, 1.0));
-  vec2 halfOpen = room * size;
-  float minHalf = min(halfOpen.x, halfOpen.y);
-  vec2 q = eye + dir.xy * ts.z;
-  float d = sdRoundedBox(q, halfOpen, 0.0);
-  float open = 0.5 - 0.5 * erfApprox(d * far / (1.41421 * (0.6 * px + 0.01 * haze)));
+    // The pulse moves from dense folds into thinner wisps. Each bank
+    // has its own moving contours and a slight delay in the same beat.
+    float contour = ridge + fold;
+    float phase = 11.0 * contour + cycle - 1.1 * z + 2.6 * flow.y;
+    float pressure = u_sonarEnabled * exp(2.4 * (cos(phase) - 1.0));
+    float echo = frequency * contour + 7.0 * cycle - 2.1 * z;
 
-  // Its light, as in aperture: pale at the rim (the last stop), deepening to
-  // the core (stop 1) with the distance from the edges.
-  float breathe = 0.6 * sin(time * 0.21) + 0.4 * sin(time * 0.13 + 1.7);
-  vec2 inset = halfOpen - abs(q);
-  float lambda = mix(0.1, 0.5, soft) * minHalf * (1.0 + 0.2 * breathe);
-  float into = min(inset.x, inset.y) - lambda * log(1.0 + exp(-abs(inset.x - inset.y) / lambda));
-  vec3 light = lightStops(mix(float(last), float(first), 1.0 - exp(-max(into, 0.0) / lambda)), first, last);
-  light *= 1.0 + 0.07 * sin(time * 0.29 + 0.8);
-  // The colour the opening sends into the room.
-  vec3 mean = lightStops(mix(float(last), float(first), 0.6), first, last);
+    // Fade tightly packed crests before they alias on steep slopes.
+    float radiansPerPixel = length(vec2(dFdx(echo), dFdy(echo)));
+    float packet = pressure * (1.0 - smoothstep(0.9, 3.0, radiansPerPixel));
+    float depth = billows + fold + 0.354 * lightDistance - 0.095 * z - 0.083
+                + 0.036 * swell + 0.008 * pressure;
+    float rim = exp(-7.2 * abs(depth));
+    float light = 0.53 - 0.184 * z - 0.39 * depth + 0.22 * relief + 0.166 * backlight;
+    light += (0.225 + 0.31 * backlight) * rim;
 
-  // What the room's surfaces receive from the opening, exactly, and from each
-  // other, roughly: more toward the far end, and on the far wall most beside
-  // the opening.
-  float bounce = 0.16 * size * (0.15 + 0.85 * along * along)
-               * mix(1.0, 1.6 * exp(-max(d, 0.0) / (0.9 * minHalf)), wts.z);
-  vec3 spill = mean * (2.6 * chamberIrradiance(pos, n, halfOpen, zFar) + bounce);
-
-  // The floor is polished: it mirrors the opening, blurred with the distance
-  // the light travels and stronger at a grazing angle.
-  float tr = (zFar - pos.z) / dir.z;
-  vec2 hit = vec2(pos.x + dir.x * tr, pos.y - dir.y * tr);
-  float mirror = blurredBox(hit, halfOpen, vec2((0.3 + 0.9 * tr / ts.z) * minHalf));
-  float fresnel = 0.05 + 0.95 * pow(1.0 - abs(dir.y) / length(dir), 5.0);
-  spill += mean * (0.9 * mirror * fresnel * wts.y * step(dir.y, 0.0));
-
-  // The room takes the light up as film does; it is darker toward the eye.
-  vec3 wall = srgbToLinear(u_colors[0]) * (0.5 + 0.5 * along);
-  vec3 col = lightToDisplay(mix(wall + (1.0 - exp(-spill)), light * framePeak(), open));
-
-  // Haze: the opening's light hangs in the air in front of it (as in
-  // aperture, the exact blur of the opening as it shows on screen).
-  vec2 shown = halfOpen * far;
-  vec2 spread = (0.9 * shown + 0.08) * mix(0.35, 1.0, haze);
-  float glow = blurredBox(p - eye * (1.0 - far), shown, spread) / blurredBox(vec2(0.0), shown, spread);
-  return mix(col, lightToDisplay(mean * framePeak()), haze * mix(0.7 * min(glow, 1.0), 0.25, open));
+    // The local density bends the wave crests. A thick foreground cloud
+    // can hide an echo in the next bank, even when both are moving.
+    float shimmer = sin(echo + 9.0 * billows) * rim * (0.54 + 0.44 * relief);
+    light += lift * (0.095 + 0.14 * rim);
+    light += 0.025 * pressure + (0.23 - 0.105 * u_softness) * shimmer * packet;
+    if (struck) {
+      float crest = sin(55.0 * contour + 16.0 * u_rippleTime - 2.0 * z + 5.0 * billows);
+      crest *= 1.0 - smoothstep(0.9, 3.0, radiansPerPixel * 55.0 / frequency);
+      light += hit * (0.055 + 0.026 * rim + (0.034 + 0.122 * rim) * crest);
+    }
+    fog = mix(fog, light, smoothstep(-0.13, 0.06, depth));
+  }
+  fog = clamp(fog + 0.02 * sin(breath - 0.3), 0.0, 1.0);
+  return lightToDisplay(lightRamp(fog) * mix(1.0, framePeak(), fog * fog));
 }
 #endif
 
@@ -1256,6 +1373,8 @@ vec3 computeGradient(vec2 uv, float time) {
   return coveGradient(uv, time);
 #elif WAVR_GRADIENT == 30
   return chamberGradient(uv, time);
+#elif WAVR_GRADIENT == 31
+  return resonanceGradient(uv, time);
 #else
 #error Unknown WAVR_GRADIENT
 #endif

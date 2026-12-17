@@ -1,0 +1,91 @@
+import type { GradientType } from "@wavr/core";
+import { times } from "./units";
+
+export type ShaderControlKey = "speed" | "scale" | "complexity" | "distortion" | "softness" | "focus" | "fill";
+type Control = { readonly key: ShaderControlKey; readonly label: string };
+
+function controls(complexity: string, distortion: string, softness = "Softness"): readonly Control[] {
+  return [
+    { key: "speed", label: "Speed" },
+    { key: "scale", label: "Scale" },
+    { key: "complexity", label: complexity },
+    { key: "distortion", label: distortion },
+    { key: "softness", label: softness },
+  ];
+}
+
+// Keep shared controls in the same positions while naming the visible result.
+const byShader: Record<GradientType, readonly Control[]> = {
+  aperture: controls("Opening width", "Haze", "Light spread"),
+  chamber: controls("Fold density", "Turbulence"),
+  cove: controls("Light pools", "Drift", "Light spread"),
+  resonance: controls("Wave frequency", "Refraction"),
+  halo: controls("Rings", "Sway", "Glow width"),
+  corona: [
+    ...controls("Ray detail", "Sway").filter(control => control.key !== "softness"),
+    { key: "focus", label: "Focus" },
+    { key: "fill", label: "Fill" },
+  ],
+  lightWall: [
+    ...controls("Panel density", "Refraction", "Light spread"),
+    { key: "focus", label: "Glass blur" },
+  ],
+  horizonGlow: controls("Star density", "Shimmer", "Glow width"),
+  lightLeak: controls("Flare strength", "Wobble"),
+  liquidChrome: controls("Ripple density", "Relief"),
+  iridescentFoil: controls("Fold density", "Relief"),
+  inkSmoke: controls("Strand density", "Curl", "Color blend"),
+  plasmaOrb: [
+    ...controls("Density", "Turbulence"),
+    { key: "fill", label: "Core intensity" },
+  ],
+  flow: controls("Ribbon density", "Turbulence"),
+  pulse: controls("Wave density", "Wobble"),
+  image: [], // Image scale and offsets belong to the source controls.
+};
+
+const clouds = byShader.resonance.filter(({ key }) => key !== "complexity");
+
+export function shaderControls(type: GradientType, sonarEnabled: boolean): readonly Control[] {
+  return type === "resonance" && !sonarEnabled ? clouds : byShader[type];
+}
+
+// Halo loops and Corona detail change only at 3 and 6. Ink smoke saturates
+// at 7. Display only distinct settings without rewriting loaded projects.
+export function complexitySlider(type: GradientType, value: number) {
+  if (type === "halo" || type === "corona") {
+    return {
+      value: value >= 6 ? 3 : value >= 3 ? 2 : 1,
+      max: 3,
+      fromSlider: (level: number) => level === 3 ? 6 : level === 2 ? 3 : 1,
+    };
+  }
+  const max = type === "inkSmoke" ? 7 : 8;
+  return { value: Math.min(value, max), max, fromSlider: (level: number) => level };
+}
+
+export function controlRange(key: ShaderControlKey, levels: number) {
+  switch (key) {
+    case "speed": return { min: 0, max: 2, step: 0.01, format: times };
+    case "scale": return { min: 0.2, max: 4, step: 0.01, format: times };
+    case "complexity": return { min: 1, max: levels, step: 1 };
+    default: return { min: 0, max: 1, step: 0.01 };
+  }
+}
+
+// Name the light under the selected handle. Intermediate stops blend
+// continuously, so their roles must survive adding or removing colors.
+export function colorRole(type: GradientType, index: number, count: number): string {
+  const last = index === count - 1;
+  if (type === "aperture") {
+    if (index === 0) return "Wall";
+    if (count === 2) return "Light";
+    if (index === 1) return "Center";
+    return last ? "Rim" : "Glow";
+  }
+  if (type === "lightWall") return index === 0 ? "Glass" : "Light";
+  if (type === "cove") return index === 0 ? "Core" : last ? "Rim" : "Light";
+  if (type === "resonance") return index === 0 ? "Shadow" : last ? "Mist" : "Cloud";
+  if (type === "chamber") return index === 0 ? "Shadow" : last ? "Reflection" : "Folds";
+  return index === 0 ? "Shadow" : last ? "Highlight" : "Midtone";
+}

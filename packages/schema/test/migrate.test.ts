@@ -129,26 +129,17 @@ describe("migrate(project-state-v1)", () => {
     expect(() => GradientConfig.parse(result.config)).not.toThrow();
   });
 
-  it("unflattens flag triples into nested groups", () => {
-    expect(result.config.noise).toEqual({ enabled: true, intensity: 0.4, scale: 1.5 });
-    expect(result.config.bloom).toEqual({ enabled: true, intensity: 0.5 });
-    expect(result.config.dither).toEqual({ enabled: true, size: 4 });
-  });
-
-  it("renames radialBlurAmount → radialBlur", () => {
-    expect(result.config.radialBlur).toBe(0.2);
+  it("reports retired flat settings instead of restoring them", () => {
+    expect(result.droppedKeys).toEqual(expect.arrayContaining(["noiseEnabled", "radialBlurAmount", "brightness"]));
+    expect(result.config).not.toHaveProperty("noise");
   });
 
   it("sets colorSpace to 'linear' on migration", () => {
     expect(result.config.colorSpace).toBe("linear");
   });
 
-  it("carries passthrough globals (brightness, saturation, vignette, chromaticAberration, hueShift)", () => {
-    expect(result.config.brightness).toBe(1.1);
-    expect(result.config.saturation).toBe(1.2);
+  it("preserves vignette", () => {
     expect(result.config.vignette).toBe(0.3);
-    expect(result.config.chromaticAberration).toBe(0.05);
-    expect(result.config.hueShift).toBe(10);
   });
 
   it("maps layers: gradientType → type (a retired one opens as lightWall), colors preserved", () => {
@@ -177,12 +168,6 @@ describe("migrate(project-state-v1)", () => {
     expect(result.droppedKeys).toContain("layers[0].textMaskContent");
   });
 
-  it("omits effect groups not present in ProjectState", () => {
-    expect(result.config.curl).toBeUndefined();
-    expect(result.config.shape3d).toBeUndefined();
-    expect(result.config.realBloom).toBeUndefined();
-  });
-
   it("is idempotent (migrate(migrate(x)).config ≡ migrate(x).config)", () => {
     const first = migrate(V1_PROJECT_STATE).config;
     const second = migrate(first).config;
@@ -204,12 +189,12 @@ describe("migrate(types-v1)", () => {
     expect(result.config.realBloom).toEqual({ enabled: true });
   });
 
-  it("preserves nested groups as-is (keys already match V2)", () => {
+  it("drops legacy nested effects", () => {
     const withNoise = migrate({
       ...V1_TYPES,
       noise: { enabled: true, intensity: 0.5, scale: 2 },
     });
-    expect(withNoise.config.noise).toEqual({ enabled: true, intensity: 0.5, scale: 2 });
+    expect(withNoise.droppedKeys).toContain("noise");
   });
 
   it("fills version and colorSpace", () => {
@@ -233,6 +218,21 @@ describe("migrate(types-v1)", () => {
 // ---------- V2 pass-through ------------------------------------------------
 
 describe("migrate(v2)", () => {
+  it("strips all 23 retired effects while preserving the original layers and finish", () => {
+    const keys = [
+      "noise", "reactionDiffusion", "bloom", "glow", "caustic",
+      "radialBlur", "curl", "liquify", "kaleidoscope", "dither",
+      "ascii", "pixelSort", "parallax", "meshDistortion", "shape3d",
+      "feedback", "brightness", "saturation", "hueShift", "chromaticAberration",
+      "blur", "ripple", "trail",
+    ];
+    const legacy = Object.fromEntries(keys.map(key => [key, { enabled: true }]));
+    const scene = { ...DEFAULT_CONFIG, grain: 0.3, realBloom: { enabled: true } };
+    const result = migrate({ ...scene, ...legacy });
+    expect(result.config).toEqual(scene);
+    expect(result.droppedKeys.sort()).toEqual(keys.sort());
+  });
+
   it("passes DEFAULT_CONFIG through unchanged", () => {
     const result = migrate(DEFAULT_CONFIG);
     expect(result.detectedShape).toBe("v2");
@@ -269,7 +269,7 @@ describe("migrate(v2)", () => {
   });
 
   it("throws via parse on a V2-tagged payload with invalid fields", () => {
-    const bad = { ...DEFAULT_CONFIG, brightness: 999 };
+    const bad = { ...DEFAULT_CONFIG, vignette: 999 };
     expect(() => migrate(bad)).toThrow();
   });
 

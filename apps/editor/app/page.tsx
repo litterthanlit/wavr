@@ -67,7 +67,7 @@ export default function LandingPage() {
             <div className="min-w-0 lg:col-span-6 lg:col-start-7">
               <LandingHero
                 preset="aperture"
-                alt="Aperture: a tall opening of light in a dark wall, pale at its edges and cornflower blue at its core"
+                alt="Aperture, a tall opening of blue and lilac light with a warm glow on a slate wall"
                 caption="Aperture, the look the editor opens on."
               />
             </div>

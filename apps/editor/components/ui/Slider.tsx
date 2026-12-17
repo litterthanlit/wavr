@@ -14,6 +14,7 @@ interface SliderProps {
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
   disabled?: boolean;
+  inline?: boolean;
   /** How the value reads, beside the track and to assistive tech (lib/units.ts). Defaults to defaultFormat. */
   format?: ValueFormat;
 }
@@ -28,7 +29,7 @@ const VALUE_KEYS = new Set(["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "
  * litt (Page Up/Down) commit inside the thumb's own keydown, so the gate has
  * to know a key is down before that.
  */
-export default function Slider({ label, value, min, max, step, onChange, onCommit, disabled, format }: SliderProps) {
+export default function Slider({ label, value, min, max, step, onChange, onCommit, disabled, format, inline }: SliderProps) {
   const [commits] = useState(createSliderCommits);
   useLayoutEffect(() => commits.sync(value, onCommit));
 
@@ -39,6 +40,7 @@ export default function Slider({ label, value, min, max, step, onChange, onCommi
   return (
     <div onKeyDownCapture={onKeyDown} onKeyUpCapture={commits.release} onBlur={commits.release}>
       <LittSlider
+        className={inline ? "shader-slider" : undefined}
         label={label}
         value={value}
         min={min}

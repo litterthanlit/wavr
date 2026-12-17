@@ -141,20 +141,6 @@ describe("GradientEngine HDR output", () => {
     expect(engine.isPresentingHdr()).toBe(true);
   });
 
-  it("carries the light above white through the feedback loop and packs the feedback target", () => {
-    const { engine, output, draws, isPack, attachments, textureFormats, feedbackLoops } = setup();
-    engine.setHdrOutput(output);
-    draws.length = 0;
-    engine.render(state({ hdrHeadroom: 2, feedbackEnabled: true }));
-    const post = draws[1];
-    const feedbackTexture = attachments.get(post.target!)!;
-    expect(textureFormats.get(feedbackTexture)).toBe("RGBA16F");
-    const packs = draws.filter(isPack);
-    expect(packs).toHaveLength(2);
-    expect(packs.every((draw) => draw.boundTextures.get(0) === feedbackTexture)).toBe(true);
-    expect(feedbackLoops).toEqual([]);
-  });
-
   it("raises the cinematic bloom's threshold with the peak, so light that much brighter glares that much brighter", () => {
     const { engine, output, draws, programOf } = setup();
     engine.setHdrOutput(output);
