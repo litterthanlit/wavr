@@ -143,6 +143,7 @@ export function WavrGradient({
         if (cancelled || !container) return;
         const overlay = mountWavrEditor(container, {
           config: configRef.current,
+          onPlayback(playing){if(playing)handleRef.current?.play();else handleRef.current?.pause()},
           visible: true,
           onChange(next) {
             setLiveConfig(next);

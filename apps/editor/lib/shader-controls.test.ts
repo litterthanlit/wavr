@@ -31,7 +31,7 @@ describe("shader controls", () => {
   it("keeps image controls separate and includes Corona's focus and fill", () => {
     expect(shaderControls("image", true)).toEqual([]);
     expect(shaderControls("corona", false).map(c => c.key))
-      .toEqual(["speed", "scale", "complexity", "distortion", "softness", "focus", "fill"]);
+      .toEqual(["speed", "scale", "complexity", "distortion", "focus", "fill"]);
   });
 
   it.each(["halo", "corona"] as const)("shows only the three visible %s levels", type => {

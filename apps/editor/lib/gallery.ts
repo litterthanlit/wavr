@@ -57,7 +57,7 @@ export interface GalleryStatus {
 
 // Compare the authored engine fields once, before Play adds its pulse override.
 function matchingRoom(edit: GradientState, rooms: GalleryRoom[]) {
-  if (edit.scene3DEnabled || edit.customGLSL || (edit.timelineEnabled && edit.keyframes.length)) return -1;
+  if (edit.customGLSL || (edit.timelineEnabled && edit.keyframes.length)) return -1;
   return rooms.findIndex(({ state }) => {
     if (edit.layers.length !== 1 || edit.layers[0].gradientType !== state.layers[0].gradientType) return false;
     return (Object.keys(state) as (keyof EngineState)[]).every(key => {

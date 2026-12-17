@@ -22,7 +22,7 @@ const byShader: Record<GradientType, readonly Control[]> = {
   resonance: controls("Wave frequency", "Refraction"),
   halo: controls("Rings", "Sway", "Glow width"),
   corona: [
-    ...controls("Ray detail", "Sway"),
+    ...controls("Ray detail", "Sway").filter(control => control.key !== "softness"),
     { key: "focus", label: "Focus" },
     { key: "fill", label: "Fill" },
   ],
@@ -35,7 +35,10 @@ const byShader: Record<GradientType, readonly Control[]> = {
   liquidChrome: controls("Ripple density", "Relief"),
   iridescentFoil: controls("Fold density", "Relief"),
   inkSmoke: controls("Strand density", "Curl", "Color blend"),
-  plasmaOrb: controls("Fold density", "Turbulence"),
+  plasmaOrb: [
+    ...controls("Density", "Turbulence"),
+    { key: "fill", label: "Core intensity" },
+  ],
   flow: controls("Ribbon density", "Turbulence"),
   pulse: controls("Wave density", "Wobble"),
   image: [], // Image scale and offsets belong to the source controls.

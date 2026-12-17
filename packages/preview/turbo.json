@@ -1,0 +1,44 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/editor/components/Instrument*.tsx",
+        "$TURBO_ROOT$/apps/editor/components/Knob.tsx",
+        "$TURBO_ROOT$/apps/editor/components/ui/GradientBar.tsx",
+        "$TURBO_ROOT$/apps/editor/app/editor/instrument.css",
+        "$TURBO_ROOT$/apps/editor/lib/{color-stops,css-color,units,shader-controls}.ts",
+        "$TURBO_ROOT$/apps/editor/lib/litt/tokens.css",
+        "$TURBO_ROOT$/apps/editor/public/presets/*.webp"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/editor/components/Instrument*.tsx",
+        "$TURBO_ROOT$/apps/editor/components/Knob.tsx",
+        "$TURBO_ROOT$/apps/editor/components/ui/GradientBar.tsx",
+        "$TURBO_ROOT$/apps/editor/app/editor/instrument.css",
+        "$TURBO_ROOT$/apps/editor/lib/{color-stops,css-color,units,shader-controls}.ts",
+        "$TURBO_ROOT$/apps/editor/lib/litt/tokens.css",
+        "$TURBO_ROOT$/apps/editor/public/presets/*.webp"
+      ]
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/editor/components/Instrument*.tsx",
+        "$TURBO_ROOT$/apps/editor/components/Knob.tsx",
+        "$TURBO_ROOT$/apps/editor/components/ui/GradientBar.tsx",
+        "$TURBO_ROOT$/apps/editor/app/editor/instrument.css",
+        "$TURBO_ROOT$/apps/editor/lib/{color-stops,css-color,units,shader-controls}.ts",
+        "$TURBO_ROOT$/apps/editor/lib/litt/tokens.css",
+        "$TURBO_ROOT$/apps/editor/public/presets/*.webp"
+      ]
+    }
+  }
+}

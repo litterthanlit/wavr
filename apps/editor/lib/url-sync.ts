@@ -541,7 +541,7 @@ function applyEncodedHash(c: UrlCodec, rawHash: string): void {
 }
 
 function applyConfig(config: GradientConfig): void {
-  const patch = configToStorePatch(config);
+  const patch = { ...configToStorePatch(config), lookId: undefined };
   applyingFromUrl = true;
   try {
     useGradientStore.getState().loadPreset(patch);

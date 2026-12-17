@@ -11,7 +11,7 @@ uniform float u_time;
 uniform vec2 u_resolution;
 uniform float u_speed;          // post: the last visible layer's, like the palette
 uniform float u_softness;
-uniform float u_fill;           // corona: how much of the frame the light fills
+uniform float u_fill;           // Corona coverage or Orb core intensity
 uniform float u_sonarEnabled;    // resonance: continuous waves and the inward click
 uniform float u_focus;          // corona: burst to curtains, light wall: clear to frosted
 uniform vec3 u_colors[8];       // the raw stops, for the light fields

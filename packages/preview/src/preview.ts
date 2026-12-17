@@ -68,6 +68,7 @@ export function mountWavrPreview(
           gradient?.update(next);
           options.onChange?.(next);
         },
+        onPlayback(playing){if(playing)gradient?.play();else gradient?.pause()},
         onApply: options.onApply,
         visible: true,
       })

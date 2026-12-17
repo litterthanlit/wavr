@@ -1,0 +1,502 @@
+.instrument {
+  --round: var(--litt-radius-pill);
+  --corner: var(--litt-radius-control);
+  --inset: max(26px, env(safe-area-inset-bottom));
+  font: 500 var(--litt-type-small-size)/1.4 var(--litt-font-sans);
+  color: var(--litt-fg);
+  color-scheme: dark;
+}
+.instrument * {
+  box-sizing: border-box;
+}
+.instrument button,
+.instrument input {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.instrument button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  border-radius: var(--corner);
+}
+.instrument button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.instrument button:focus-visible,
+.instrument a:focus-visible,
+.instrument input:focus-visible {
+  outline: 2px solid var(--litt-fg);
+  outline-offset: 2px;
+}
+.instrument button:hover:not(:disabled),
+.instrument button[aria-expanded="true"] {
+  background: var(--litt-line-strong);
+}
+.instrument .signature,
+.instrument .rail,
+.instrument .card {
+  position: fixed;
+  pointer-events: auto;
+  z-index: 5;
+}
+.signature {
+  top: 21px;
+  left: 25px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--litt-fg);
+  filter: drop-shadow(0 1px 3px var(--litt-canvas));
+}
+.signature a,
+.signature > span {
+  font-size: 21px;
+  letter-spacing: -0.06em;
+  font-weight: 600;
+  margin-right: 15px;
+  color: inherit;
+  text-decoration: none;
+}
+.signature button,
+.rail button {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.instrument .rail {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--inset);
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--round);
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: var(--litt-shadow-float);
+}
+.rail > i {
+  height: 18px;
+  width: 1px;
+  background: var(--litt-line-strong);
+  margin-inline: 5px;
+  flex: none;
+}
+.instrument .rail button {
+  border-radius: var(--round);
+}
+.rail .trigger,
+.rail .apply {
+  width: auto;
+  padding-inline: 11px;
+}
+.rail .variant,
+.instrument small {
+  color: var(--litt-fg-muted);
+}
+.rail .Colors {
+  gap: 0;
+}
+.Colors b {
+  width: 17px;
+  height: 17px;
+  border-radius: var(--round);
+  box-shadow:
+    0 0 0 1px var(--litt-surface-1),
+    inset 0 0 0 1px var(--litt-line-strong);
+}
+.Colors b + b {
+  margin-left: -6px;
+}
+.rail .Tune svg,
+.rail .Finish svg {
+  display: none;
+}
+.instrument .rail .Export,
+.instrument .apply {
+  padding: 0 16px;
+  background: var(--litt-accent);
+  color: var(--litt-accent-fg);
+  margin-left: 6px;
+}
+.instrument .rail .Export:hover:not(:disabled),
+.instrument .rail .apply:hover:not(:disabled) {
+  background: var(--litt-accent-hover);
+}
+.instrument .thumb {
+  aspect-ratio: 4/3;
+  background-size: cover;
+  background-position: center;
+  border-radius: var(--corner);
+  display: block;
+  width: 100%;
+}
+.rail .thumb {
+  width: 32px;
+}
+.instrument .card {
+  bottom: calc(var(--inset) + 64px);
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - var(--inset) - 80px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  padding: 18px;
+  --litt-glass-bg: var(--litt-glass-bg-solid);
+  box-shadow: var(--litt-shadow-float);
+}
+.instrument .card[data-panel="Pieces"] {
+  width: 462px;
+}
+.instrument .card[data-panel="Colors"] {
+  width: 280px;
+}
+.instrument .card[data-panel="Export"] {
+  width: 320px;
+}
+.instrument h2 {
+  font: 600 14px/1.35 var(--litt-font-sans);
+  margin: 0 0 14px;
+  letter-spacing: -0.02em;
+}
+.instrument hr {
+  border: 0;
+  border-top: 1px solid var(--litt-line-strong);
+  margin: 16px -18px;
+}
+.instrument .pieces,
+.instrument .looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px 10px;
+}
+.instrument .looks {
+  display: flex;
+  gap: 9px;
+}
+.instrument .pieces button,
+.instrument .looks button {
+  flex-direction: column;
+  min-width: 0;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--litt-fg-muted);
+  align-items: stretch;
+}
+.instrument .looks button {
+  width: 23%;
+}
+.instrument .pieces button > span + span,
+.instrument .dial span,
+.instrument .toggle,
+.instrument .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.instrument small,
+.instrument output,
+.instrument input.hex {
+  font: 12px var(--litt-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.instrument small {
+  display: block;
+  font-size: 11px;
+}
+.instrument button[aria-pressed="true"] {
+  color: var(--litt-fg);
+}
+.instrument button[aria-pressed="true"] .thumb {
+  outline: 2px solid var(--litt-fg);
+  outline-offset: 2px;
+}
+.instrument .line {
+  gap: 6px;
+}
+.instrument .line button {
+  padding: 7px 9px;
+  background: var(--litt-line);
+}
+.instrument .line button + button {
+  margin-left: 3px;
+}
+.instrument .line small {
+  margin-top: 5px;
+  font-family: var(--litt-font-sans);
+}
+.instrument .line button[aria-pressed] {
+  margin-top: 6px;
+  padding: 3px 7px;
+  color: var(--litt-fg-muted);
+}
+.instrument .line button[aria-pressed="true"] {
+  background: var(--litt-line-strong);
+  color: var(--litt-fg);
+}
+.instrument input.hex {
+  width: 92px;
+  border: 1px solid var(--litt-line-strong);
+  padding: 8px;
+  border-radius: var(--corner);
+}
+.instrument input[type="color"] {
+  height: 38px;
+  width: 38px;
+  cursor: pointer;
+}
+.instrument .stop-bar {
+  position: relative;
+  padding: 4px 10px 24px;
+}
+.instrument .stop-track {
+  height: 28px;
+  border-radius: var(--corner);
+  cursor: copy;
+}
+.instrument .stop-handles {
+  position: absolute;
+  inset: auto 10px 24px;
+  height: 0;
+}
+.instrument button.stop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: var(--round);
+  width: 17px;
+  height: 17px;
+  border: 2px solid var(--litt-fg);
+  touch-action: none;
+  cursor: grab;
+  box-shadow: 0 0 0 1px var(--litt-canvas);
+}
+.instrument button.stop[aria-pressed="true"] {
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  outline: 2px solid var(--litt-fg);
+  outline-offset: 1px;
+}
+.instrument .dial {
+  display: block;
+  margin-top: 12px;
+}
+.instrument .dial output {
+  color: var(--litt-fg-muted);
+}
+.instrument input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(
+      var(--litt-line-control),
+      var(--litt-line-control)
+    )
+    center/100% 1px no-repeat;
+}
+.instrument input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: var(--round);
+  background: var(--litt-fg);
+}
+.instrument input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: var(--round);
+  background: var(--litt-fg);
+}
+.instrument .toggle {
+  width: 100%;
+  height: 38px;
+}
+.toggle i {
+  display: flex;
+  align-items: center;
+  width: 30px;
+  height: 18px;
+  border-radius: var(--round);
+  background: var(--litt-line-control);
+  padding: 3px;
+}
+.toggle i:before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: var(--round);
+  background: var(--litt-fg);
+}
+.toggle[aria-checked="true"] i {
+  background: var(--litt-fg);
+  justify-content: flex-end;
+}
+.toggle[aria-checked="true"] i:before {
+  background: var(--litt-canvas);
+}
+@media (max-width: 760px) {
+  .instrument .card {
+    left: 12px !important;
+    width: calc(100vw - 24px) !important;
+    padding: 16px;
+  }
+  .instrument hr {
+    margin-inline: -16px;
+  }
+  .instrument .rail {
+    padding: 7px;
+    gap: 0;
+  }
+  .rail .variant,
+  .rail .Tune span,
+  .rail .Finish span,
+  .rail .Pieces svg {
+    display: none;
+  }
+  .rail .Tune svg,
+  .rail .Finish svg {
+    display: block;
+  }
+  .instrument .rail button {
+    width: 34px;
+    padding: 0;
+  }
+  .instrument .rail .Pieces,
+  .instrument .rail .Colors,
+  .instrument .rail .Export,
+  .instrument .rail .apply {
+    width: auto;
+    padding-inline: 7px;
+  }
+  .rail .thumb {
+    width: 25px;
+  }
+  .rail > i {
+    margin-inline: 2px;
+  }
+  .rail .Colors b {
+    width: 14px;
+    height: 14px;
+  }
+  .rail .Colors b + b {
+    margin-left: -8px;
+  }
+  .instrument .rail .Export,
+  .instrument .rail .apply {
+    font-size: 12px;
+    margin-left: 2px;
+    padding-inline: 10px;
+  }
+  .instrument .pieces,
+  .instrument .looks {
+    gap: 10px 7px;
+  }
+  .instrument .pieces button,
+  .instrument .looks button {
+    font-size: 11px;
+    letter-spacing: -0.025em;
+  }
+  .instrument .signature {
+    left: 16px;
+    top: 14px;
+  }
+}
+@media (min-width: 371px) and (max-width: 425px) {
+  .instrument .rail .Pieces {
+    max-width: 88px;
+    font-size: 12px;
+  }
+  .rail .Pieces .thumb {
+    display: none;
+  }
+  .instrument .rail .Colors {
+    padding-inline: 5px;
+  }
+  .rail .Colors b + b {
+    margin-left: -9px;
+  }
+  .rail > i {
+    margin-inline: 1px;
+  }
+}
+@media (max-width: 370px) {
+  .rail .Pieces span:nth-child(2) {
+    display: none;
+  }
+  .instrument .pieces button {
+    font-size: 10px;
+  }
+}
+
+.instrument .card[data-panel="Tune"] {
+  bottom: calc(var(--inset) + 60px);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  width: 520px;
+  padding: 12px 9px;
+  user-select: none;
+}
+.instrument .knob,
+.instrument [data-panel="Tune"] .toggle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  border-radius: var(--corner);
+}
+.instrument .knob svg {
+  width: min(46px, 100%);
+  margin-bottom: -5px;
+}
+.instrument .knob output {
+  font-size: 11px;
+}
+.instrument .knob input[type="range"] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: ns-resize;
+}
+.instrument .knob:has(:focus-visible) {
+  outline: 2px solid var(--litt-fg);
+  outline-offset: 1px;
+}
+.instrument .knob:has(:active) output {
+  color: var(--litt-fg);
+}
+.instrument [data-panel="Tune"] .toggle {
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+}
+@media (max-width: 650px) {
+  .instrument .knob,
+  .instrument [data-panel="Tune"] .toggle {
+    font-size: 11px;
+  }
+}
+@media (max-width: 355px) {
+  .instrument .card[data-panel="Tune"] { padding-inline: 4px; }
+  .instrument .knob, .instrument .knob output { font-size: 10px; }
+}

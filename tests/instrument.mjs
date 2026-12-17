@@ -1,0 +1,119 @@
+// Run against a production editor with node tests/instrument.mjs [origin].
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+const origin = process.argv[2] ?? "http://localhost:3000";
+const dir = process.env.WAVR_SHOTS ?? "test-results/instrument";
+mkdirSync(dir, { recursive: true });
+const b = await chromium.launch({
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+try {
+  const p = await b.newPage(),
+    errors = [];
+  p.setDefaultTimeout(15000);
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text().slice(0, 200));
+  });
+  const click = (name) =>
+      p.locator('.rail [aria-label="' + name + '"]').click(),
+    key = (k) => p.keyboard.press(k);
+  for (let [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await p.goto(origin + "/editor?preset=plasmaOrb");
+    await p.locator(".rail .Pieces").filter({ hasText: "Orb" }).waitFor();
+    await p.waitForTimeout(2000);
+    for (let name of ["Rest", "Pieces", "Colors", "Tune", "Finish", "Export"]) {
+      if (name != "Rest") {
+        await click(name);
+        await p.locator('[data-panel="' + name + '"]').waitFor();
+      }
+      assert.equal(
+        await p.locator("[role=dialog]").count(),
+        name === "Rest" ? 0 : 1,
+      );
+      assert.ok(
+        await p.evaluate(
+          () =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            [...document.querySelectorAll(".card,.rail")].every(
+              (e) => e.scrollWidth <= e.clientWidth,
+            ),
+        ),
+      );
+      await p.screenshot({ path: dir + "/" + width + "-" + name + ".png" });
+    }
+    await key("Escape");
+    assert.equal(await p.locator(".card").count(), 0);
+    await p.mouse.click(100, 100);
+    await key("Space");
+    await p.locator("[aria-label=Play]").waitFor();
+    await key("e");
+    await p.locator("[data-panel=Export]").waitFor();
+    await key("Escape");
+    await click("Tune");
+    async function drag(selector, delta, vertical = 0) {
+      const el = p.locator(selector).first(),
+        r = await el.boundingBox(),
+        x = r.x + r.width / 2,
+        y = r.y + r.height / 2;
+      const read = () => el.evaluate((e) => e.value || e.style.backgroundColor),
+        old = await read();
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(x + delta, y + vertical, { steps: 5 });
+      await p.mouse.up();
+      assert.notEqual(await read(), old);
+    }
+    const speed = p.locator('.knob input[aria-label="Speed"]');
+    const beforeDrag = await speed.inputValue();
+    await drag(".knob input", 0, -54);
+    assert.ok(Number(await speed.inputValue()) > Number(beforeDrag));
+    await key("Control+z");
+    assert.equal(await speed.inputValue(), beforeDrag);
+    await speed.press("ArrowRight");
+    assert.ok(Number(await speed.inputValue()) > Number(beforeDrag));
+    assert.ok(
+      (await p.locator('[data-panel="Tune"]').boundingBox()).height < 115,
+    );
+    await click("Colors");
+    await drag(".stop", 150);
+    await key("Escape");
+    await key("Tab");
+    assert.ok(await p.locator(".Tune:focus-visible").count());
+    const selected = () => p.locator(".Pieces .thumb").getAttribute("style");
+    const before = await selected();
+    await key("r");
+    const after = await selected();
+    assert.notEqual(before, after);
+    await key("Control+z");
+    assert.equal(await selected(), before);
+    await key("Control+Shift+z");
+    assert.equal(await selected(), after);
+    await click("Pieces");
+    await p.locator('.pieces [data-preset="aperture"]').click();
+    assert.equal(await p.locator(".looks button").count(), 6);
+    await p.locator(".looks [data-preset=emberCove]").click();
+    await p.mouse.click(90, 115);
+    assert.equal(await p.locator(".card").count(), 0);
+    await p.waitForFunction(() => location.hash.startsWith("#s2."));
+    await p.waitForTimeout(700);
+    await p.reload();
+    // The server renders the opening piece before hydration decodes the URL.
+    await p
+      .locator('.rail .Pieces[aria-description="Aperture / Ember"]')
+      .waitFor();
+    await click("Pieces");
+    await p
+      .locator(".looks [data-preset=emberCove][aria-pressed=true]")
+      .waitFor();
+    console.log(width, "passed");
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

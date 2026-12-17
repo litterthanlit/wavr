@@ -129,7 +129,7 @@ export interface LayerParams {
   scale: number;
   distortion: number;
   softness: number;
-  /** How much of the frame the light fills, 0..1 (corona). */
+  /** Corona coverage or Orb core intensity, 0..1. */
   fill: number;
   /** Corona convergence (burst to curtains) or Light wall glass blur (clear to frosted), 0..1. */
   focus: number;
