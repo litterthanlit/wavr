@@ -328,6 +328,7 @@ const STANDARD_RANGE: Record<string, string> = {
 
 // Pointer-free exports centre the viewpoint without shipping mouse uniforms.
 const POINTER_OFF: Record<string, string> = {
+  lightPointer: "vec3 lightPointer() { return vec3(0.0); }",
   wallLight: "vec3 wallLight(vec2 uv) { return vec3(0.0); }",
   mouseEye: "vec2 mouseEye() { return vec2(0.0); }",
 };
@@ -414,7 +415,7 @@ export function buildPortableShader(settings: PortableSettings, parts: ShaderPar
 
   // The main function: the layer program's, then the post pass's colour grade, in the engine's order.
   const main = `void main() {
-  ${pointer ? "// The pointer bends the picture around it, as in the editor.\n  vec2 uv = mouseWarp(v_uv);" : "vec2 uv = v_uv;"}
+  ${pointer ? "// Use the same pointer response as the editor.\n  vec2 uv = mouseWarp(v_uv);" : "vec2 uv = v_uv;"}
   vec3 color = clamp(${gradient}(uv, u_time * SPEED), 0.0, 1.0);
 ${hue ? "  color = rotateHue(color, HUE_SHIFT * 6.28318 / 360.0);\n" : ""}  color = adjustSaturation(color, SATURATION);
   color *= BRIGHTNESS;

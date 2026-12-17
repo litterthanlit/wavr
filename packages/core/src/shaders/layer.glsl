@@ -162,7 +162,7 @@ void main() {
     uv = projected.xy;
     shade = projected.z;
   } else {
-    // The one place the pointer reaches the gradient (mouse.glsl).
+    // Only warp the surface for styles that do not handle the pointer internally.
     uv = mouseWarp(uv);
   }
 

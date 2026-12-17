@@ -57,28 +57,29 @@ describe("mouse warp wiring", () => {
     }
   });
 
-  it("Aperture and Chamber use the gated viewpoint without a second warp", () => {
-    const eye = /^vec2 mouseEye\(\) \{([\s\S]*?)\n\}/m.exec(mouse)?.[1] ?? "";
-    expect(eye).toContain("if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
-    expect(eye).toContain("clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0)");
-    const views = ["aperture", "chamber"] as const;
+  it("uses each shader's own response without a second surface warp", () => {
     const gradients = stripComments(read("gradients.glsl"));
-    expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS.lightWall}\n#define WAVR_MOUSE_WARP mouseWarpNone`);
-    expect(gradients).toContain("wallLight(uv)");
-    expect(mouse.match(/define WAVR_MOUSE_WARP mouseWarpNone\b/g)).toHaveLength(views.length + 1);
-    expect(gradients.match(/\bmouseEye\(/g)).toHaveLength(views.length);
-    for (const type of views) {
-      expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS[type]}\n#define WAVR_MOUSE_WARP mouseWarpNone`);
-      const body = gradients.slice(gradients.indexOf(`vec3 ${type}Gradient(`));
-      expect(body.slice(0, body.indexOf("#endif"))).toContain("mouseEye()");
+    const responses = {
+      mouseEye: ["aperture", "chamber", "halo", "liquidChrome", "corona", "cove"],
+      lightPointer: ["plasmaOrb", "pulse", "horizonGlow", "lightLeak", "resonance", "flow"],
+      wallLight: ["lightWall"],
+    } as const;
+    for (const [helper, types] of Object.entries(responses)) {
+      for (const type of types) {
+        expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS[type]}\n#define WAVR_MOUSE_WARP mouseWarpNone`);
+        const body = gradients.slice(gradients.indexOf(`vec3 ${type}Gradient(`));
+        expect(body.slice(0, body.indexOf("#endif")), type).toContain(helper + "(");
+      }
     }
+    expect(mouse).toContain("if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
+    expect(mouse).toContain("clamp(u_mouseReact * u_mousePresence, 0.0, 1.0)");
   });
 
   it("measures in aspect-correct space", () => {
     expect(mouse).toContain("vec2(u_resolution.x / u_resolution.y, 1.0)");
   });
 
-  it("the old in-gradient displacement functions are gone; mouseWarp is the only way in", () => {
+  it("does not reintroduce the old displacement functions", () => {
     expect(mouse).not.toMatch(/\b(fluid|vortex|magnet|gravity)Displace\b|\brippleEffect\b/);
   });
 

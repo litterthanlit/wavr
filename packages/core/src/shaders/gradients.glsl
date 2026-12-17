@@ -86,7 +86,7 @@ vec3 liquidChromeGradient(vec2 uv, float time) {
   vec2 g = vec2(hx1 - hx0, hy1 - hy0) / (2.0 * e);
   float relief = 0.8 + 0.8 * u_distortion;
   vec3 n = normalize(vec3(-g * relief, 1.0));
-  vec3 v = vec3(0.0, 0.0, 1.0);
+  vec3 v = normalize(vec3(0.42 * mouseEye(), 1.0));
   vec3 r = reflect(-v, n);
   float s = chromeEnv(r);
   vec3 col = getGradientColor(s);
@@ -221,6 +221,9 @@ vec3 horizonGlowGradient(vec2 uv, float time) {
 
   // Where the sun sits on the limb: drifts slowly, never jumps.
   float s0 = 0.22 + 0.24 * sin(time * 0.23) + 0.06 * sin(time * 0.61 + 1.3);
+  // Guide the sun along the limb. Height changes the reach of its glow.
+  vec3 hand = lightPointer();
+  s0 = mix(s0, hand.x, 0.78 * hand.z);
   float along = (s - s0) / 0.85;
   float lit = exp(-along * along);                  // 1 at the bright spot
   float wide0 = exp(-pow(along * 0.5, 2.0));
@@ -236,6 +239,7 @@ vec3 horizonGlowGradient(vec2 uv, float time) {
 
   // Atmospheric scattering: a tight inner layer, a mid one, a broad faint one.
   float spread = mix(0.85, 1.2, clamp(u_softness, 0.0, 1.0));
+  spread *= 1.0 + hand.y * hand.z;
   float inner = exp(-hgt / (0.016 * spread));
   float mid = exp(-hgt / (0.072 * spread));
   float outer = exp(-hgt / (0.26 * spread));
@@ -318,6 +322,12 @@ vec3 lightLeakGradient(vec2 uv, float time) {
   float lift = 0.24 * cos(time * 1.17 + 0.73) + 0.087 * sin(time * 0.82 + 0.15);
   float pulse = 0.5 + 0.5 * sin(1.72 * time + 0.45 * sin(time * 1.03));
   float exposure = smoothstep(0.06, 0.96, 0.40 * sweep + 0.60 * pulse);
+
+  // Pull the burn in from the edge and lift it with the pointer.
+  vec3 hand = lightPointer();
+  lift = mix(lift, hand.y, hand.z * 0.84);
+  sweep = mix(sweep, clamp(0.94 - hand.x / edge, 0.0, 1.0), hand.z * 0.74);
+  exposure += 0.28 * hand.z * (1.0 - exposure);
 
   // The film bows slightly. Finer variations travel with the fold.
   float wobble = 0.018 + 0.12 * u_distortion;
@@ -523,10 +533,16 @@ vec3 plasmaOrbGradient(vec2 uv, float time) {
     float pulse = 0.5 + 0.5 * sin(2.7 * time + eddy);
     float field = plasmaFold(vec3(n.yx, n.z - 1.0), 0.41 * time) + 0.12 * filament;
     float core = exp(-5.2 * r * r);
+    // Draw the current beneath the glass without distorting its silhouette.
+    vec3 hand = lightPointer();
+    vec2 delta = (centeredUV(uv) - hand.xy) / radius;
+    float charge = hand.z * exp(-4.2 * dot(delta, delta));
+    field *= 1.0 - 0.89 * charge;
+    core += 1.45 * charge * n.z;
     float arc = exp(-abs(field) / (0.015 + 0.15 * width + px));
     float current = exp(-abs(field + 0.21 * eddy) / width);
     volume += mix(cold, warm, 0.28) * current * (0.37 + core);
-    volume += hot * arc * n.z * (0.64 + pulse);
+    volume += hot * arc * n.z * (0.64 + pulse + charge);
     volume += mix(cold, hot, 0.39) * core * (0.69 + pulse) * (0.32 + front + back + current);
 
     volume += tint * (0.022 + 0.89 * rim + 0.13 * r * r * r * r);
@@ -554,6 +570,10 @@ vec3 flowGradient(vec2 uv, float time) {
   vec2 p = centeredUV(uv) / u_scale;
   // The current's heading bends across the frame, and the bends drift.
   float bend = 0.18 * sin(p.x * 1.4 - time * 0.13) + 0.1 * sin(p.x * 0.6 + time * 0.08 + 2.0);
+  // Lift a length of ribbon along the current.
+  vec3 hand = lightPointer();
+  vec2 d = (centeredUV(uv) - hand.xy) * vec2(1.7, 4.0);
+  bend += hand.z * (0.16 * d.y - 0.092) * exp(-dot(d, d)) / u_scale;
   vec2 q = vec2((p.x - time * 0.1) * 0.55, p.y + bend);
   float amt = 0.2 + 0.55 * u_distortion;
   vec2 w1 = vec2(snoise(q * 1.1 + vec2(0.0, time * 0.04)),
@@ -599,6 +619,8 @@ float pulseBeat(float x, float a) {
 vec3 pulseGradient(vec2 uv, float time) {
   vec2 p = centeredUV(uv);
   vec2 c = vec2(0.07 * sin(time * 0.13), 0.05 * cos(time * 0.11 + 1.0));
+  vec3 hand = lightPointer();
+  c = mix(c, hand.xy, hand.z * 0.84);
   // In reaches: the light has faded to 1/e one reach out.
   vec2 d = (p - c) / (0.42 * u_scale);
   float wob = 0.1 + 0.4 * u_distortion;
@@ -761,6 +783,7 @@ vec3 haloGradient(vec2 uv, float time) {
   float soft = clamp(u_softness, 0.0, 1.0);
   float wobble = 0.15 + 0.85 * clamp(u_distortion, 0.0, 1.0);
   float a = 0.31 * u_scale;
+  vec2 tilt = mouseEye();
   int loops = 1 + int(u_complexity >= 3.0) + int(u_complexity >= 6.0);
 
   vec3 col = lightRamp(0.0);
@@ -778,10 +801,10 @@ vec3 haloGradient(vec2 uv, float time) {
     if (i >= loops) break;
     float fi = float(i);
     // Echo loops: higher up, more open, tilted, softer and fainter.
-    float tiltAngle = 0.06 * fi * sin(time * 0.13 + fi);
+    float tiltAngle = 0.38 * tilt.x + 0.06 * fi * sin(time * 0.13 + fi);
     mat2 rot = mat2(cos(tiltAngle), sin(tiltAngle), -sin(tiltAngle), cos(tiltAngle));
     vec2 lp = rot * (p - vec2(0.0, 0.06 * fi));
-    float cosTilt = (0.34 + 0.05 * sin(time * 0.19 + fi * 2.0)) * (1.0 + 0.3 * fi);
+    float cosTilt = (0.34 + 0.23 * tilt.y + 0.05 * sin(time * 0.19 + fi * 2.0)) * (1.0 + 0.3 * fi);
     vec3 core;
     vec3 glow;
     vec3 l = haloLoop(lp, a * (1.0 + 0.05 * fi), cosTilt, time + fi * 7.0, soft, wobble, 1.0 + 2.0 * fi, px, core, glow);
@@ -845,6 +868,10 @@ vec3 coronaGradient(vec2 uv, float time) {
   // there is smooth. The waist runs from 0.03 to 0.48 canvas heights, 0.12 at
   // the default focus.
   float k = 0.03 * exp2(4.0 * clamp(u_focus, 0.0, 1.0));
+  // Fan the streamers about the waist, leaving the central eye anchored.
+  vec2 fan = mouseEye();
+  k *= exp2(0.82 * fan.y);
+  p.x -= fan.x * p.y * 0.64;
   float sy = asinh(p.y / k);
   float s = sqrt(sy * sy + 0.3);
   float u = atan(p.x, sqrt(p.y * p.y + k * k));
@@ -1079,6 +1106,9 @@ vec3 coveGradient(vec2 uv, float time) {
   float reach = unit * mix(0.08, 0.42, soft)
               * (1.0 + 0.06 * sin(time * 0.21))
               * (1.0 + 0.45 * wander * n1);
+  // Light spills farther inward from the edge nearest the hand.
+  vec2 lean = mouseEye();
+  reach *= exp(0.78 * dot(clamp(p / halfSize, -1.0, 1.0), lean));
   float body = coveLight(p, halfSize, reach) * exp(0.35 * wander * n2);
   float lip = coveLight(p, halfSize, 0.38 * reach) * exp(0.9 * wander * n2);
 
@@ -1210,6 +1240,10 @@ vec3 resonanceGradient(vec2 uv, float time) {
   float scale = u_scale / sqrt(max(0.65, u_resolution.x / u_resolution.y));
   vec2 p = centeredUV(uv) * scale;
   vec2 lightAt = 0.048 * vec2(cos(0.32 * time), sin(0.32 * time)) - vec2(0.09, 0.0);
+  // Nearby cloud banks part more than the clouds in the distance.
+  vec3 hand = lightPointer();
+  vec2 fromHand = p - scale * hand.xy;
+  float lift = hand.z * exp(-9.0 * dot(fromHand, fromHand));
   float lightDistance = length(p - lightAt);
   vec2 flow = vec2(snoise(p * 2.2 + 0.085 * time), snoise(p * 1.5 - 0.055 * time + 2.7));
 
@@ -1246,6 +1280,7 @@ vec3 resonanceGradient(vec2 uv, float time) {
     float magnification = (1.89 - 0.517 * z) * (1.0 - (0.052 + 0.026 * z) * swell);
     vec2 drift = vec2(0.026 - 0.034 * z, 0.036 - 0.012 * z) * time;
     vec2 sampleAt = magnification * p + drift + z * (vec2(7.5, 3.2) + 0.006 * flow.yx);
+    sampleAt -= fromHand * lift * (0.06 + 0.22 * z);
     float relief, ridge;
     float billows = resonanceBank(sampleAt, time, relief, ridge);
     float fold = 0.23 * sin(dot(p, vec2(2.4, 5.2)) + 2.23 * z + 0.22 * sin(0.5 * time));
@@ -1269,6 +1304,7 @@ vec3 resonanceGradient(vec2 uv, float time) {
     // The local density bends the wave crests. A thick foreground cloud
     // can hide an echo in the next bank, even when both are moving.
     float shimmer = sin(echo + 9.0 * billows) * rim * (0.54 + 0.44 * relief);
+    light += lift * (0.095 + 0.14 * rim);
     light += 0.025 * pressure + (0.23 - 0.105 * u_softness) * shimmer * packet;
     if (struck) {
       float crest = sin(55.0 * contour + 16.0 * u_rippleTime - 2.0 * z + 5.0 * billows);

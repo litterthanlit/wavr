@@ -141,9 +141,9 @@ describe("export helpers", () => {
 
     it("the usage notes say what the pointer needs from the page", () => {
       for (const make of [exportReactComponent, exportWebComponent, exportStandalonePlayer]) {
-        expect(make(withPointer), make.name).toContain("bends around the pointer");
+        expect(make(withPointer), make.name).toContain("responds to the pointer");
         expect(make(withPointer), make.name).toContain("pointer-events: none");
-        expect(make(without), make.name).not.toContain("bends around the pointer");
+        expect(make(without), make.name).not.toContain("responds to the pointer");
       }
     });
   });

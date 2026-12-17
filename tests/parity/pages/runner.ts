@@ -17,6 +17,7 @@ import { GradientEngine, resolveConfig, GRADIENT_TYPES, createGradient, type Gra
 
 declare global {
   interface Window {
+    __wavrPointer: (configs: GradientConfig[]) => { changed: boolean; disabled: boolean; restored: boolean }[];
     __wavrReady: Promise<void>;
     __wavrSonar: () => { early: number; late: number; settled: boolean; quiet: boolean; toggled: boolean };
     __wavrRoom: (config: GradientConfig, width: number, height: number) =>
@@ -209,6 +210,31 @@ window.__wavrSonar = () => {
     const late = distance();
     engine.advancePointer(0.7);
     return { early, late, quiet, settled: same(base, engine.capturePixels(on)), toggled: !same(base, clouds) };
+  } finally {
+    engine.destroy();
+  }
+};
+
+// Compare at a fixed clock so only the pointer can change the frame.
+window.__wavrPointer = (configs) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 224;
+  canvas.height = 160;
+  const engine = new GradientEngine(canvas);
+  try {
+    engine.setElapsedTime(2.4);
+    return configs.map(config => {
+      const state = resolveConfig({ ...config, grain: 0, mouseReact: 0.5 });
+      const base = engine.capturePixels(state);
+      const same = (pixels: Uint8Array) => pixels.every((v, i) => v === base[i]);
+      engine.setMouse(0.63, 0.61);
+      engine.settlePointer();
+      const changed = !same(engine.capturePixels(state));
+      const disabled = same(engine.capturePixels({ ...state, mouseReact: 0 }));
+      engine.setPointerActive(false);
+      engine.settlePointer();
+      return { changed, disabled, restored: same(engine.capturePixels(state)) };
+    });
   } finally {
     engine.destroy();
   }
