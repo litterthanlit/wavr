@@ -119,7 +119,7 @@
 .Colors b + b {
   margin-left: -6px;
 }
-.rail .Motion svg,
+.rail .Tune svg,
 .rail .Finish svg {
   display: none;
 }
@@ -363,12 +363,12 @@
     gap: 0;
   }
   .rail .variant,
-  .rail .Motion span,
+  .rail .Tune span,
   .rail .Finish span,
   .rail .Pieces svg {
     display: none;
   }
-  .rail .Motion svg,
+  .rail .Tune svg,
   .rail .Finish svg {
     display: block;
   }
@@ -416,6 +416,24 @@
     top: 14px;
   }
 }
+@media (min-width: 371px) and (max-width: 425px) {
+  .instrument .rail .Pieces {
+    max-width: 88px;
+    font-size: 12px;
+  }
+  .rail .Pieces .thumb {
+    display: none;
+  }
+  .instrument .rail .Colors {
+    padding-inline: 5px;
+  }
+  .rail .Colors b + b {
+    margin-left: -9px;
+  }
+  .rail > i {
+    margin-inline: 1px;
+  }
+}
 @media (max-width: 370px) {
   .rail .Pieces span:nth-child(2) {
     display: none;
@@ -423,4 +441,22 @@
   .instrument .pieces button {
     font-size: 10px;
   }
+}
+
+/* Keep the active slider under the pointer while revealing the canvas. */
+.instrument [data-panel="Tune"]::before,
+.instrument [data-panel="Tune"] > * {
+  transition: opacity var(--litt-dur-instant) ease-out;
+}
+.instrument [data-panel="Tune"]:has(input:active) {
+  box-shadow: none;
+}
+.instrument [data-panel="Tune"]:has(input:active)::before,
+.instrument [data-panel="Tune"]:has(input:active) > :not(:has(input:active)) {
+  opacity: 0;
+}
+.instrument [data-panel="Tune"] .dial:has(input:active) {
+  background: var(--litt-glass-bg-solid);
+  box-shadow: 0 0 0 10px var(--litt-glass-bg-solid);
+  border-radius: var(--litt-radius-control);
 }

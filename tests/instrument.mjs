@@ -31,7 +31,7 @@ try {
       "Rest",
       "Pieces",
       "Colors",
-      "Motion",
+      "Tune",
       "Finish",
       "Export",
     ]) {
@@ -62,7 +62,7 @@ try {
     await key("e");
     await p.locator("[data-panel=Export]").waitFor();
     await key("Escape");
-    await click("Motion");
+    await click("Tune");
     async function drag(selector, delta) {
       const el = p.locator(selector).first(),
         r = await el.boundingBox(),
@@ -81,7 +81,7 @@ try {
     await drag(".stop", 150);
     await key("Escape");
     await key("Tab");
-    assert.ok(await p.locator(".Motion:focus-visible").count());
+    assert.ok(await p.locator(".Tune:focus-visible").count());
     const selected = () => p.locator(".Pieces .thumb").getAttribute("style");
     const before = await selected();
     await key("r");
@@ -100,6 +100,8 @@ try {
     await p.waitForFunction(() => location.hash.startsWith("#s2."));
     await p.waitForTimeout(700);
     await p.reload();
+    // The server renders the opening piece before hydration decodes the URL.
+    await p.locator('.rail .Pieces[aria-description="Aperture / Ember"]').waitFor();
     await click("Pieces");
     await p.locator('.looks [data-preset=emberCove][aria-pressed=true]').waitFor();
     console.log(width, "passed");

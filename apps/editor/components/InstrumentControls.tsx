@@ -1,3 +1,10 @@
+import {
+  complexitySlider,
+  controlRange,
+  shaderControls,
+  type ShaderControlKey,
+} from "../lib/shader-controls";
+import { defaultFormat } from "../lib/units";
 import { useState } from "react";
 import type { ColorProfile, LayerParams } from "@wavr/core";
 import { PIECES, findLook, type PresetEntry } from "@wavr/core/presets";
@@ -12,14 +19,7 @@ import {
 
 type Controls = Pick<
   LayerParams,
-  | "speed"
-  | "scale"
-  | "softness"
-  | "focus"
-  | "fill"
-  | "colors"
-  | "sonarEnabled"
-  | "gradientType"
+  ShaderControlKey | "colors" | "sonarEnabled" | "gradientType"
 > & {
   mouseReact: number;
   grain: number;
@@ -194,36 +194,41 @@ export function Dials({
   commit,
   finish,
 }: Model & { finish: boolean }) {
+  const levels = complexitySlider(s.gradientType, s.complexity);
   function slider(
     label: string,
-    key:
-      | "speed"
-      | "scale"
-      | "softness"
-      | "focus"
-      | "fill"
-      | "grain"
-      | "mouseReact",
-    max = 1,
-    min = 0,
+    key: ShaderControlKey | "grain" | "mouseReact",
   ) {
+    const range =
+      key === "grain" || key === "mouseReact"
+        ? { min: 0.01, max: 1, step: 0.01 }
+        : controlRange(key, levels.max);
+    const { min, max, step } = range;
+    const value = key === "complexity" ? levels.value : s[key];
+    const format = range.format ?? defaultFormat(min, max, step);
     return (
-      <label className="dial">
+      <label className="dial" key={key}>
         <span>
           {label}
-          <output>{s[key].toFixed(2)}</output>
+          <output>{format(value)}</output>
         </span>
         <input
           aria-label={label}
+          aria-valuetext={format(value)}
           type="range"
           min={min}
           max={max}
-          step=".01"
-          value={s[key]}
-          onChange={(e) =>
-            change({ [key]: Number(e.currentTarget.value) }, true)
-          }
+          step={step}
+          value={value}
+          onChange={(e) => {
+            const next = Number(e.currentTarget.value);
+            change(
+              { [key]: key === "complexity" ? levels.fromSlider(next) : next },
+              true,
+            );
+          }}
           onPointerUp={commit}
+          onPointerCancel={commit}
           onKeyUp={commit}
           onBlur={commit}
         />
@@ -252,26 +257,23 @@ export function Dials({
       {toggle("Grain", s.grain > 0, () =>
         change({ grain: s.grain ? 0 : 0.04 }),
       )}
-      {s.grain > 0 && slider("Amount", "grain", 1, 0.01)}
+      {s.grain > 0 && slider("Amount", "grain")}
       {toggle("Pointer", s.mouseReact > 0, () =>
         change({ mouseReact: s.mouseReact ? 0 : 0.5 }),
       )}
-      {s.mouseReact > 0 && slider("Strength", "mouseReact", 1, 0.01)}
-      {s.hdrHeadroom > 0 && <small>HDR · +{s.hdrHeadroom} {s.hdrHeadroom === 1 ? "stop" : "stops"}</small>}
+      {s.mouseReact > 0 && slider("Strength", "mouseReact")}
+      {s.hdrHeadroom > 0 && (
+        <small>
+          HDR · +{s.hdrHeadroom} {s.hdrHeadroom === 1 ? "stop" : "stops"}
+        </small>
+      )}
     </>
   ) : (
     <>
-      <h2>Motion</h2>
-      {slider("Speed", "speed", 2)}
-      {slider("Scale", "scale", 4, 0.2)}
-      {slider("Softness", "softness")}
-      {s.gradientType === "corona" && (
-        <>
-          {slider("Focus", "focus")}
-          {slider("Fill", "fill")}
-        </>
+      <h2>Tune · {PIECES.find((p) => p.looks.includes(selection(s)))?.name}</h2>
+      {shaderControls(s.gradientType, s.sonarEnabled !== false).map(
+        ({ key, label }) => slider(label, key),
       )}
-      {s.gradientType === "lightWall" && slider("Glass blur", "focus")}
       {s.gradientType === "resonance" &&
         toggle("Sonar", s.sonarEnabled !== false, () =>
           change({ sonarEnabled: s.sonarEnabled === false }),

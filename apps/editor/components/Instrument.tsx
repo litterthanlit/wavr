@@ -23,7 +23,7 @@ const paths = {
   Randomize:
     "M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-3-3 3 3-3 3",
   Pieces: "m6 9 6 6 6-6",
-  Motion: "M2 12h4l3-8 5 16 3-8h5",
+  Tune: "M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4",
   Finish: "M4 8h16M4 16h16M9 5v6m6 2v6",
 };
 function icon(name: keyof typeof paths) {
@@ -43,7 +43,7 @@ function icon(name: keyof typeof paths) {
     </svg>
   );
 }
-type Panel = "Pieces" | "Colors" | "Motion" | "Finish" | "Export";
+type Panel = "Pieces" | "Colors" | "Tune" | "Finish" | "Export";
 type Props = Model & {
   brand?: ReactNode;
   playing: boolean;
@@ -208,10 +208,10 @@ export default function Instrument(props: Props) {
         )}
         <i />
         {trigger(
-          "Motion",
+          "Tune",
           <>
-            <span>Motion</span>
-            {icon("Motion")}
+            <span>Tune</span>
+            {icon("Tune")}
           </>,
         )}
         {trigger(

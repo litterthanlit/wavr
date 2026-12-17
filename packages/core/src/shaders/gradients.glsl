@@ -539,10 +539,14 @@ vec3 plasmaOrbGradient(vec2 uv, float time) {
     float charge = hand.z * exp(-4.2 * dot(delta, delta));
     field *= 1.0 - 0.89 * charge;
     core += 1.45 * charge * n.z;
+    // Orb uses fill as core exposure. At the curated midpoint the gain is 1.
+    // Only the inner sheet changes, leaving the glass and silhouette intact.
+    float energy = exp2(5.0 * (clamp(u_fill, 0.0, 1.0) - 0.5));
+    core *= energy;
     float arc = exp(-abs(field) / (0.015 + 0.15 * width + px));
     float current = exp(-abs(field + 0.21 * eddy) / width);
     volume += mix(cold, warm, 0.28) * current * (0.37 + core);
-    volume += hot * arc * n.z * (0.64 + pulse + charge);
+    volume += hot * arc * n.z * (0.64 + pulse + charge) * mix(1.0, energy, n.z);
     volume += mix(cold, hot, 0.39) * core * (0.69 + pulse) * (0.32 + front + back + current);
 
     volume += tint * (0.022 + 0.89 * rim + 0.13 * r * r * r * r);

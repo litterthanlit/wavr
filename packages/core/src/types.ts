@@ -11,6 +11,7 @@ export interface LayerConfig {
   scale?: number;
   distortion?: number;
   softness?: number;
+  /** Corona coverage or Orb core intensity, 0..1 (default 0.5). */
   fill?: number;
   /** Corona convergence or Light wall glass blur, 0..1 (default 0.5). */
   focus?: number;
