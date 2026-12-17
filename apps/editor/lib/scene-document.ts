@@ -1,15 +1,10 @@
 import {
-  compileRenderPlan,
   GradientConfig,
-  getEffectDefinition,
   WavrSceneDocument,
   gradientConfigFromSceneDocument,
   parseSceneDocument,
   sceneDocumentFromGradientConfig,
-  type CompatibilityWarning,
-  type EffectId,
   type SceneDocumentFromConfigOptions,
-  type SceneCost,
   type WavrSceneDocumentValue,
 } from "@wavr/schema";
 import type { GradientState } from "./store";
@@ -19,19 +14,6 @@ import { configToStorePatch, storeToConfig } from "./url-sync";
 export type StoreToSceneDocumentOptions = Omit<SceneDocumentFromConfigOptions, "performanceProfile"> & {
   performanceProfile?: SceneDocumentFromConfigOptions["performanceProfile"];
 };
-
-export interface RuntimeEmbedActiveEffect {
-  id: EffectId;
-  label: string;
-}
-
-export interface RuntimeEmbedFidelityReport {
-  passCount: number;
-  resourceCount: number;
-  activeEffects: RuntimeEmbedActiveEffect[];
-  estimatedCost: SceneCost;
-  compatibilityWarnings: CompatibilityWarning[];
-}
 
 export type SceneDocumentImportErrorCode = "invalid-json" | "invalid-schema";
 
@@ -197,33 +179,5 @@ export function importSceneDocumentJson(json: string): SceneDocumentImportResult
   return {
     document,
     patch: sceneDocumentToStorePatch(document),
-  };
-}
-
-function activeEffectsForReport(document: WavrSceneDocumentValue): RuntimeEmbedActiveEffect[] {
-  return document.postEffects.flatMap((effect) => {
-    if (!effect.enabled) return [];
-    try {
-      const definition = getEffectDefinition(effect.type as EffectId);
-      return [{ id: definition.id, label: definition.label }];
-    } catch {
-      return [];
-    }
-  });
-}
-
-export function getRuntimeEmbedFidelityReport(
-  state: GradientState,
-  options: StoreToSceneDocumentOptions = {},
-): RuntimeEmbedFidelityReport {
-  const document = storeToSceneDocument(state, options);
-  const renderPlan = compileRenderPlan(document);
-
-  return {
-    passCount: renderPlan.passes.length,
-    resourceCount: renderPlan.resources.length,
-    activeEffects: activeEffectsForReport(document),
-    estimatedCost: renderPlan.estimatedCost,
-    compatibilityWarnings: renderPlan.compatibilityWarnings,
   };
 }

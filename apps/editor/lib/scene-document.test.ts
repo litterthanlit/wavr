@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLayer } from "@wavr/core";
 import { WavrSceneDocument } from "@wavr/schema";
-import { DEFAULT_SCENE_3D_STATE, cloneScene3D } from "./scene3d";
 import {
-  getRuntimeEmbedFidelityReport,
   importSceneDocumentJson,
   SceneDocumentImportError,
   sceneDocumentToJson,
@@ -90,8 +88,6 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
     meshDisplacement: 0.3,
     meshFrequency: 2,
     meshSpeed: 0.5,
-    scene3DEnabled: false,
-    scene3D: cloneScene3D(DEFAULT_SCENE_3D_STATE),
     gradientType: layer.gradientType,
     speed: layer.speed,
     complexity: layer.complexity,
@@ -121,14 +117,6 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
     toggleLayerVisibility: () => {},
     moveLayer: () => {},
     setLayerImage: () => {},
-    setScene3D: () => {},
-    addSceneObject: () => {},
-    updateSceneObject: () => {},
-    removeSceneObject: () => {},
-    selectSceneObject: () => {},
-    addParticleField: () => {},
-    updateParticleField: () => {},
-    removeParticleField: () => {},
     toggleTimeline: () => {},
     addKeyframe: () => {},
     removeKeyframe: () => {},
@@ -364,45 +352,5 @@ describe("editor scene document adapter", () => {
         { time: 6, layers: { 0: { distortion: 0.55 } }, params: { hueShift: -20 } },
       ],
     });
-  });
-
-  it("summarizes render-plan fidelity for runtime embeds", () => {
-    const report = getRuntimeEmbedFidelityReport(minimalState({
-      debandEnabled: false,
-    }));
-
-    expect(report).toMatchObject({
-      passCount: 2,
-      resourceCount: 1,
-      activeEffects: [],
-      compatibilityWarnings: [],
-      estimatedCost: {
-        drawPasses: 2,
-        resourceCount: 1,
-        fullResolutionPasses: 2,
-        activeEffects: 0,
-      },
-    });
-  });
-
-  it("surfaces render-plan compatibility warnings for real bloom with feedback", () => {
-    const report = getRuntimeEmbedFidelityReport(minimalState({
-      feedbackEnabled: true,
-      realBloomEnabled: true,
-      debandEnabled: false,
-    }));
-
-    expect(report.activeEffects).toEqual([
-      { id: "feedback", label: "Feedback" },
-      { id: "realBloom", label: "Real Bloom" },
-    ]);
-    expect(report.compatibilityWarnings).toEqual([
-      expect.objectContaining({
-        code: "real-bloom-feedback-disabled",
-        severity: "warning",
-        message: "Real bloom is skipped while feedback is active in the current renderer.",
-        effectId: "realBloom",
-      }),
-    ]);
   });
 });

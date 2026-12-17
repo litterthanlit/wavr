@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColorProfile } from "@wavr/core";
-import { cssColor } from "@/lib/css-color";
+import { cssColor } from "../../lib/css-color";
 import {
   MAX_STOPS,
   MIN_STOPS,
@@ -13,7 +13,7 @@ import {
   nearestSlot,
   stopPosition,
   type Rgb,
-} from "@/lib/color-stops";
+} from "../../lib/color-stops";
 
 interface GradientBarProps {
   colors: Rgb[];
@@ -147,18 +147,13 @@ export default function GradientBar({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="relative px-2 pt-1 pb-3">
-        <div
-          ref={trackRef}
-          className={`relative h-litt-control-sm rounded-litt-control shadow-[inset_0_0_0_1px_var(--litt-line)] ${
-            colors.length < MAX_STOPS ? "cursor-copy" : ""
-          }`}
-          style={{ background }}
+    <div className="stop-bar">
+      <div>
+        <div ref={trackRef} className="stop-track" style={{ background }}
           onPointerDown={onTrackPointerDown}
           aria-hidden="true"
         />
-        <div role="group" aria-label="Color stops" className="absolute inset-x-2 bottom-3 h-0">
+        <div role="group" aria-label="Color stops" className="stop-handles">
           {shown.map((color, i) => {
             const isSelected = i === shownSelected;
             return (
@@ -180,10 +175,7 @@ export default function GradientBar({
                 onFocus={() => {
                   if (!drag && i !== selected) onSelect(i);
                 }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-litt-pill border-2 border-white touch-none
-                  shadow-(--litt-cap-lift) cursor-grab active:cursor-grabbing
-                  transition-[left,width,height] duration-(--litt-dur-responsive) ease-litt-responsive
-                  ${isSelected ? "size-5 ring-2 ring-litt-fg z-10" : "size-4"}`}
+                className="stop"
                 style={{ left: `${stopPosition(i, count) * 100}%`, backgroundColor: cssColor(color, colorProfile) }}
               />
             );

@@ -50,3 +50,38 @@ export const PRESET_CATALOG: PresetEntry[] = [
   { id: "lightLeak", name: "Light leak", category: "light", config: light.lightLeak },
   { id: "violetLeak", name: "Violet leak", category: "light", config: light.violetLeak },
 ];
+
+/** Stable preset IDs keep existing links working across collection changes. */
+function piece(name: string, variants: Record<string, string>) {
+  return { name, looks: Object.entries(variants).map(([id, label]) => {
+    const preset = PRESET_CATALOG.find(entry => entry.id === id);
+    if (!preset) throw new Error("Unknown Wavr look " + id);
+    return { ...preset, label };
+  }) };
+}
+
+export const PIECES = [
+  piece("Orb", { plasmaOrb: "Original", limeOrb: "Lime" }),
+  piece("Resonance", { resonance: "Original" }),
+  piece("Light wall", { lightWall: "Original", lagoonWall: "Lagoon" }),
+  piece("Light leak", { lightLeak: "Original", violetLeak: "Violet" }),
+  piece("Aperture", { aperture: "Aperture", cobaltAperture: "Cobalt", duskAperture: "Dusk", ganzfeld: "Ganzfeld", cove: "Cove", emberCove: "Ember" }),
+  piece("Chamber", { chamber: "Original", skyChamber: "Sky" }),
+  piece("Liquid", { liquidChrome: "Chrome", goldChrome: "Gold", iridescentFoil: "Iridescent", midnightFoil: "Midnight" }),
+  piece("Ink smoke", { inkSmoke: "Original", roseSmoke: "Rose" }),
+  piece("Flow", { flow: "Original" }),
+  piece("Halo", { halo: "Original", iceHalo: "Ice" }),
+  piece("Corona", { corona: "Original", iceVeil: "Ice veil" }),
+  piece("Horizon", { horizonGlow: "Original", iceHorizon: "Ice" }),
+  piece("Pulse", { pulse: "Original" }),
+];
+
+export const LOOKS = PIECES.flatMap(piece => piece.looks);
+
+export function findLook(type: string, colors: number[][], id?: string) {
+  const options = LOOKS.filter(item => item.config.layers[0].type === type);
+  return options.find(item => item.id === id) ?? options.find(item => {
+    const palette = item.config.layers[0].colors;
+    return palette.length === colors.length && palette.every((c,i) => c.every((v,j) => Math.abs(v-colors[i][j]) < 0.0001));
+  }) ?? options[0] ?? LOOKS[0];
+}
