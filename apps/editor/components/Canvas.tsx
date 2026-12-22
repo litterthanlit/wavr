@@ -5,6 +5,7 @@ import { GradientEngine, attachPointer } from "@wavr/core";
 import { attachHdrOutput } from "@/lib/attach-hdr-output";
 import { useGradientStore } from "@/lib/store";
 import { getEditorPerformanceSettings } from "@/lib/performance-settings";
+import { createArrivals } from "@/lib/arrival";
 import { applyEnginePerformanceSettings, createFrameSource } from "@/lib/frame-state";
 import { createTextMaskSync } from "@/lib/text-mask";
 import { setHdrStatus } from "@/lib/hdr-status";
@@ -15,6 +16,7 @@ interface CanvasProps {
 }
 
 export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hdrCanvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GradientEngine | null>(null);
@@ -83,7 +85,14 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
     };
 
     const frames = createFrameSource(useGradientStore.getState);
-    const getFrameState = () => frames.sample(performance.now());
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const arrive = createArrivals(engine, () => reducedMotion.matches);
+    const getFrameState = () => {
+      const now = performance.now();
+      const frame = arrive(frames.sample(now), now);
+      if (engine.isReady(frame)) stageRef.current?.setAttribute("data-arrived", "");
+      return frame;
+    };
     const startEngineLoop = () => {
 
       frames.resetClock();
@@ -172,7 +181,10 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
   }
 
   return (
-    <div className="relative flex-1 h-full overflow-hidden">
+    <div
+      ref={stageRef}
+      className="relative flex-1 h-full overflow-hidden opacity-0 transition-opacity duration-1000 data-[arrived]:opacity-100 motion-reduce:duration-300"
+    >
       <canvas
         ref={canvasRef}
         className="block"

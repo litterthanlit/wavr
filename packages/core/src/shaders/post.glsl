@@ -1,4 +1,4 @@
-uniform bool u_storeP3;
+uniform int u_storeAs; // a snapshot for a canvas in the other profile: 1 Display P3, 2 sRGB
 uniform sampler2D u_outgoing;
 uniform float u_outgoingWeight;
 
@@ -189,18 +189,24 @@ void main() {
     }
     fragColor.rgb = mix(fragColor.rgb, room, u_roomDepth);
   }
-  if (u_storeP3) {
-    // Convert the snapshot once, before the canvas changes primaries.
-    // Same linear sRGB to Display P3 transform as palette.ts (columns here).
+  // The snapshot already contains its own effects and camera projection.
+  if (u_outgoingWeight > 0.0) {
+    fragColor = mix(fragColor, textureLod(u_outgoing, v_uv, 0.0), u_outgoingWeight);
+  }
+  if (u_storeAs != 0) {
+    // Convert the snapshot once, before the canvas changes primaries: the
+    // transforms of palette.ts between linear sRGB and Display P3, by column.
     const mat3 toP3 = mat3(
       0.8224621, 0.0331941, 0.0170827,
       0.1775380, 0.9668058, 0.0723974,
       0.0,       0.0,       0.9105199
     );
-    fragColor.rgb = linearToSrgb(toP3 * srgbToLinear(max(outColor, 0.0)));
-  }
-  // The snapshot already contains its own effects and camera projection.
-  if (u_outgoingWeight > 0.0) {
-    fragColor = mix(fragColor, textureLod(u_outgoing, v_uv, 0.0), u_outgoingWeight);
+    const mat3 toSrgb = mat3(
+      1.2249401, -0.0420569, -0.0196376,
+      -0.2249402, 1.0420571, -0.0786361,
+      0.0,        0.0,        1.0982735
+    );
+    vec3 light = srgbToLinear(max(fragColor.rgb, 0.0));
+    fragColor.rgb = linearToSrgb(max(u_storeAs == 1 ? toP3 * light : toSrgb * light, 0.0));
   }
 }

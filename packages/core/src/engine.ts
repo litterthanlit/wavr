@@ -139,7 +139,7 @@ export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_colorCount", "u_grain", "u_grainFrame", "u_vignette",
   "u_mouseReact", "u_mousePresence", "u_mouseBody", "u_mouseBodyPresence",
   "u_paletteTexture", "u_paletteDomain", "u_compositeScale", "u_hdrPeak",
-  "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeP3",
+  "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeAs",
   // Image/texture uniforms
   "u_imageTexture", "u_distortionMap",
   "u_hasImage", "u_hasDistortionMap",
@@ -401,7 +401,8 @@ export class GradientEngine {
   private hdrTarget: ColorTarget | null = null;
   private outgoing: ColorTarget | null = null;
   private outgoingPeak = 1;
-  private outgoingProfile: ColorProfile = "srgb";
+  /** The snapshot being drawn, and the profile of the canvas it will be mixed on. */
+  private freezing: { fbo: WebGLFramebuffer; profile: ColorProfile } | null = null;
   private hdrPackProgram: WebGLProgram | null = null;
   private hdrPackUniforms: UniformMap = {};
 
@@ -1684,7 +1685,7 @@ export class GradientEngine {
     // to the state's headroom above white (which only half-float targets carry
     // through); a capture, drawn into an `output` of its own, is standard range.
     const toHdr = output === null && this.hdrOutput !== null;
-    const keepHeadroom = toHdr || (this.hdrOutput && output === this.outgoing?.fbo);
+    const keepHeadroom = toHdr || (this.hdrOutput && this.freezing !== null);
     this.framePeak = keepHeadroom && this.halfFloatTargets ? hdrPeak(state.hdrHeadroom) : 1;
     // The canvas carries the packed frame then: data, not colour.
     this.applyCanvasProfile(toHdr ? "srgb" : state.colorProfile);
@@ -1763,8 +1764,8 @@ export class GradientEngine {
       this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
       this.seti("u_realBloomEnabled", bloomActive ? 1 : 0);
       if (bloomActive) this.setf("u_realBloomGain", BLOOM_STRENGTH * bloomNormalization(this.bloomLevels.length) * (state.realBloomAmount ?? 1));
-      const storeP3 = output === this.outgoing?.fbo && state.colorProfile === "srgb" && this.outgoingProfile === "display-p3";
-      this.seti("u_storeP3", storeP3 ? 1 : 0);
+      const storeAs = this.freezing?.profile ?? state.colorProfile;
+      this.seti("u_storeAs", storeAs === state.colorProfile ? 0 : storeAs === "display-p3" ? 1 : 2);
       const weight = this.outgoing ? state.outgoingWeight ?? 0 : 0;
       this.setf("u_outgoingWeight", weight);
       if (weight) this.bindTexture(UNIT_OUTGOING, this.outgoing!.texture);
@@ -1830,29 +1831,34 @@ export class GradientEngine {
   }
 
   /** Render the outgoing edit once, including post effects, without a CPU readback. */
-  freezeOutgoing(state: EngineState, profile = state.colorProfile) {
-    if (this.outgoing) return true;
+  freezeOutgoing(state: EngineState, profile = state.colorProfile): boolean {
+    return this.outgoing !== null || this.refreezeOutgoing(state, profile);
+  }
+
+  /** The same with a passage under way: freezes the mix on screen, so it can turn to another scene halfway. */
+  refreezeOutgoing(state: EngineState, profile = state.colorProfile): boolean {
     if (!this.isReady(state)) return false;
     const { width, height } = this.gl.canvas;
-    this.outgoingProfile = profile;
-    this.outgoing = this.createColorTarget(width, height);
+    const target = this.createColorTarget(width, height);
+    this.freezing = { fbo: target.fbo, profile };
+    let drawn = false;
     try {
-      if (this.render(state, this.outgoing.fbo)) {
-        this.outgoingPeak = this.framePeak;
-        return true;
-      }
-    } catch (error) {
-      this.releaseOutgoing();
-      throw error;
+      drawn = this.render(state, target.fbo);
+    } finally {
+      this.freezing = null;
+      if (!drawn) this.deleteColorTarget(target);
     }
+    if (!drawn) return false;
+    const peak = Math.max(this.framePeak, this.outgoingPeak);
     this.releaseOutgoing();
-    return false;
+    this.outgoing = target;
+    this.outgoingPeak = peak;
+    return true;
   }
 
   releaseOutgoing() {
     if (!this.outgoing) return;
-    this.gl.deleteFramebuffer(this.outgoing.fbo);
-    this.gl.deleteTexture(this.outgoing.texture);
+    this.deleteColorTarget(this.outgoing);
     this.outgoing = null;
     this.outgoingPeak = 1;
   }
@@ -1884,10 +1890,14 @@ export class GradientEngine {
     return { fbo, texture, width, height };
   }
 
+  private deleteColorTarget(target: ColorTarget) {
+    this.gl.deleteFramebuffer(target.fbo);
+    this.gl.deleteTexture(target.texture);
+  }
+
   private destroyHdrTarget() {
     if (!this.hdrTarget) return;
-    this.gl.deleteFramebuffer(this.hdrTarget.fbo);
-    this.gl.deleteTexture(this.hdrTarget.texture);
+    this.deleteColorTarget(this.hdrTarget);
     this.hdrTarget = null;
   }
 

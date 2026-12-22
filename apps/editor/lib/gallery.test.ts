@@ -194,6 +194,9 @@ describe("Gallery in Play", () => {
       expect(draws).toHaveLength(count);
       engine.render({ ...rooms[0].state, outgoingWeight: 0.5 });
       expect(draws.at(-1)?.uniforms.u_outgoingWeight).toBe(0.5);
+      // A second snapshot holds the mix on screen, first piece included.
+      expect(engine.refreezeOutgoing({ ...rooms[0].state, outgoingWeight: 0.5 })).toBe(true);
+      expect(draws.at(-1)?.uniforms.u_outgoingWeight).toBe(0.5);
       engine.releaseOutgoing();
       engine.render(live);
       expect(draws.at(-1)?.uniforms.u_outgoingWeight).toBe(0);
