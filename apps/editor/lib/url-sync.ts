@@ -1,15 +1,10 @@
 /**
  * url-sync.ts — URL <-> store state bridge.
  *
- * Coupling note: `store.ts` imports `markPushPoint` from this module. That is a
- * deliberate, documented coupling (spec 0003 §3.3) so discrete actions can
- * signal the subscriber to use pushState instead of replaceState. The
- * alternative (zustand middleware / diff classification / event bus) is
- * heavier than a single import.
- *
  * Responsibilities:
  *   - Subscribe to store changes, encode schema-owned slice, debounced-write
- *     to window.location.hash via pushState/replaceState.
+ *     to window.location.hash. It always replaces the history entry: Back leaves
+ *     the editor, and undo steps through the edits.
  *   - Read hash on mount / popstate, migrate if needed, apply to store under
  *     an `applyingFromUrl` guard so the read does not re-trigger a URL write.
  *   - Expose `storeToConfig` / `configToStorePatch` adapters (pure, exported
@@ -86,19 +81,6 @@ export function isApplyingFromUrl(): boolean {
 }
 export function setApplyingFromUrl(v: boolean): void {
   applyingFromUrl = v;
-}
-
-/**
- * Consumed by the subscriber on its next write. Set by `markPushPoint()`.
- * One-shot — cleared after a single write.
- */
-let pushNextWrite = false;
-export function markPushPoint(): void {
-  pushNextWrite = true;
-}
-/** Cancels a pending `markPushPoint()`: the next write replaces the entry. */
-export function replaceNextWrite(): void {
-  pushNextWrite = false;
 }
 
 /** Pending debounced-write timer. */
@@ -348,7 +330,6 @@ function applyConfig(config: GradientConfig): void {
  * - Reads current state, runs `storeToConfig`, parses via
  *   `GradientConfig.safeParse`, encodes via `encodeUrl`.
  * - Skips on parse failure or oversize (one-time warn each).
- * - Uses `history.pushState` if `pushNextWrite` is set, else `replaceState`.
  *
  * Synchronous once the codec is loaded (the idle warm-up makes that the normal
  * case); until then it waits for the codec and writes the then-current state.
@@ -406,15 +387,7 @@ function writeEncoded(c: UrlCodec): void {
     return;
   }
 
-  const hash = `#${encoded}`;
-  const usePush = pushNextWrite;
-  pushNextWrite = false;
-
-  if (usePush) {
-    window.history.pushState(null, "", hash);
-  } else {
-    window.history.replaceState(null, "", hash);
-  }
+  window.history.replaceState(null, "", `#${encoded}`);
 }
 
 /** Debounced wrapper. 200ms trailing-edge. */
@@ -482,7 +455,6 @@ export function initializeUrlSync(): () => void {
 /** Reset module-scope state. Test-only. */
 export function __resetUrlSyncForTests(): void {
   applyingFromUrl = false;
-  pushNextWrite = false;
   warnedOversized = false;
   warnedParseFailed = false;
   if (debounceTimer !== null) {

@@ -5,11 +5,6 @@ import { Keyframe, PlaybackMode, GLOBAL_KEYS, LAYER_KEYS, bindLegacyFrame, remap
 import type { ShaderLook } from "./presets";
 import { defaultSoftnessForType, lookPatch, randomLook } from "./gradient-types";
 import { INITIAL_EFFECTS, INITIAL_LAYER_PARAMS } from "./initial-scene";
-// Coupling note: url-sync.ts subscribes to this store and reads the
-// `markPushPoint` signal below to decide between pushState vs replaceState on
-// the next debounced URL write. Per spec 0003 §3.3, discrete/committed actions
-// should produce a back-history entry, continuous `set` should not.
-import { markPushPoint } from "./url-sync";
 
 import type { PerformanceMode } from "./performance-settings";
 
@@ -230,12 +225,10 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   commitSet: () => {
-    markPushPoint();
     flushPending();
   },
 
   setDiscrete: (partial) => {
-    markPushPoint();
     flushPending();
     const current = useGradientStore.getState();
     pushHistory(takeSnapshot(current));
@@ -261,7 +254,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     const current = useGradientStore.getState();
     const layer = getActiveLayer(current);
     if (layer.colors.length >= 8) return;
-    markPushPoint();
     flushPending();
     pushHistory(takeSnapshot(current));
     const newColors = [...layer.colors.map(c => [...c] as [number, number, number]), randomHue()];
@@ -275,7 +267,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
     const current = useGradientStore.getState();
     const layer = getActiveLayer(current);
     if (layer.colors.length <= 2) return;
-    markPushPoint();
     flushPending();
     pushHistory(takeSnapshot(current));
     const newColors = layer.colors.filter((_, i) => i !== index);
@@ -286,7 +277,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   loadPreset: (input) => {
-    markPushPoint();
     flushPending();
     const current = useGradientStore.getState();
     // Colours come with the profile and range they are read in: a patch that
@@ -337,7 +327,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   undo: () => {
-    markPushPoint();
     flushPending();
     if (past.length === 0) return;
     const current = useGradientStore.getState();
@@ -353,7 +342,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   redo: () => {
-    markPushPoint();
     flushPending();
     if (future.length === 0) return;
     const current = useGradientStore.getState();
@@ -372,7 +360,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   addLayer: () => {
     const current = useGradientStore.getState();
     if (current.layers.length >= MAX_LAYERS) return;
-    markPushPoint();
     flushPending();
     pushHistory(takeSnapshot(current));
     const newLayer = createLayer({ ...lookPatch("halo"), blendMode: "screen", opacity: 1 });
@@ -388,7 +375,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   removeLayer: (index) => {
     const current = useGradientStore.getState();
     if (current.layers.length <= 1) return;
-    markPushPoint();
     flushPending();
     pushHistory(takeSnapshot(current));
     const newLayers = current.layers.filter((_, i) => i !== index);
@@ -438,7 +424,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   setLayerBlendMode: (index, mode) => {
-    markPushPoint();
     flushPending();
     const current = useGradientStore.getState();
     pushHistory(takeSnapshot(current));
@@ -449,7 +434,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   toggleLayerVisibility: (index) => {
-    markPushPoint();
     flushPending();
     const current = useGradientStore.getState();
     pushHistory(takeSnapshot(current));
@@ -462,7 +446,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   moveLayer: (from, to) => {
     const current = useGradientStore.getState();
     if (from === to) return;
-    markPushPoint();
     flushPending();
     pushHistory(takeSnapshot(current));
     const order = current.layers.map((_, i) => i);
@@ -491,13 +474,11 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
 
   // Timeline
   toggleTimeline: () => {
-    markPushPoint();
     const current = useGradientStore.getState();
     rawSet({ timelineEnabled: !current.timelineEnabled });
   },
 
   addKeyframe: () => {
-    markPushPoint();
     const current = useGradientStore.getState();
     flushPending();
     pushHistory(takeSnapshot(current));
@@ -521,7 +502,6 @@ export const useGradientStore = create<GradientState>((rawSet) => ({
   },
 
   removeKeyframe: (index) => {
-    markPushPoint();
     const current = useGradientStore.getState();
     flushPending();
     pushHistory(takeSnapshot(current));

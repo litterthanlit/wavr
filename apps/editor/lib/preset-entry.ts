@@ -1,7 +1,6 @@
 import { PRESET_CATALOG, type PresetEntry } from "@wavr/core/presets";
 import { resolveConfig } from "@wavr/core";
 import { useGradientStore } from "./store";
-import { replaceNextWrite } from "./url-sync";
 
 export type PresetId = PresetEntry["id"];
 
@@ -41,5 +40,4 @@ export function openPresetFromSearch(search: string, hash: string): void {
     lookId: entry.id,
     activeLayerIndex: 0,
   });
-  replaceNextWrite();
 }
