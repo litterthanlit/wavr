@@ -8,7 +8,7 @@ import {
 import { defaultFormat, percent } from "../lib/units";
 import { useState } from "react";
 import { resolveConfig, type ColorProfile, type LayerParams } from "@wavr/core";
-import { PIECES, findLook, type PresetEntry } from "@wavr/core/presets";
+import { PIECES, findLook, pieceOf, type PresetEntry } from "@wavr/core/presets";
 import Knob from "./Knob";
 import GradientBar from "./ui/GradientBar";
 import { cssColor } from "../lib/css-color";
@@ -42,7 +42,7 @@ export function selection(s: Controls) {
 
 export function Pieces({ state, load, thumbnail }: Model) {
   const active = selection(state);
-  const current = PIECES.find((p) => p.looks.includes(active))!;
+  const current = pieceOf(active);
   function tile(
     entry: PresetEntry,
     title: string,

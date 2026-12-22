@@ -91,8 +91,9 @@ uniform sampler2D u_sceneTexture;
 
 // [post] global effects
 uniform float u_grain;
+uniform float u_grainFrame;     // which frame of the film this is
 uniform float u_vignette;
-uniform int u_toneMapMode; // 0=none, 1=reinhard, 2=aces
+uniform int u_toneMapMode; // 2=aces, anything else none
 
 // [layer] Resonance sonar
 uniform vec2 u_rippleOrigin;

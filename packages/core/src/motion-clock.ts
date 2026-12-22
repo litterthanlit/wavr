@@ -5,6 +5,8 @@
 export interface MotionClock {
   /** Time played, before any layer's speed. */
   elapsed: number;
+  /** The same without the ebb of motionPace: what the grain runs on, since film turns at one speed. */
+  steady: number;
   /** Each layer's own time, by layer index. A missing entry reads elapsed * speed. */
   layers: number[];
 }
@@ -18,16 +20,16 @@ export const MOTION_AT_REST = 0.002;
 export const MAX_MOTION_STEP = 0.1;
 
 export function createMotionClock(): MotionClock {
-  return { elapsed: 0, layers: [] };
+  return clockAt(0);
 }
 
 export function copyMotionClock(clock: MotionClock): MotionClock {
-  return { elapsed: clock.elapsed, layers: clock.layers.slice() };
+  return { ...clock, layers: clock.layers.slice() };
 }
 
 /** The moment `elapsed`, as if every layer had run at its present speed from the start. Captures and exports seek like this. */
 export function clockAt(elapsed: number): MotionClock {
-  return { elapsed, layers: [] };
+  return { elapsed, steady: elapsed, layers: [] };
 }
 
 /** Moves every layer on by `dt` at its own speed. A `dt` of 0 pins the layers where they are, so a paused speed change holds still. */
@@ -42,6 +44,7 @@ export function advanceClock(clock: MotionClock, dt: number, layers: readonly { 
 /** Plays the clock for `dt` seconds at the pace the piece keeps on screen. */
 export function playClock(clock: MotionClock, dt: number, layers: readonly { speed: number }[]): void {
   advanceClock(clock, dt * motionPace(clock.elapsed), layers);
+  clock.steady += dt;
 }
 
 export function layerTime(clock: MotionClock, index: number, speed: number): number {
@@ -49,10 +52,10 @@ export function layerTime(clock: MotionClock, index: number, speed: number): num
 }
 
 /**
- * How the pace of a piece ebbs and gathers around 1 (0.54 to 1.46): two slow
+ * How the pace of a piece ebbs and gathers around 1 (0.7 to 1.3): two slow
  * waves of 57 s and 166 s, so nothing beats like a metronome and stillness
- * comes and goes.
+ * comes and goes. A visit begins in the ebb.
  */
 export function motionPace(elapsed: number): number {
-  return 1 + 0.28 * Math.sin(elapsed / 9.07) + 0.18 * Math.sin(elapsed / 26.4 + 0.7);
+  return 1 + 0.18 * Math.sin(elapsed / 9.07 - 1.6) + 0.12 * Math.sin(elapsed / 26.4 + 0.7);
 }

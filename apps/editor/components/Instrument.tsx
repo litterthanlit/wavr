@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PIECES } from "@wavr/core/presets";
+import { pieceOf } from "@wavr/core/presets";
 import {
   Colors,
   Dials,
@@ -76,7 +76,7 @@ export default function Instrument(props: Props) {
     card = useRef<HTMLDivElement>(null),
     keyboard = useRef(false);
   const look = selection(s),
-    piece = PIECES.find((p) => p.looks.includes(look))!;
+    piece = pieceOf(look);
   function random() {
     load(randomScene(look));
   }

@@ -136,7 +136,7 @@ const MASK_BLEND_MODE_MAP: Record<MaskBlendMode, number> = {
 export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_time", "u_layerTime", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
   "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus", "u_sonarEnabled",
-  "u_colorCount", "u_grain", "u_vignette",
+  "u_colorCount", "u_grain", "u_grainFrame", "u_vignette",
   "u_mouseReact", "u_mousePresence", "u_mouseBody", "u_mouseBodyPresence",
   "u_paletteTexture", "u_paletteDomain", "u_compositeScale", "u_hdrPeak",
   "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeP3",
@@ -186,7 +186,7 @@ const UNIT_BLOOM = 8; // post: the bloom pyramid's top level
 const BLOOM_THRESHOLD = 0.3;
 /** Cinematic bloom: the light added back, per unit of thresholded light. */
 const BLOOM_STRENGTH = 1.0;
-/** Cinematic bloom: the most pyramid levels below the canvas; each doubles the reach. */
+/** Cinematic bloom: how many of the widest pyramid levels carry light; each doubles the reach. */
 const BLOOM_MAX_LEVELS = 7;
 /** Cinematic bloom: each level's light, relative to the next narrower one's (a glare falloff). */
 const BLOOM_LEVEL_FALLOFF = 0.72;
@@ -194,7 +194,7 @@ const BLOOM_LEVEL_FALLOFF = 0.72;
 /** 1 / the summed weight of `levels` pyramid levels, so the bloom's strength doesn't depend on the canvas size. */
 function bloomNormalization(levels: number): number {
   let sum = 0;
-  for (let i = 0; i < levels; i++) sum += Math.pow(BLOOM_LEVEL_FALLOFF, i);
+  for (let i = 0; i < Math.min(levels, BLOOM_MAX_LEVELS); i++) sum += Math.pow(BLOOM_LEVEL_FALLOFF, i);
   return 1 / sum;
 }
 
@@ -229,11 +229,34 @@ export const FULL_RESOLUTION_GRADIENTS: ReadonlySet<LayerParams["gradientType"]>
 ]);
 
 /**
- * The lowest the layer pass scale goes while a text mask is on: the mask is
- * evaluated in the layer pass, so at a low scale the letter edges soften by
- * 1/scale pixels. Shape masks are left to the caller's floor.
+ * The scales a live layer pass may be drawn at, by gradient: the highest that
+ * shows (default 1) and the lowest the adaptive scale may ask for (default its
+ * own floor). Soft light gains nothing from more pixels. Fine lines fall apart
+ * with fewer.
  */
-export const TEXT_MASK_MIN_SCALE = 0.8;
+export const LAYER_SCALE_LIMITS: Partial<Record<LayerParams["gradientType"], { max?: number; min?: number }>> = {
+  cove: { max: 0.4 },
+  lightLeak: { max: 0.5 },
+  pulse: { max: 0.5 },
+  flow: { max: 0.72 },
+  resonance: { max: 0.72 },
+  lightWall: { max: 0.72 },
+  inkSmoke: { min: 0.85 },
+  chamber: { min: 0.85 },
+  horizonGlow: { min: 0.85 },
+  iridescentFoil: { min: 0.85 },
+  liquidChrome: { min: 0.85 },
+};
+
+/** Grain frames per second: an even two frames at 60 Hz, and close to film. */
+const GRAIN_FPS = 30;
+
+/**
+ * The lowest the layer pass scale goes while a text or shape mask is on: the
+ * mask is evaluated in the layer pass, so at a low scale its edges soften by
+ * 1/scale pixels.
+ */
+export const MASK_MIN_SCALE = 0.8;
 
 /** A layer's baked palette texture (palette.ts) and what it was baked from. */
 interface PaletteSlot {
@@ -1006,7 +1029,7 @@ export class GradientEngine {
     gl.activeTexture(this.textureUnits[0]);
     let width = Math.max(1, Math.ceil(gl.canvas.width / 2));
     let height = Math.max(1, Math.ceil(gl.canvas.height / 2));
-    while (this.bloomLevels.length < BLOOM_MAX_LEVELS && (this.bloomLevels.length === 0 || (width >= 2 && height >= 2))) {
+    while (this.bloomLevels.length === 0 || Math.min(width, height) >= 4) {
       const texture = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       if (this.halfFloatTargets) {
@@ -1086,13 +1109,15 @@ export class GradientEngine {
    * pass would otherwise change how it looks.
    */
   private layerPassScale(layers: LayerParams[], builtinOnly = false): number {
-    let scale = this.captureScale ?? this.renderScale;
-    if (scale >= 1 || (!builtinOnly && this.customSource !== null)) return 1;
+    if (!builtinOnly && this.customSource !== null) return 1;
+    let scale = 0;
     for (const layer of layers) {
       if (FULL_RESOLUTION_GRADIENTS.has(layer.gradientType) || layer.imageData) return 1;
-      if (layer.textMaskEnabled) scale = Math.max(scale, TEXT_MASK_MIN_SCALE);
+      const { max = 1, min = 0 } = LAYER_SCALE_LIMITS[layer.gradientType] ?? {};
+      scale = Math.max(scale, this.captureScale ?? Math.min(max, Math.max(min, this.renderScale)));
+      if (layer.textMaskEnabled || layer.maskEnabled) scale = Math.max(scale, MASK_MIN_SCALE);
     }
-    return scale;
+    return scale || 1;
   }
 
   /** Two filterable colour targets, or null (and nothing left allocated) if incomplete. */
@@ -1183,11 +1208,15 @@ export class GradientEngine {
     this.useAuxProgram(this.bloomUpProgram!);
     const uu = this.bloomUpUniforms;
     if (uu["u_source"]) gl.uniform1i(uu["u_source"], 0);
-    if (uu["u_weight"]) gl.uniform1f(uu["u_weight"], BLOOM_LEVEL_FALLOFF);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = levels.length - 1; i > 0; i--) {
       const target = levels[i - 1];
+      // Only the widest BLOOM_MAX_LEVELS levels carry light, so the glow covers
+      // the same share of the frame at any size; finer ones just pass it up.
+      const carries = i - 1 >= levels.length - BLOOM_MAX_LEVELS;
+      if (carries) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
+      if (uu["u_weight"]) gl.uniform1f(uu["u_weight"], carries ? BLOOM_LEVEL_FALLOFF : 1);
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       gl.viewport(0, 0, target.width, target.height);
       this.bindTexture(0, levels[i].texture);
@@ -1610,6 +1639,7 @@ export class GradientEngine {
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.gl.canvas.width, this.gl.canvas.height);
     this.setf("u_grain", state.grain);
+    this.setf("u_grainFrame", Math.floor(this.clock.steady * GRAIN_FPS) % 4096);
     this.setf("u_vignette", state.vignette);
     this.seti("u_toneMapMode", state.toneMapMode);
     this.setf("u_roomDepth", state.roomDepth ?? 0);

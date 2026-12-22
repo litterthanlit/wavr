@@ -1,7 +1,7 @@
 import { it, expect, vi } from "vitest";
 import {
   halo,
-  inkSmoke,
+  boneSmoke,
   resonance,
   PIECES,
   LOOKS,
@@ -10,9 +10,8 @@ import {
 import { mountWavrEditor } from "../src/editor";
 import { act } from "preact/test-utils";
 
-it("groups each original preset exactly once", () => {
-  expect(PIECES).toHaveLength(13);
-  expect(LOOKS.map((x) => x.id).sort()).toEqual(
+it("puts every preset in exactly one piece", () => {
+  expect(PIECES.flatMap((p) => [...p.looks, ...p.retired]).map((x) => x.id).sort()).toEqual(
     PRESET_CATALOG.map((x) => x.id).sort(),
   );
 });
@@ -30,13 +29,13 @@ it("shares the instrument and applies changes only on request", async () => {
   const click = (selector: string) =>
     act(() => shadow.querySelector<HTMLButtonElement>(selector)!.click());
   await click("[aria-label=Pieces]");
-  expect(shadow.querySelectorAll(".pieces button")).toHaveLength(13);
-  await click("[data-preset=inkSmoke]");
-  expect(editor.getConfig()).toEqual(inkSmoke);
+  expect(shadow.querySelectorAll(".pieces button")).toHaveLength(PIECES.length);
+  await click("[data-preset=boneSmoke]");
+  expect(editor.getConfig()).toEqual(boneSmoke);
   expect(onChange).toHaveBeenCalled();
   expect(onApply).not.toHaveBeenCalled();
   await click(".apply");
-  expect(onApply).toHaveBeenCalledWith(inkSmoke);
+  expect(onApply).toHaveBeenCalledWith(boneSmoke);
   await click("[aria-label=Undo]");
   expect(editor.getConfig()).toEqual(halo);
   await click("[aria-label=Pause]");
@@ -71,7 +70,7 @@ it("offers the right controls for every look", async () => {
     expect(controls.slice(0, 2)).toEqual(["Speed", "Scale"]);
     expect(controls.length).toBeGreaterThanOrEqual(4);
     expect(controls.length).toBeLessThanOrEqual(6);
-    expect(controls.includes("Core intensity")).toBe(
+    expect(controls.includes("Core intensity"), config.layers[0].type + controls.join()).toBe(
       config.layers[0].type === "plasmaOrb",
     );
     expect(controls.includes("Glass blur")).toBe(

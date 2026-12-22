@@ -83,21 +83,21 @@ describe("the loop's clock", () => {
   it("a light piece gets its sharpness back after a heavy one, though it is already compiled", () => {
     const engine = new GradientEngine(createFakeGL().canvas, {});
     engine.setAdaptiveRenderScale({ minScale: 0.6, targetFps: 45 });
-    const make = (type: "flow" | "resonance") => ({ ...scene(), layers: [createLayer({ gradientType: type })] });
-    const scenes = { flow: make("flow"), resonance: make("resonance") };
-    let type: "flow" | "resonance" = "flow";
+    const make = (type: "halo" | "resonance") => ({ ...scene(), layers: [createLayer({ gradientType: type })] });
+    const scenes = { halo: make("halo"), resonance: make("resonance") };
+    let type: "halo" | "resonance" = "halo";
     engine.startLoop(() => scenes[type]);
     const scale = () => engine.getMetrics().renderScale;
     const play = (seconds: number) => {
       for (const end = now + seconds * 1000; now < end;) {
-        const cost = type === "flow" ? 9 : 2 + 22 * scale() ** 2;
+        const cost = type === "halo" ? 9 : 2 + 22 * scale() ** 2;
         now += Math.ceil(cost / FRAME) * FRAME;
         pending!(now);
       }
     };
     play(5); type = "resonance"; play(300);
     expect(scale()).toBeLessThan(1);
-    type = "flow"; play(60);
+    type = "halo"; play(60);
     expect(scale()).toBe(1);
   });
 });

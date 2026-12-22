@@ -4,9 +4,9 @@ import type { EngineState } from "@wavr/core";
 import { createFakeGL, type FakeGLOptions } from "./test-utils/fake-webgl";
 
 function stateWith(overrides: Partial<EngineState>, layerCount = 1): EngineState {
-  const base = resolveConfig({ layers: [{ type: "lightWall", colors: [[1, 0, 0], [0, 0, 1]] }] });
+  const base = resolveConfig({ layers: [{ type: "corona", colors: [[1, 0, 0], [0, 0, 1]] }] });
   const layers = Array.from({ length: layerCount }, (_, i) =>
-    createLayer({ gradientType: "lightWall", blendMode: i === 0 ? "normal" : "screen" }),
+    createLayer({ gradientType: "corona", blendMode: i === 0 ? "normal" : "screen" }),
   );
   return { ...base, layers, ...overrides };
 }
@@ -27,7 +27,7 @@ describe("GradientEngine render passes", () => {
 
     // Layer pass: the gradient into a composite FBO, no global effects.
     expect(layerPass.target).not.toBeNull();
-    expect(programOf(layerPass)?.gradientId).toBe(GRADIENT_TYPE_IDS.lightWall);
+    expect(programOf(layerPass)?.gradientId).toBe(GRADIENT_TYPE_IDS.corona);
     expect(layerPass.uniforms.u_vignette).toBeUndefined();
 
     // Post pass: global effects on the composited scene, straight to the canvas.
@@ -117,10 +117,12 @@ describe("GradientEngine render passes", () => {
   });
 
   it("builds the cinematic bloom pyramid between the layer passes and the post pass, which adds it", () => {
-    const { engine, draws, attachments, feedbackLoops } = setup();
+    const { engine, canvas, draws, attachments, feedbackLoops } = setup();
+    canvas.width = 32;
+    canvas.height = 16;
     engine.render(stateWith({ realBloomEnabled: true }));
-    // Layer pass, the pyramid (a 16x8 canvas has levels of 8x4 and 4x2: two passes down, one up), post pass.
-    expect(draws.map((d) => d.viewport.slice(2))).toEqual([[16, 8], [8, 4], [4, 2], [8, 4], [16, 8]]);
+    // Layer pass, the pyramid (a 32x16 canvas has levels of 16x8 and 8x4: two passes down, one up), post pass.
+    expect(draws.map((d) => d.viewport.slice(2))).toEqual([[32, 16], [16, 8], [8, 4], [16, 8], [32, 16]]);
     const [layer, down0, down1, up, post] = draws;
     // The first pass down reads the composited scene and keeps only its light; the next passes it all on.
     expect(down0.boundTextures.get(0)).toBe(attachments.get(layer.target!));

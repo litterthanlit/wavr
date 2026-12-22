@@ -41,9 +41,9 @@ Skip `image` unless the user supplies a texture.
 
 ## Presets (`@wavr/gradient/presets`)
 
-Light fields: `aperture` `cobaltAperture` `duskAperture` `ganzfeld` `cove` `emberCove` `chamber` `skyChamber` `resonance` `halo` `iceHalo` `corona` `iceVeil` `lightWall` `lagoonWall`
+Light fields: `aperture` `cobaltAperture` `duskAperture` `daylight` `ganzfeld` `cove` `emberCove` `chamber` `skyChamber` `resonance` `duskResonance` `halo` `iceHalo` `corona` `tungstenCorona` `iceVeil` `lightWall` `lagoonWall`
 
-Light: `liquidChrome` `goldChrome` `horizonGlow` `iceHorizon` `inkSmoke` `roseSmoke` `plasmaOrb` `limeOrb` `flow` `pulse` `iridescentFoil` `midnightFoil` `lightLeak` `violetLeak`
+Light: `liquidChrome` `goldChrome` `horizonGlow` `dawnHorizon` `iceHorizon` `inkSmoke` `boneSmoke` `roseSmoke` `plasmaOrb` `amberOrb` `limeOrb` `flow` `tealFlow` `pulse` `iridescentFoil` `midnightFoil` `lightLeak` `violetLeak`
 
 ## Shaping Aperture, Resonance and Chamber
 

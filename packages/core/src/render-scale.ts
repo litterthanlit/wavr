@@ -12,7 +12,7 @@
 // It takes frame times in and gives a scale out, with no clock or GL of its
 // own, so it can be tested with made-up numbers.
 
-/** Lowest scale the adaptive controller goes to by default. See TEXT_MASK_MIN_SCALE in engine.ts for why not lower. */
+/** Lowest scale the adaptive controller goes to by default. See LAYER_SCALE_LIMITS and MASK_MIN_SCALE in engine.ts for what may not go this low. */
 export const DEFAULT_MIN_RENDER_SCALE = 0.6;
 
 /** The scales it steps through, from 1 down to `minScale`: each step is about 0.85x the one before. */

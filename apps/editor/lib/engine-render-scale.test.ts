@@ -3,7 +3,8 @@ import {
   FULL_RESOLUTION_GRADIENTS,
   GRADIENT_TYPES,
   GradientEngine,
-  TEXT_MASK_MIN_SCALE,
+  LAYER_SCALE_LIMITS,
+  MASK_MIN_SCALE,
   createLayer,
   resolveConfig,
 } from "@wavr/core";
@@ -31,11 +32,11 @@ afterEach(() => {
 });
 
 function stateWith(layers: LayerParams[], overrides: Partial<EngineState> = {}): EngineState {
-  const base = resolveConfig({ layers: [{ type: "lightWall", colors: [[1, 0, 0], [0, 0, 1]] }] });
+  const base = resolveConfig({ layers: [{ type: "corona", colors: [[1, 0, 0], [0, 0, 1]] }] });
   return { ...base, layers, ...overrides };
 }
 
-const meshLayer = (extra: Partial<LayerParams> = {}) => createLayer({ gradientType: "lightWall", ...extra });
+const meshLayer = (extra: Partial<LayerParams> = {}) => createLayer({ gradientType: "corona", ...extra });
 const plasmaLayer = (extra: Partial<LayerParams> = {}) =>
   createLayer({ gradientType: "plasmaOrb", blendMode: "screen", ...extra });
 
@@ -170,7 +171,9 @@ describe("render scale", () => {
         const { engine, frame } = setup();
         engine.setRenderScale(0.5);
         const [layer] = frame(stateWith([createLayer({ gradientType: type })]));
-        expect(layer.viewport, type).toEqual([0, 0, 50, 25]);
+        const { max = 1, min = 0 } = LAYER_SCALE_LIMITS[type] ?? {};
+        const scale = Math.min(max, Math.max(min, 0.5));
+        expect(layer.viewport, type).toEqual([0, 0, Math.round(100 * scale), Math.round(50 * scale)]);
       }
     });
 
@@ -206,8 +209,37 @@ describe("render scale", () => {
     });
   });
 
-  it("keeps the scale at 0.8 or above while a text mask is on, and leaves a higher setting alone", () => {
-    expect(TEXT_MASK_MIN_SCALE).toBe(0.8);
+  describe("pieces with a scale of their own", () => {
+    const width = (scale: number, ...layers: Parameters<typeof createLayer>[0][]) => {
+      const { engine, frame } = setup();
+      engine.setRenderScale(scale);
+      return frame(stateWith(layers.map((layer) => createLayer(layer))))[0].viewport[2];
+    };
+
+    it("draws soft light with fewer pixels at any setting, and fine lines with nearly all of them", () => {
+      expect(width(1, { gradientType: "cove" })).toBe(40);
+      expect(width(0.25, { gradientType: "cove" })).toBe(25);
+      expect(width(0.6, { gradientType: "inkSmoke" })).toBe(85);
+      expect(width(1, { gradientType: "inkSmoke" })).toBe(100);
+    });
+
+    it("gives a scene the scale of the layer that needs the most", () => {
+      expect(width(1, { gradientType: "cove" }, { gradientType: "halo", blendMode: "screen" })).toBe(100);
+      expect(width(1, { gradientType: "cove", maskEnabled: true })).toBe(80);
+    });
+
+    it("captures them at full size", () => {
+      const { engine, frame, draws } = setup();
+      const state = stateWith([createLayer({ gradientType: "cove" })]);
+      frame(state);
+      const start = draws.length;
+      engine.capturePixels(state);
+      expect(draws[start].viewport).toEqual([0, 0, 100, 50]);
+    });
+  });
+
+  it("keeps the scale at 0.8 or above while a mask is on, and leaves a higher setting alone", () => {
+    expect(MASK_MIN_SCALE).toBe(0.8);
     const { engine, frame } = setup();
     const masked = stateWith([meshLayer({ textMaskEnabled: true, textMaskContent: "WAVR" })]);
 
@@ -217,9 +249,8 @@ describe("render scale", () => {
     expect(frame(masked)[0].viewport).toEqual([0, 0, 80, 40]);
     engine.setRenderScale(0.9);
     expect(frame(masked)[0].viewport).toEqual([0, 0, 90, 45]);
-    // Shape masks are not special-cased.
     engine.setRenderScale(0.5);
-    expect(frame(stateWith([meshLayer({ maskEnabled: true })]))[0].viewport).toEqual([0, 0, 50, 25]);
+    expect(frame(stateWith([meshLayer({ maskEnabled: true })]))[0].viewport).toEqual([0, 0, 80, 40]);
   });
 
   describe("captures", () => {
@@ -307,12 +338,12 @@ describe("render scale", () => {
       engine.render(state);
 
       // Two composite targets at canvas size, and the bloom pyramid
-      // from half the canvas down (50x25, 25x12, 12x6, 6x3), whatever the layer scale.
+      // from half the canvas down (50x25, 25x12, 12x6), whatever the layer scale.
       expect(texturesOfSize(100, 50)).toHaveLength(2);
       expect(texturesOfSize(25, 12)).toHaveLength(1);
       expect(texturesOfSize(50, 25)).toHaveLength(1);
       expect(texturesOfSize(12, 6)).toHaveLength(1);
-      expect(texturesOfSize(6, 3)).toHaveLength(1);
+      expect(texturesOfSize(6, 3)).toHaveLength(0);
 
       const passes = draws.slice(start);
       // 2 layers at the layer scale, the pyramid down and back up, then the post pass.
@@ -321,8 +352,6 @@ describe("render scale", () => {
         [0, 0, 50, 25],
         [0, 0, 50, 25],
         [0, 0, 25, 12],
-        [0, 0, 12, 6],
-        [0, 0, 6, 3],
         [0, 0, 12, 6],
         [0, 0, 25, 12],
         [0, 0, 50, 25],

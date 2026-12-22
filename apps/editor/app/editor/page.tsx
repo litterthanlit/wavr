@@ -26,6 +26,10 @@ export default function EditorPage() {
     engine.current = eng;
   }, []);
   useEffect(() => {
+    // The piece lets go of a hand that has stopped, and answers it again at the next move.
+    if (resting) engine.current?.setPointerActive(false);
+  }, [resting]);
+  useEffect(() => {
     let alive = true;
     const { search, hash } = location;
     const initial = applyHashToStore();

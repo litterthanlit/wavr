@@ -1,4 +1,4 @@
-export { GradientEngine, GRADIENT_TYPE_IDS, FULL_RESOLUTION_GRADIENTS, TEXT_MASK_MIN_SCALE, fitSize } from "./engine";
+export { GradientEngine, GRADIENT_TYPE_IDS, FULL_RESOLUTION_GRADIENTS, LAYER_SCALE_LIMITS, MASK_MIN_SCALE, fitSize } from "./engine";
 export { createGradient } from "./create";
 export { DEFAULT_MAX_FPS } from "./frame-pacer";
 export { advanceClock, copyMotionClock, playClock } from "./motion-clock";
