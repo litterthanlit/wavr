@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { pieceOf } from "@wavr/core/presets";
+import { PIECES, pieceOf } from "@wavr/core/presets";
 import {
   Colors,
   Dials,
@@ -80,6 +80,14 @@ export default function Instrument(props: Props) {
   function random() {
     load(randomScene(look));
   }
+  function step(by: 1 | -1) {
+    const next = PIECES.indexOf(piece) + by;
+    load(PIECES[(next + PIECES.length) % PIECES.length].looks[0]);
+  }
+  function leave() {
+    root.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+    open(null);
+  }
   async function save() {
     if (!apply || status === "Applying…") return;
     open(null);
@@ -110,7 +118,8 @@ export default function Instrument(props: Props) {
         ) + "px";
     }
     align();
-    pop.focus({ preventScroll: true });
+    // A pick aligns the card again, and must not take the focus off its tile.
+    if (!pop.contains((pop.getRootNode() as Document).activeElement)) pop.focus({ preventScroll: true });
     window.addEventListener("resize", align);
     return () => window.removeEventListener("resize", align);
   }, [panel, look.id]);
@@ -123,10 +132,7 @@ export default function Instrument(props: Props) {
       if (e.defaultPrevented || e.altKey || e.repeat) return;
       const target = e.composedPath()[0] as HTMLElement;
       if (e.key === "Escape" && panel) {
-        root.current
-          ?.querySelector<HTMLElement>('[aria-expanded="true"]')
-          ?.focus();
-        open(null);
+        leave();
         return;
       }
       if (
@@ -145,6 +151,9 @@ export default function Instrument(props: Props) {
         return;
       }
       if (k === "r") random();
+      // On a host page the arrows belong to the page.
+      else if (!apply && target === document.body && (k === "arrowleft" || k === "arrowright"))
+        step(k === "arrowleft" ? -1 : 1);
       else if (k === "e") {
         if (apply) void save();
         else open("Export");
@@ -202,6 +211,9 @@ export default function Instrument(props: Props) {
           {icon(fullScreen.on ? "Leave" : "Enter")}
         </button>
       )}
+      <p className="spoken" role="status">
+        {piece.name}, {look.label}
+      </p>
       <div className="rail litt-glass" role="group" aria-label="Instrument">
         {trigger(
           "Pieces",
@@ -211,7 +223,7 @@ export default function Instrument(props: Props) {
               style={{ backgroundImage: "url(" + thumbnail(look.id) + ")" }}
             />
             <span>{piece.name}</span>
-            <span className="variant">/ &nbsp;{look.label}</span>
+            {look !== piece.looks[0] && <span className="variant">/ &nbsp;{look.label}</span>}
             {icon("Pieces")}
           </>,
         )}
@@ -269,7 +281,7 @@ export default function Instrument(props: Props) {
           data-panel={panel}
         >
           {panel === "Pieces" ? (
-            <Pieces {...props} />
+            <Pieces {...props} close={leave} />
           ) : panel === "Colors" ? (
             <Colors key={look.id} {...props} />
           ) : panel === "Export" ? (

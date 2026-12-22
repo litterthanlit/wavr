@@ -6,7 +6,7 @@ import {
   type ShaderControlKey,
 } from "../lib/shader-controls";
 import { defaultFormat, percent } from "../lib/units";
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { resolveConfig, type ColorProfile, type LayerParams } from "@wavr/core";
 import { PIECES, findLook, pieceOf, type PresetEntry } from "@wavr/core/presets";
 import Knob from "./Knob";
@@ -40,46 +40,115 @@ export function selection(s: Controls) {
   return findLook(s.gradientType, s.colors, s.lookId);
 }
 
-export function Pieces({ state, load, thumbnail }: Model) {
-  const active = selection(state);
-  const current = pieceOf(active);
-  function tile(
-    entry: PresetEntry,
-    title: string,
-    selected: boolean,
-    count = 1,
-  ) {
-    return (
-      <button
-        key={entry.id}
-        data-preset={entry.id}
-        aria-pressed={selected}
-        onClick={() => load(entry)}
-      >
-        <span
-          className="thumb"
-          style={{ backgroundImage: "url(" + thumbnail(entry.id) + ")" }}
-        />
-        <span>
-          {title}
-          {count > 1 && <small>{count}</small>}
-        </span>
-      </button>
-    );
+/** Held arrow keys pass over tiles without loading (and compiling) each one. */
+const KEY_REST_MS = 150;
+
+type StripProps = {
+  name: string;
+  className: string;
+  entries: { entry: PresetEntry; label: string }[];
+  active: PresetEntry | undefined;
+  opensHere?: boolean;
+  thumbnail: (id: string) => string;
+  load: (entry: PresetEntry) => void;
+  close: () => void;
+};
+
+/** A row of tiles that is one Tab stop: arrow keys move and pick, Enter keeps the choice. */
+function Strip({ name, className, entries, active, opensHere, thumbnail, load, close }: StripProps) {
+  const row = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chosen = entries.findIndex(({ entry }) => entry === active);
+  useEffect(() => {
+    if (opensHere) {
+      const tile = row.current!.querySelector<HTMLElement>('[tabindex="0"]')!;
+      tile.focus({ preventScroll: true });
+      tile.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+    return () => clearTimeout(timer.current);
+  }, [opensHere]);
+  function move(e: KeyboardEvent<HTMLElement>, index: number) {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    const last = entries.length - 1;
+    const to = {
+      ArrowLeft: index ? index - 1 : last,
+      ArrowUp: index ? index - 1 : last,
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+      Enter: index,
+    }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    clearTimeout(timer.current);
+    const { entry } = entries[to];
+    if (e.key === "Enter") {
+      if (entry !== active) load(entry);
+      close();
+      return;
+    }
+    const tile = row.current!.children[to] as HTMLElement;
+    tile.focus({ preventScroll: true });
+    tile.scrollIntoView({ block: "nearest", inline: "center" });
+    timer.current = setTimeout(load, KEY_REST_MS, entry);
   }
   return (
+    <div
+      ref={row}
+      className={className}
+      role="radiogroup"
+      aria-label={name}
+      onWheel={(e) => {
+        if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+      }}
+    >
+      {entries.map(({ entry, label }, i) => (
+        <button
+          key={entry.id}
+          data-preset={entry.id}
+          role="radio"
+          aria-checked={i === chosen}
+          tabIndex={i === Math.max(0, chosen) ? 0 : -1}
+          title={label}
+          onClick={() => load(entry)}
+          onKeyDown={(e) => move(e, i)}
+        >
+          <span
+            className="thumb"
+            style={{ backgroundImage: "url(" + thumbnail(entry.id) + ")" }}
+          />
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Pieces({ state, load, thumbnail, close }: Model & { close: () => void }) {
+  const active = selection(state);
+  const current = pieceOf(active);
+  const shared = { thumbnail, load, close };
+  return (
     <>
-      <h2>Pieces</h2>
-      <div className="pieces">
-        {PIECES.map((p) =>
-          tile(p.looks[0], p.name, p === current, p.looks.length),
-        )}
-      </div>
-      <hr />
-      <h2>Looks · {current.name}</h2>
-      <div className="looks">
-        {current.looks.map((l) => tile(l, l.label, l === active))}
-      </div>
+      <Strip
+        {...shared}
+        name="Pieces"
+        className="pieces"
+        opensHere
+        active={current.looks[0]}
+        entries={PIECES.map((p) => ({ entry: p.looks[0], label: p.name }))}
+      />
+      {current.looks.length > 1 && (
+        <Strip
+          {...shared}
+          key={current.name}
+          name={"Looks of " + current.name}
+          className="looks"
+          active={active}
+          entries={current.looks.map((l) => ({ entry: l, label: l.label }))}
+        />
+      )}
     </>
   );
 }
