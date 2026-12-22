@@ -4,6 +4,7 @@ export { DEFAULT_MAX_FPS } from "./frame-pacer";
 export { advanceClock, copyMotionClock, playClock } from "./motion-clock";
 export type { MotionClock } from "./motion-clock";
 export { attachPointer } from "./attach-pointer";
+export { prefersStill, runOnPage } from "./host";
 export type { AttachPointerOptions, PointerTarget } from "./attach-pointer";
 export type { EngineState, CaptureOptions } from "./engine";
 export { MAX_HDR_HEADROOM, displayPeak, hdrDisplayQuery, hdrPeak } from "./hdr";

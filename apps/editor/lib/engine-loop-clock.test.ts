@@ -12,6 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => { pending = cb; return 1; });
   vi.stubGlobal("cancelAnimationFrame", () => { pending = null; });
   vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("document", new EventTarget());
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -35,7 +36,7 @@ describe("the loop's clock", () => {
     const start = engine.getMotionClock();
     run(5);
     const screen = engine.getMotionClock().layers[0] - start.layers[0];
-    // What exportWebM does with the clock it is handed.
+    // What exportVideo does with the clock it is handed.
     const video = copyMotionClock(start);
     for (let i = 0; i < 300; i++) playClock(video, 1 / 60, state.layers);
     expect(video.layers[0] - start.layers[0]).toBeCloseTo(screen, 1);
