@@ -30,9 +30,11 @@ uniform float u_hdrPeak;
 
 // [layer] gradient parameters and mouse
 uniform vec2 u_mouse;
-uniform vec2 u_mouseSmooth;     // smoothed pointer: uv, y up
+uniform vec2 u_mouseSmooth;     // the finger: the pointer, smoothed a little: uv, y up
 uniform vec2 u_mouseVelocity;   // its velocity, canvas heights per second (aspect-correct)
 uniform float u_mousePresence;  // 0..1, eased: 0 until the pointer has entered, and again after it leaves
+uniform vec2 u_mouseBody;       // the same for the body, which follows with weight (pointer.ts)
+uniform float u_mouseBodyPresence;
 uniform float u_mouseReact;
 uniform float u_complexity;
 uniform float u_scale;

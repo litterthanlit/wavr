@@ -78,7 +78,7 @@ describe("engine pointer uniforms", () => {
     expect(layer.uniforms.u_mousePresence).toBeGreaterThan(0);
     expect(layer.uniforms.u_mousePresence).toBeLessThan(1);
 
-    for (let i = 0; i < 90; i++) engine.advancePointer(1 / 60);
+    for (let i = 0; i < 300; i++) engine.advancePointer(1 / 60);
     layer = frame(stateWith()).layer;
     expect(layer.uniforms.u_mousePresence).toBe(0);
     expect(layer.uniforms.u_mouseSmooth).toEqual([0.8, 0.2]);
@@ -107,6 +107,20 @@ describe("engine pointer uniforms", () => {
     const smooth = layer.uniforms.u_mouseSmooth as number[];
     expect(smooth[0]).toBeGreaterThan(0.2);
     expect(smooth[0]).toBeLessThan(0.6);
+  });
+
+  it("hands the shaders the body behind the finger", () => {
+    const { engine, frame } = setup();
+    const state = stateWith({ layers: [createLayer({ gradientType: "halo" })] });
+    engine.setMouse(0.2, 0.5);
+    engine.settlePointer();
+    engine.setMouse(0.8, 0.5);
+    for (let i = 0; i < 18; i++) engine.advancePointer(1 / 60);
+    const [layer] = frame(state).drawn;
+    expect((layer.uniforms.u_mouseSmooth as number[])[0]).toBeCloseTo(0.8, 2);
+    expect((layer.uniforms.u_mouseBody as number[])[0]).toBeGreaterThan(0.25);
+    expect((layer.uniforms.u_mouseBody as number[])[0]).toBeLessThan(0.6);
+    expect(layer.uniforms.u_mouseBodyPresence).toBe(1);
   });
 
   it("settlePointer puts the smoothed pointer on its target at rest", () => {
@@ -215,10 +229,10 @@ describe("render loop and the pointer", () => {
     expect(engine.getElapsedTime()).toBe(0);
     expect(frame(stateWith({ playing: false })).layer.uniforms.u_mousePresence).toBe(1);
 
-    // Leaving fades it out the same way.
+    // Leaving fades it out the same way, until the body has let go too.
     engine.setPointerActive(false);
     expect(run(20)).toBe(20);
-    run(120);
+    run(280);
     expect(run(30)).toBe(0);
     expect(frame(stateWith({ playing: false })).layer.uniforms.u_mousePresence).toBe(0);
   });

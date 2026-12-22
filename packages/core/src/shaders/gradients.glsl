@@ -534,7 +534,7 @@ vec3 plasmaOrbGradient(vec2 uv, float time) {
     float field = plasmaFold(vec3(n.yx, n.z - 1.0), 0.41 * time) + 0.12 * filament;
     float core = exp(-5.2 * r * r);
     // Draw the current beneath the glass without distorting its silhouette.
-    vec3 hand = lightPointer();
+    vec3 hand = touchPointer();
     vec2 delta = (centeredUV(uv) - hand.xy) / radius;
     float charge = hand.z * exp(-4.2 * dot(delta, delta));
     field *= 1.0 - 0.89 * charge;
@@ -575,7 +575,7 @@ vec3 flowGradient(vec2 uv, float time) {
   // The current's heading bends across the frame, and the bends drift.
   float bend = 0.18 * sin(p.x * 1.4 - time * 0.13) + 0.1 * sin(p.x * 0.6 + time * 0.08 + 2.0);
   // Lift a length of ribbon along the current.
-  vec3 hand = lightPointer();
+  vec3 hand = touchPointer();
   vec2 d = (centeredUV(uv) - hand.xy) * vec2(1.7, 4.0);
   bend += hand.z * (0.16 * d.y - 0.092) * exp(-dot(d, d)) / u_scale;
   vec2 q = vec2((p.x - time * 0.1) * 0.55, p.y + bend);
@@ -1245,7 +1245,7 @@ vec3 resonanceGradient(vec2 uv, float time) {
   vec2 p = centeredUV(uv) * scale;
   vec2 lightAt = 0.048 * vec2(cos(0.32 * time), sin(0.32 * time)) - vec2(0.09, 0.0);
   // Nearby cloud banks part more than the clouds in the distance.
-  vec3 hand = lightPointer();
+  vec3 hand = touchPointer();
   vec2 fromHand = p - scale * hand.xy;
   float lift = hand.z * exp(-9.0 * dot(fromHand, fromHand));
   float lightDistance = length(p - lightAt);

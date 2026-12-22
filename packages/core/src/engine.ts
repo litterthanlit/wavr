@@ -137,7 +137,7 @@ export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
   "u_time", "u_layerTime", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
   "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus", "u_sonarEnabled",
   "u_colorCount", "u_grain", "u_vignette",
-  "u_mouseReact", "u_mousePresence",
+  "u_mouseReact", "u_mousePresence", "u_mouseBody", "u_mouseBodyPresence",
   "u_paletteTexture", "u_paletteDomain", "u_compositeScale", "u_hdrPeak",
   "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeP3",
   // Image/texture uniforms
@@ -359,9 +359,9 @@ export class GradientEngine {
   private animationId: number | null = null;
   private maxPixelRatio = 1.5;
   private pacer = new FramePacer(DEFAULT_MAX_FPS);
-  /** The pointer: absent until the first setMouse, then smoothed without overshoot (pointer.ts). */
+  /** The pointer: absent until the first setMouse, then followed without overshoot (pointer.ts). */
   private pointer = createPointerState();
-  /** Whether the pointer smoother or presence was still moving at the last advancePointer. */
+  /** Whether a follower or its presence was still moving at the last advancePointer. */
   private pointerMoving = false;
   private speedMultiplier = 1.0;
   // Sonar origin (uv) and seconds since the click, in real time.
@@ -1600,6 +1600,8 @@ export class GradientEngine {
     this.set2f("u_mouseSmooth", pointer.x.value, pointer.y.value);
     this.set2f("u_mouseVelocity", velocityX, velocityY);
     this.setf("u_mousePresence", pointer.presence.value);
+    this.set2f("u_mouseBody", pointer.body.x.value, pointer.body.y.value);
+    this.setf("u_mouseBodyPresence", pointer.body.presence.value);
     this.setf("u_mouseReact", state.mouseReact);
   }
 
@@ -1697,9 +1699,9 @@ export class GradientEngine {
         // Chamber has its own geometry. Steer its eye with the same camera
         // controls as the circular room instead of projecting a second floor.
         if (state.roomYaw !== undefined && layer.gradientType === "chamber") {
-          this.set2f("u_mouseSmooth", 0.5 + 0.5 * Math.sin(state.roomYaw * 2),
+          this.set2f("u_mouseBody", 0.5 + 0.5 * Math.sin(state.roomYaw * 2),
             0.5 + 0.5 * Math.sin((state.roomPitch ?? 0) * 4));
-          this.setf("u_mousePresence", 1);
+          this.setf("u_mouseBodyPresence", 1);
           this.setf("u_mouseReact", 1);
         }
         this.setf("u_layerTime", layerTime(this.clock, state.layers.indexOf(layer), layer.speed));

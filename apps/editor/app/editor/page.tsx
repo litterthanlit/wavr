@@ -45,7 +45,7 @@ export default function EditorPage() {
       ref={stage}
       data-theme="dark"
       data-resting={resting || undefined}
-      className="h-dvh w-full overflow-hidden bg-litt-canvas"
+      className="h-dvh w-full overflow-hidden bg-litt-canvas [&_canvas]:touch-pinch-zoom"
     >
       <Canvas onCanvasReady={ready} onEngineReady={initialized} />
       <Instrument
