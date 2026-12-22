@@ -12,17 +12,13 @@ const captions: Record<string, string> = {
   Softness: "Soft",
   "Opening width": "Width",
   "Light pools": "Pools",
-  "Wave frequency": "Freq",
   "Fold density": "Folds",
   "Flare strength": "Flare",
   "Ripple density": "Ripples",
   "Strand density": "Strands",
-  "Color blend": "Blend",
   "Ribbon density": "Ribbons",
   "Glow width": "Glow",
   "Ray detail": "Detail",
-  "Star density": "Stars",
-  "Wave density": "Waves",
 };
 
 interface KnobProps {

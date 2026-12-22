@@ -14,15 +14,20 @@ function controls(complexity: string, distortion: string, softness = "Softness")
   ];
 }
 
+function without(key: ShaderControlKey, list: readonly Control[]): readonly Control[] {
+  return list.filter(control => control.key !== key);
+}
+
 // Keep shared controls in the same positions while naming the visible result.
+// A dial that changes nothing you can see is left out: tests/parity/dials.test.ts.
 const byShader: Record<GradientType, readonly Control[]> = {
   aperture: controls("Opening width", "Haze", "Light spread"),
   chamber: controls("Fold density", "Turbulence"),
   cove: controls("Light pools", "Drift", "Light spread"),
-  resonance: controls("Wave frequency", "Refraction"),
+  resonance: without("complexity", controls("", "Refraction")),
   halo: controls("Rings", "Sway", "Glow width"),
   corona: [
-    ...controls("Ray detail", "Sway").filter(control => control.key !== "softness"),
+    ...without("softness", controls("Ray detail", "Sway")),
     { key: "focus", label: "Focus" },
     { key: "fill", label: "Fill" },
   ],
@@ -30,24 +35,22 @@ const byShader: Record<GradientType, readonly Control[]> = {
     ...controls("Panel density", "Refraction", "Light spread"),
     { key: "focus", label: "Glass blur" },
   ],
-  horizonGlow: controls("Star density", "Shimmer", "Glow width"),
+  horizonGlow: without("complexity", controls("", "Shimmer", "Glow width")),
   lightLeak: controls("Flare strength", "Wobble"),
   liquidChrome: controls("Ripple density", "Relief"),
   iridescentFoil: controls("Fold density", "Relief"),
-  inkSmoke: controls("Strand density", "Curl", "Color blend"),
+  inkSmoke: without("softness", controls("Strand density", "Curl")),
   plasmaOrb: [
     ...controls("Density", "Turbulence"),
     { key: "fill", label: "Core intensity" },
   ],
   flow: controls("Ribbon density", "Turbulence"),
-  pulse: controls("Wave density", "Wobble"),
+  pulse: without("complexity", controls("", "Wobble")),
   image: [], // Image scale and offsets belong to the source controls.
 };
 
-const clouds = byShader.resonance.filter(({ key }) => key !== "complexity");
-
-export function shaderControls(type: GradientType, sonarEnabled: boolean): readonly Control[] {
-  return type === "resonance" && !sonarEnabled ? clouds : byShader[type];
+export function shaderControls(type: GradientType): readonly Control[] {
+  return byShader[type];
 }
 
 // Halo loops and Corona detail change only at 3 and 6. Ink smoke saturates

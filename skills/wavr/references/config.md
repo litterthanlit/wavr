@@ -49,7 +49,7 @@ Light: `liquidChrome` `goldChrome` `horizonGlow` `dawnHorizon` `iceHorizon` `ink
 
 In `aperture`, the first colour sets the wall, the second lights the centre and the last lights the rim. Complexity changes the proportions from tall to wide, with a square at 4. Distortion controls haze and softness controls how far the light spreads. Move the pointer to shift the light while the opening stays still.
 
-In `resonance`, colours run from deep shadow to the brightest fog. Speed controls the wave rate (one pulse every 2.5 seconds at 0.65), complexity controls the spacing of the echoes, and distortion bends their path. Increase softness for a gentler shimmer.
+In `resonance`, colours run from deep shadow to the brightest fog. Speed controls how fast the clouds breathe (one pulse every 2.5 seconds at 0.65), distortion bends their folds, and softness smooths them. Complexity has no effect here.
 
 In `chamber`, colours run from deep shadow to the brightest light on the water. Scale zooms the folds and their reflection together. Complexity controls fold density, softness diffuses the edges and distortion roughens the contours and ripples. Set `mouseReact: 0` to keep only the slow drift of the viewpoint.
 

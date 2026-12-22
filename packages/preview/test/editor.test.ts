@@ -44,10 +44,7 @@ it("shares the instrument and applies changes only on request", async () => {
   editor.update(resonance);
   expect(onChange).not.toHaveBeenCalled();
   await click("[aria-label=Tune]");
-  const frequency = "input[aria-label='Wave frequency']";
-  expect(shadow.querySelector(frequency)).toBeTruthy();
   await click("[role=switch]");
-  expect(shadow.querySelector(frequency)).toBeNull();
   expect(editor.getConfig().layers[0].sonarEnabled).toBe(false);
   await click("[role=switch]");
   expect(editor.getConfig()).toEqual(resonance);

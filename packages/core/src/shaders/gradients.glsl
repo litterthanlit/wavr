@@ -1263,10 +1263,9 @@ vec3 resonanceGradient(vec2 uv, float time) {
   vec2 flow = vec2(snoise(p * 2.2 + 0.085 * time), snoise(p * 1.5 - 0.055 * time + 2.7));
 
   // The pulse shares its clock with resonancePulse. At speed 0.65 each
-  // breath lasts ten seconds and emits four packets of finer waves.
+  // breath lasts ten seconds and beats four times.
   float cycle = time * (6.2831853 / 1.625);
   float breath = 0.25 * cycle;
-  float frequency = 91.0 + 11.0 * u_complexity;
   float backlight = exp(-2.2 * lightDistance);
   float fog = 0.52 + 0.36 * backlight + 0.072 * flow.y;
   p += flow * (0.007 + 0.019 * u_distortion);
@@ -1305,11 +1304,6 @@ vec3 resonanceGradient(vec2 uv, float time) {
     float contour = ridge + fold;
     float phase = 11.0 * contour + cycle - 1.1 * z + 2.6 * flow.y;
     float pressure = u_sonarEnabled * exp(2.4 * (cos(phase) - 1.0));
-    float echo = frequency * contour + 7.0 * cycle - 2.1 * z;
-
-    // Fade tightly packed crests before they alias on steep slopes.
-    float radiansPerPixel = length(vec2(dFdx(echo), dFdy(echo)));
-    float packet = pressure * (1.0 - smoothstep(0.9, 3.0, radiansPerPixel));
     float depth = billows + fold + 0.354 * lightDistance - 0.095 * z - 0.083
                 + 0.036 * swell + 0.008 * pressure;
     // The farthest bank closes the sky: no gap opens on it, and it has no edge.
@@ -1318,14 +1312,12 @@ vec3 resonanceGradient(vec2 uv, float time) {
     float light = 0.40 - 0.15 * z - 0.39 * depth + 0.16 * relief + 0.36 * backlight;
     light += (0.225 + 0.31 * backlight) * rim;
 
-    // The local density bends the wave crests. A thick foreground cloud
-    // can hide an echo in the next bank, even when both are moving.
-    float shimmer = sin(echo + 9.0 * billows) * rim * (0.54 + 0.44 * relief);
-    light += lift * (0.095 + 0.14 * rim);
-    light += 0.025 * pressure + (0.04 - 0.02 * u_softness) * shimmer * packet;
+    light += lift * (0.095 + 0.14 * rim) + 0.025 * pressure;
     if (struck) {
+      // The local density bends the crests. They fade out where a steep slope
+      // packs them tighter than the pixels.
       float crest = sin(55.0 * contour + 16.0 * u_rippleTime - 2.0 * z + 5.0 * billows);
-      crest *= 1.0 - smoothstep(0.9, 3.0, radiansPerPixel * 55.0 / frequency);
+      crest *= 1.0 - smoothstep(0.9, 3.0, 55.0 * length(vec2(dFdx(contour), dFdy(contour))));
       light += hit * (0.055 + 0.026 * rim + (0.034 + 0.122 * rim) * crest);
     }
     fog = mix(fog, light, i == 0 ? 0.8 : smoothstep(-0.20, 0.10, depth));

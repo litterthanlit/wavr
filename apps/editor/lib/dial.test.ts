@@ -6,7 +6,7 @@ import { controlRange, shaderControls } from "./shader-controls";
 
 describe("dials", () => {
   it.each(GRADIENT_TYPES)("%s: every dial reaches both ends and gives back the value it shows", (type) => {
-    for (const { key } of shaderControls(type, true)) {
+    for (const { key } of shaderControls(type)) {
       const range = controlRange(type, key, 8);
       expect(dialValue(0, range)).toBe(range.min);
       expect(dialValue(1, range)).toBe(range.max);

@@ -187,7 +187,8 @@ void main() {
       float reflectance = (0.80 - 0.51 * sqrt(d)) + 0.045 * roughness;
       room *= mix(1.0, reflectance, smoothstep(0.0, joint, floorDepth));
     }
-    fragColor.rgb = mix(fragColor.rgb, room, u_roomDepth);
+    // The wash lifts white past the peak. The screen would cut that off, a frozen frame would not.
+    fragColor.rgb = min(mix(fragColor.rgb, room, u_roomDepth), displayPeak());
   }
   // The snapshot already contains its own effects and camera projection.
   if (u_outgoingWeight > 0.0) {

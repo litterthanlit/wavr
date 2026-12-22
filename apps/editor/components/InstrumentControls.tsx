@@ -335,7 +335,7 @@ export function Dials({
     </>
   ) : (
     <>
-      {shaderControls(s.gradientType, s.sonarEnabled !== false).map(
+      {shaderControls(s.gradientType).map(
         ({ key, label }) => knob(key, label),
       )}
       {s.gradientType === "resonance" &&
