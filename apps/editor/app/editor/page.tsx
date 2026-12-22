@@ -10,11 +10,13 @@ import ExportCard from "@/components/ExportCard";
 import { useGradientStore, canUndo, canRedo, clearHistory } from "@/lib/store";
 import { applyHashToStore, initializeUrlSync } from "@/lib/url-sync";
 import { openPresetFromSearch } from "@/lib/preset-entry";
+import { useRest } from "@/lib/useRest";
 import "./instrument.css";
 
 export default function EditorPage() {
   const state = useGradientStore();
-
+  const stage = useRef<HTMLElement>(null);
+  const { resting, immersed, toggleImmersed } = useRest(stage, state.playing);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const engine = useRef<GradientEngine | null>(null);
   const ready = useCallback((el: HTMLCanvasElement) => {
@@ -40,7 +42,9 @@ export default function EditorPage() {
   }, []);
   return (
     <main
+      ref={stage}
       data-theme="dark"
+      data-resting={resting || undefined}
       className="h-dvh w-full overflow-hidden bg-litt-canvas"
     >
       <Canvas onCanvasReady={ready} onEngineReady={initialized} />
@@ -49,6 +53,7 @@ export default function EditorPage() {
         state={state}
         playing={state.playing}
         play={() => useGradientStore.setState({ playing: !state.playing })}
+        fullScreen={{ on: immersed, toggle: toggleImmersed }}
         undo={canUndo() ? state.undo : undefined}
         redo={canRedo() ? state.redo : undefined}
         thumbnail={(id) => "/presets/" + id + ".webp"}

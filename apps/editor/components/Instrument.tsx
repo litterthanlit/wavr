@@ -26,6 +26,8 @@ const paths = {
   Pieces: "m6 9 6 6 6-6",
   Tune: "M4 8h16M4 16h16M9 5v6m6 2v6",
   Finish: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18v18m0-14h7m-7 5h9m-9 5h7",
+  Enter: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+  Leave: "M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5",
 };
 function icon(name: keyof typeof paths) {
   return (
@@ -52,6 +54,7 @@ type Props = Model & {
   undo?: () => void;
   redo?: () => void;
   exportPanel?: ReactNode;
+  fullScreen?: { on: boolean; toggle: () => void };
   apply?: () => Promise<void>;
 };
 export default function Instrument(props: Props) {
@@ -65,6 +68,7 @@ export default function Instrument(props: Props) {
     redo,
     apply,
     exportPanel,
+    fullScreen,
   } = props;
   const [panel, open] = useState<Panel | null>(null);
   const [status, setStatus] = useState("Apply");
@@ -144,7 +148,8 @@ export default function Instrument(props: Props) {
       else if (k === "e") {
         if (apply) void save();
         else open("Export");
-      } else if (k === "tab") keyboard.current = true;
+      } else if (k === "f" && fullScreen) fullScreen.toggle();
+      else if (k === "tab") keyboard.current = true;
       else if (k === " " && (target.tagName !== "BUTTON" || !keyboard.current)) {
         // A button that was clicked keeps focus. Space there means Pause, not the same click again.
         e.preventDefault();
@@ -187,6 +192,16 @@ export default function Instrument(props: Props) {
           {icon("Redo")}
         </button>
       </div>
+      {fullScreen && (
+        <button
+          className="corner"
+          aria-label={fullScreen.on ? "Leave full screen" : "Full screen"}
+          title={(fullScreen.on ? "Leave full screen" : "Full screen") + " (F)"}
+          onClick={fullScreen.toggle}
+        >
+          {icon(fullScreen.on ? "Leave" : "Enter")}
+        </button>
+      )}
       <div className="rail litt-glass" role="group" aria-label="Instrument">
         {trigger(
           "Pieces",
