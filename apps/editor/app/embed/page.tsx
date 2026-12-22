@@ -10,7 +10,6 @@ import { applyHashToStore } from "@/lib/url-sync";
 import "@/lib/url-codec";
 
 const EMBED_MAX_PIXEL_RATIO = 1.5;
-const EMBED_MAX_FRAME_RATE = 45;
 
 export default function EmbedPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -41,7 +40,6 @@ export default function EmbedPage() {
     }
 
     engine.setMaxPixelRatio(EMBED_MAX_PIXEL_RATIO);
-    engine.setMaxFrameRate(EMBED_MAX_FRAME_RATE);
 
     const resize = () => {
       const rect = parent.getBoundingClientRect();

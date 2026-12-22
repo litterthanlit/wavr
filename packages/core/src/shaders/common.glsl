@@ -7,9 +7,10 @@ out vec4 fragColor;
 // [layer] = layer.glsl and the gradient functions, [post] = post.glsl.
 
 // [layer] [post] clock, resolution, palette
-uniform float u_time;
+uniform float u_time;           // seconds played, for the global effects
+uniform float u_layerTime;      // the layer's own time: the integral of its speed
 uniform vec2 u_resolution;
-uniform float u_speed;          // post: the last visible layer's, like the palette
+uniform float u_speed;          // already in u_layerTime; for Custom GLSL
 uniform float u_softness;
 uniform float u_fill;           // Corona coverage or Orb core intensity
 uniform float u_sonarEnabled;    // resonance: continuous waves and the inward click

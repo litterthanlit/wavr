@@ -55,7 +55,7 @@ export function WavrGradient({
   scrollDuration = 10,
   speed = 1.0,
   maxPixelRatio = 1.5,
-  maxFrameRate = 60,
+  maxFrameRate = 75,
   events,
   onError,
   editor = false,

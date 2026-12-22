@@ -22,8 +22,16 @@ import {
   setPointerPresent,
   setPointerTarget,
   settlePointer,
+  springStep,
   stepPointer,
 } from "./pointer";
+import type { Spring } from "./pointer";
+import {
+  MAX_MOTION_STEP, MOTION_AT_REST, MOTION_START_OMEGA, MOTION_STOP_OMEGA,
+  clockAt, copyMotionClock, createMotionClock, layerTime, playClock,
+} from "./motion-clock";
+import type { MotionClock } from "./motion-clock";
+import { DEFAULT_MAX_FPS, FramePacer } from "./frame-pacer";
 import {
   PALETTE_SIZE,
   bakePalette,
@@ -126,7 +134,7 @@ const MASK_BLEND_MODE_MAP: Record<MaskBlendMode, number> = {
  * uniform missing from this list is silently never set.
  */
 export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
-  "u_time", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
+  "u_time", "u_layerTime", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
   "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus", "u_sonarEnabled",
   "u_colorCount", "u_grain", "u_vignette",
   "u_mouseReact", "u_mousePresence",
@@ -342,11 +350,15 @@ export class GradientEngine {
    * program, so entries are dropped with it (disposeProgram).
    */
   private lastUniformValues = new Map<WebGLUniformLocation, number[]>();
-  private elapsedTime = 0;
+  private clock = createMotionClock();
+  /** 0 at rest, 1 at full pace: Pause and Play ease this instead of cutting the motion. */
+  private motionRate: Spring = { value: 0, velocity: 0 };
   private resetDelta = false;
+  /** The clock was set from outside: show that moment, exactly, even while paused. */
+  private seeked = false;
   private animationId: number | null = null;
   private maxPixelRatio = 1.5;
-  private minFrameIntervalMs = 1000 / 60;
+  private pacer = new FramePacer(DEFAULT_MAX_FPS);
   /** The pointer: absent until the first setMouse, then smoothed without overshoot (pointer.ts). */
   private pointer = createPointerState();
   /** Whether the pointer smoother or presence was still moving at the last advancePointer. */
@@ -418,6 +430,8 @@ export class GradientEngine {
   private framesDrawn = 0;
   private lastCallbackMs: number | null = null;
   private lastCallbackDrew = false;
+  /** The gradient types the render scale was last judged on. */
+  private observedScene = "";
 
   // Layer compositing FBOs (Phase 12)
   private compositeFBOs: [WebGLFramebuffer, WebGLFramebuffer] | null = null;
@@ -824,10 +838,13 @@ export class GradientEngine {
 
   /** Preview borrows the live renderer without advancing the editor's clocks. */
   beginPreview() {
-    const { elapsedTime, rippleOriginX, rippleOriginY, rippleAge } = this;
+    const { rippleOriginX, rippleOriginY, rippleAge } = this;
+    const clock = copyMotionClock(this.clock);
+    const motionRate = { ...this.motionRate };
     this.resetMotionDelta();
     return () => {
-      this.elapsedTime = elapsedTime;
+      this.clock = copyMotionClock(clock);
+      this.motionRate = { ...motionRate };
       this.resetMotionDelta();
       this.rippleOriginX = rippleOriginX;
       this.rippleOriginY = rippleOriginY;
@@ -841,7 +858,17 @@ export class GradientEngine {
   }
 
   setElapsedTime(t: number) {
-    this.elapsedTime = t;
+    this.clock = clockAt(t);
+    this.seeked = true;
+  }
+
+  /** Where the animation is, layer by layer. A renderer given it with setMotionClock() draws the same moment. */
+  getMotionClock(): MotionClock {
+    return copyMotionClock(this.clock);
+  }
+
+  setMotionClock(clock: MotionClock) {
+    this.clock = copyMotionClock(clock);
   }
 
   setSpeedMultiplier(multiplier: number) {
@@ -855,8 +882,7 @@ export class GradientEngine {
   }
 
   setMaxFrameRate(fps: number) {
-    const clamped = Math.max(24, Math.min(120, fps));
-    this.minFrameIntervalMs = 1000 / clamped;
+    this.pacer.maxFps = Math.max(24, Math.min(120, fps));
   }
 
   /**
@@ -1346,7 +1372,7 @@ export class GradientEngine {
       canvasHeight: canvas.height,
       renderScale: this.drawnScale,
       maxPixelRatio: this.maxPixelRatio,
-      frameRateCap: Math.round(1000 / this.minFrameIntervalMs),
+      frameRateCap: Math.round(this.pacer.maxFps),
     };
   }
 
@@ -1565,7 +1591,7 @@ export class GradientEngine {
   }
 
   private setLayerGlobals(state: EngineState) {
-    this.setf("u_time", this.elapsedTime);
+    this.setf("u_time", this.clock.elapsed);
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.passWidth, this.passHeight);
     const pointer = this.pointer;
@@ -1578,7 +1604,7 @@ export class GradientEngine {
   }
 
   private setPostUniforms(state: EngineState) {
-    this.setf("u_time", this.elapsedTime);
+    this.setf("u_time", this.clock.elapsed);
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.gl.canvas.width, this.gl.canvas.height);
     this.setf("u_grain", state.grain);
@@ -1676,6 +1702,7 @@ export class GradientEngine {
           this.setf("u_mousePresence", 1);
           this.setf("u_mouseReact", 1);
         }
+        this.setf("u_layerTime", layerTime(this.clock, state.layers.indexOf(layer), layer.speed));
         this.setLayerUniforms(layer, state.colorProfile);
         this.bindPalette(i, layer, state);
         this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
@@ -1882,30 +1909,35 @@ export class GradientEngine {
     this.stopLoop();
     let lastFpsUpdate = performance.now();
     let frameCount = 0;
-    let lastTime = performance.now() / 1000;
-    let lastRenderMs = 0;
+    let lastTime: number | null = null;
     let lastPausedState: EngineState | null = null;
+    this.motionRate = { value: 0, velocity: 0 };
+    this.pacer.reset();
 
-    const frame = () => {
-      const nowMs = performance.now();
-
-      if (nowMs - lastRenderMs < this.minFrameIntervalMs) {
-        return;
-      }
-
+    const frame = (nowMs: number) => {
       // Sampling can advance tweens and publish UI state. Only pay for a drawable frame.
       const state = getState();
-      lastRenderMs = nowMs;
       const now = nowMs / 1000;
-      const dt = this.resetDelta ? 0 : now - lastTime;
+      const dt = this.resetDelta || lastTime === null ? 0 : Math.max(0, now - lastTime);
       this.resetDelta = false;
       lastTime = now;
 
       // Real-time state: the pointer smoother and presence, the Sonar pulse. It runs while paused too, so the pointer keeps answering.
       this.advancePointer(dt);
 
-      if (!state.playing) {
-        // Paused: the animation clock stands still, so redraw only for a new
+      const step = Math.min(dt, MAX_MOTION_STEP);
+      const rate = this.motionRate;
+      if (this.seeked) {
+        this.seeked = false;
+        lastPausedState = null;
+        if (!state.playing) rate.value = rate.velocity = 0;
+      }
+      springStep(rate, state.playing ? 1 : 0, state.playing ? MOTION_START_OMEGA : MOTION_STOP_OMEGA, step);
+      if (!state.playing && rate.value < MOTION_AT_REST) rate.value = rate.velocity = 0;
+      playClock(this.clock, step * this.speedMultiplier * rate.value, state.layers);
+
+      if (!state.playing && rate.value === 0) {
+        // At rest: the animation clock stands still, so redraw only for a new
         // state or while the pointer or Sonar pulse is still moving.
         const moving = this.isPointerAnimating(state);
         if (state !== lastPausedState || moving) {
@@ -1920,8 +1952,6 @@ export class GradientEngine {
         return;
       }
       lastPausedState = null;
-
-      this.elapsedTime += dt * this.speedMultiplier;
 
       const renderStart = performance.now();
       if (this.render(state)) {
@@ -1946,9 +1976,11 @@ export class GradientEngine {
     const loop = (timestamp?: number) => {
       this.animationId = requestAnimationFrame(loop);
       const drawnBefore = this.framesDrawn;
+      const nowMs = timestamp ?? performance.now();
       try {
-        frame();
-        this.observeFrame(timestamp ?? performance.now(), this.framesDrawn !== drawnBefore);
+        // The display's own timestamps, so equal refreshes move the piece by equal steps.
+        if (timestamp === undefined || this.pacer.tick(timestamp)) frame(nowMs);
+        this.observeFrame(nowMs, this.framesDrawn !== drawnBefore);
       } catch (e) {
         this.stopLoop();
         const error = e instanceof Error ? e : new Error(String(e));
@@ -1968,6 +2000,11 @@ export class GradientEngine {
    */
   private observeFrame(nowMs: number, drew: boolean) {
     const controller = this.renderScaleController;
+    const scene = this.lastState?.layers.map((l) => l.gradientType).join() ?? "";
+    if (scene !== this.observedScene) {
+      this.observedScene = scene;
+      controller?.reset(nowMs);
+    }
     if (controller && this.lastCallbackDrew && this.lastCallbackMs !== null) {
       this.renderScale = controller.sample(nowMs, nowMs - this.lastCallbackMs);
     }
@@ -2072,7 +2109,7 @@ export class GradientEngine {
   }
 
   getElapsedTime(): number {
-    return this.elapsedTime;
+    return this.clock.elapsed;
   }
 
   /** Largest width/height captureImageData() can render at on this GPU. */
@@ -2112,11 +2149,11 @@ export class GradientEngine {
       this.getMaxCaptureSize(),
     );
     const resized = width !== liveWidth || height !== liveHeight;
-    const liveTime = this.elapsedTime;
+    const liveClock = this.clock;
     const liveState = this.lastState;
 
     try {
-      if (options.time !== undefined) this.elapsedTime = options.time;
+      if (options.time !== undefined) this.clock = clockAt(options.time);
       if (resized) {
         canvas.width = width;
         canvas.height = height;
@@ -2125,7 +2162,7 @@ export class GradientEngine {
       // Tagged with the scene's profile, so a 2D canvas or PNG reads its values as meant.
       return new ImageData(flipRowsRGBA(pixels, width, height), width, height, { colorSpace: state.colorProfile });
     } finally {
-      this.elapsedTime = liveTime;
+      this.clock = liveClock;
       if (resized) {
         canvas.width = liveWidth;
         canvas.height = liveHeight;

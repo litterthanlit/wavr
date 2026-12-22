@@ -119,7 +119,7 @@ export async function exportWebM(
   engine: import("@wavr/core").GradientEngine,
   scale: number,
 ) {
-  const { GradientEngine } = await import("@wavr/core");
+  const { GradientEngine, playClock } = await import("@wavr/core");
   const { useGradientStore } = await import("./store");
   const state = { ...useGradientStore.getState(), playing: true };
   const target = document.createElement("canvas");
@@ -130,8 +130,8 @@ export async function exportWebM(
   try {
     renderer.setMaxPixelRatio(1);
     renderer.resize(size.width, size.height);
-    const startTime = engine.getElapsedTime();
-    renderer.setElapsedTime(startTime);
+    const clock = engine.getMotionClock();
+    renderer.setMotionClock(clock);
     const deadline = performance.now() + 15000;
     while (!renderer.render(state)) {
       if (performance.now() > deadline) throw Error("Shader not ready");
@@ -149,13 +149,16 @@ export async function exportWebM(
         chunks.length ? resolve() : reject(Error("Empty recording"));
       recorder.start();
       const start = performance.now();
+      let last = start;
       function draw(now: number) {
         try {
           if (now - start >= 5000) {
             recorder.stop();
             return;
           }
-          renderer.setElapsedTime(startTime + (now - start) / 1000);
+          playClock(clock, Math.max(0, now - last) / 1000, state.layers);
+          last = now;
+          renderer.setMotionClock(clock);
           renderer.render(state);
           frame = requestAnimationFrame(draw);
         } catch (error) {

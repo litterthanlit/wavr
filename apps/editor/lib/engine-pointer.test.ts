@@ -125,13 +125,13 @@ describe("engine pointer uniforms", () => {
 
 describe("render loop and the pointer", () => {
   let nowMs = 1000;
-  let queue: Array<() => void> = [];
+  let queue: Array<(timestamp: number) => void> = [];
 
   function loopSetup(state: EngineState) {
     nowMs = 1000;
     queue = [];
     vi.spyOn(performance, "now").mockImplementation(() => nowMs);
-    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+    vi.stubGlobal("requestAnimationFrame", (callback: (timestamp: number) => void) => {
       queue.push(callback);
       return queue.length;
     });
@@ -143,12 +143,12 @@ describe("render loop and the pointer", () => {
     const sample = vi.fn(() => current);
     setupResult.engine.startLoop(sample);
     /** Runs `count` animation frames `ms` apart and returns how many of them drew. */
-    const run = (count: number, ms = 1000 / 60 + 0.5) => {
+    const run = (count: number, ms = 1000 / 60) => {
       let drew = 0;
       for (let i = 0; i < count; i++) {
         nowMs += ms;
         const before = setupResult.draws.length;
-        queue.shift()?.();
+        queue.shift()?.(nowMs);
         if (setupResult.draws.length > before) drew++;
       }
       return drew;
@@ -189,7 +189,6 @@ describe("render loop and the pointer", () => {
     sample.mockClear();
     expect(run(120, 10)).toBe(30);
     expect(sample).toHaveBeenCalledTimes(30);
-    expect(engine.getElapsedTime()).toBeCloseTo(1.2);
   });
 
   it("paused: draws the first frame (startLoop draws it at once), then idles", () => {

@@ -6,7 +6,9 @@
 // The controller below decides the fraction. It is deliberately slow and
 // sticky: a drop needs more than a quarter of the last second's frames to be
 // late, a rise needs a couple of calm seconds, and a rise that did not hold
-// makes the next one wait twice as long, so it never flips between two scales.
+// makes the next one wait twice as long. After a few of those it stays where it
+// is until reset() says the load is different: each try is a visible change of
+// sharpness, and a piece may be left open for hours.
 // It takes frame times in and gives a scale out, with no clock or GL of its
 // own, so it can be tested with made-up numbers.
 
@@ -50,6 +52,8 @@ export interface RenderScaleConfig {
   raiseAfterMs: number;
   /** A failed rise doubles raiseAfterMs, up to this. */
   maxRaiseAfterMs: number;
+  /** Rises that may fail before it stops trying, until a reset. */
+  maxFailedRaises: number;
   /** A rise that has held this long counts as having worked. */
   stableMs: number;
   /** Frames are not judged for this long after a reset (a resize, a shader compile, ...). */
@@ -70,13 +74,16 @@ export function createRenderScaleConfig(options: RenderScaleOptions = {}): Rende
   return {
     levels: renderScaleLevels(options.minScale),
     dropAboveMs: frameMs * 1.15,
-    raiseBelowMs: frameMs * 0.9,
+    // Over the target's own frame time, or a display that refreshes at exactly
+    // that rate would never look calm.
+    raiseBelowMs: frameMs * 1.05,
     windowMs: 1000,
     minSamples: 5,
     staleMs: 3000,
     cooldownMs: 1000,
     raiseAfterMs: 2000,
     maxRaiseAfterMs: 60_000,
+    maxFailedRaises: 3,
     stableMs: 20_000,
     settleMs: 500,
     maxSampleMs: 500,
@@ -92,12 +99,14 @@ export interface RenderScaleState {
   calmSinceMs: number | null;
   /** How long calm must last before going up. Doubles after a rise that did not hold. */
   raiseAfterMs: number;
+  /** Rises that did not hold since the last reset. */
+  failedRaises: number;
   /** When the level was last raised, until that rise has held for stableMs; otherwise null. */
   raisedAtMs: number | null;
 }
 
 export function initialRenderScaleState(nowMs: number, config: RenderScaleConfig): RenderScaleState {
-  return { level: 0, changedAtMs: nowMs, calmSinceMs: null, raiseAfterMs: config.raiseAfterMs, raisedAtMs: null };
+  return { level: 0, changedAtMs: nowMs, calmSinceMs: null, raiseAfterMs: config.raiseAfterMs, failedRaises: 0, raisedAtMs: null };
 }
 
 /**
@@ -110,11 +119,12 @@ export function stepRenderScale(
   nowMs: number,
   config: RenderScaleConfig,
 ): RenderScaleState {
-  let { level, changedAtMs, calmSinceMs, raiseAfterMs, raisedAtMs } = state;
+  let { level, changedAtMs, calmSinceMs, raiseAfterMs, failedRaises, raisedAtMs } = state;
 
   // A rise that has held earns back the short wait.
   if (raisedAtMs !== null && nowMs - raisedAtMs >= config.stableMs) {
     raiseAfterMs = config.raiseAfterMs;
+    failedRaises = 0;
     raisedAtMs = null;
   }
 
@@ -122,19 +132,22 @@ export function stepRenderScale(
     calmSinceMs = null;
     if (level < config.levels.length - 1 && nowMs - changedAtMs >= config.cooldownMs) {
       // Dropping again soon after a rise means the higher scale was too much: wait longer next time.
-      if (raisedAtMs !== null) raiseAfterMs = Math.min(raiseAfterMs * 2, config.maxRaiseAfterMs);
-      return { level: level + 1, changedAtMs: nowMs, calmSinceMs: null, raiseAfterMs, raisedAtMs: null };
+      if (raisedAtMs !== null) {
+        raiseAfterMs = Math.min(raiseAfterMs * 2, config.maxRaiseAfterMs);
+        failedRaises++;
+      }
+      return { level: level + 1, changedAtMs: nowMs, calmSinceMs: null, raiseAfterMs, failedRaises, raisedAtMs: null };
     }
   } else if (p75Ms < config.raiseBelowMs) {
     calmSinceMs ??= nowMs;
-    if (level > 0 && nowMs - calmSinceMs >= raiseAfterMs && nowMs - changedAtMs >= raiseAfterMs) {
-      return { level: level - 1, changedAtMs: nowMs, calmSinceMs: null, raiseAfterMs, raisedAtMs: nowMs };
+    if (level > 0 && failedRaises < config.maxFailedRaises && nowMs - calmSinceMs >= raiseAfterMs && nowMs - changedAtMs >= raiseAfterMs) {
+      return { level: level - 1, changedAtMs: nowMs, calmSinceMs: null, raiseAfterMs, failedRaises, raisedAtMs: nowMs };
     }
   } else {
     // Between the two thresholds: no reason to move either way, and not calm enough to count.
     calmSinceMs = null;
   }
-  return { level, changedAtMs, calmSinceMs, raiseAfterMs, raisedAtMs };
+  return { level, changedAtMs, calmSinceMs, raiseAfterMs, failedRaises, raisedAtMs };
 }
 
 /** The p-th percentile (0-1) of the first `count` values of `sorted`, nearest-rank. */
@@ -176,7 +189,7 @@ export class RenderScaleController {
     this.count = 0;
     this.head = 0;
     this.ignoreUntilMs = nowMs + this.config.settleMs;
-    this.state = { ...this.state, calmSinceMs: null };
+    this.state = { ...this.state, calmSinceMs: null, raiseAfterMs: this.config.raiseAfterMs, failedRaises: 0 };
   }
 
   /** Records a frame that took `frameMs` and ended at `nowMs`. Returns the scale in force afterwards. */

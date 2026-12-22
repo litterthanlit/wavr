@@ -10,7 +10,7 @@
 // post.glsl's job.
 void main() {
   vec2 uv = v_uv;
-  float time = u_time * u_speed;
+  float time = u_layerTime;
   // Distortion map UV displacement
   if (u_hasDistortionMap > 0.5) {
     vec2 distSample = texture(u_distortionMap, uv).rg;
@@ -43,7 +43,7 @@ void main() {
 #endif
 
   // Shape mask
-  float mask = computeMask(v_uv, u_time * u_speed);
+  float mask = computeMask(v_uv, time);
 
   // Text mask (overrides shape mask when enabled)
   if (u_textMaskEnabled > 0.5) {
