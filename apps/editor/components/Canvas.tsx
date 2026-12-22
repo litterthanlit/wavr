@@ -11,11 +11,17 @@ import { createTextMaskSync } from "@/lib/text-mask";
 import { setHdrStatus } from "@/lib/hdr-status";
 import { useHdrDisplay } from "@/lib/useHdrDisplay";
 interface CanvasProps {
+  /** What the canvas shows, for someone who can't see it. */
+  alt: string;
+  /** A picture of the piece, for a browser that can't run it. */
+  poster: string;
+  /** WebGL 2 is missing or a shader failed: the poster took the canvas's place. */
+  onUnavailable?: () => void;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
   onEngineReady?: (engine: GradientEngine) => void;
 }
 
-export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
+export default function Canvas({ alt, poster, onUnavailable, onCanvasReady, onEngineReady }: CanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hdrCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -166,16 +172,23 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!error) return;
+    console.error("Wavr can't render: " + error);
+    onUnavailable?.();
+  }, [error, onUnavailable]);
+
   if (error) {
     return (
-      <div className="relative flex-1 h-full overflow-hidden flex items-center justify-center bg-litt-canvas">
-        <div className="text-center max-w-sm px-4">
-          <p className="text-litt-fg text-litt-body font-litt-title mb-2">Unable to render</p>
-          <p className="text-litt-fg-subtle text-litt-small">{error}</p>
-          <p className="text-litt-fg-subtle text-litt-small mt-1">
-            Please use a modern browser (Chrome, Firefox, Edge, Safari 15+).
-          </p>
-        </div>
+      <div className="relative h-full">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a pre-rendered thumbnail (`pnpm thumbnails`) */}
+        <img src={poster} alt={alt} className="size-full object-cover" />
+        <p
+          role="alert"
+          className="absolute bottom-(--litt-gutter) left-(--litt-gutter) mr-(--litt-gutter) max-w-[48ch] rounded-litt-control bg-litt-canvas/80 px-4 py-3 text-litt-body text-litt-fg"
+        >
+          This is a picture of the piece. To see it move, open it in a browser with WebGL 2 turned on.
+        </p>
       </div>
     );
   }
@@ -187,6 +200,8 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
     >
       <canvas
         ref={canvasRef}
+        role="img"
+        aria-label={alt}
         className="block"
       />
       <canvas
@@ -196,7 +211,9 @@ export default function Canvas({ onCanvasReady, onEngineReady }: CanvasProps) {
       />
       {contextLost && (
         <div className="absolute inset-0 flex items-center justify-center bg-litt-canvas/80">
-          <p className="text-litt-fg-muted text-litt-body">Recovering WebGL context...</p>
+          <p role="status" className="text-litt-fg-muted text-litt-body">
+            The graphics card reset. The piece will be back in a moment.
+          </p>
         </div>
       )}
     </div>

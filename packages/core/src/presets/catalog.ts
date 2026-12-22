@@ -65,6 +65,8 @@ export interface Look extends PresetEntry {
 
 export interface Piece {
   name: string;
+  /** What someone who can't see it is told. True of every look, so it names no colour. */
+  alt: string;
   /** What the piece offers, the one it opens on first. */
   looks: Look[];
   /** Looks no longer offered, which saved links still open under their own name. */
@@ -79,26 +81,26 @@ function lookUp(labels: Record<string, string>): Look[] {
   });
 }
 
-function piece(name: string, looks: Record<string, string>, retired: Record<string, string> = {}): Piece {
-  return { name, looks: lookUp(looks), retired: lookUp(retired) };
+function piece(name: string, alt: string, looks: Record<string, string>, retired: Record<string, string> = {}): Piece {
+  return { name, alt, looks: lookUp(looks), retired: lookUp(retired) };
 }
 
 /** The collection, strongest first. Every preset is in it once. */
 export const PIECES: Piece[] = [
-  piece("Aperture", { aperture: "Violet", daylight: "Daylight", cobaltAperture: "Cobalt", duskAperture: "Dusk" }),
-  piece("Chamber", { chamber: "Copper", skyChamber: "Sky" }),
-  piece("Light wall", { lightWall: "Rose", lagoonWall: "Lagoon" }),
-  piece("Light leak", { lightLeak: "Ember", violetLeak: "Violet" }),
-  piece("Cove", { cove: "Violet", emberCove: "Ember", ganzfeld: "Ganzfeld" }),
-  piece("Corona", { corona: "Blue", tungstenCorona: "Tungsten", iceVeil: "Ice veil" }),
-  piece("Halo", { halo: "Rose", iceHalo: "Ice" }),
-  piece("Horizon", { horizonGlow: "Violet", dawnHorizon: "Dawn" }, { iceHorizon: "Ice" }),
-  piece("Flow", { tealFlow: "Teal", flow: "Blue" }),
-  piece("Resonance", { duskResonance: "Dusk", resonance: "Day" }),
-  piece("Liquid", { liquidChrome: "Chrome" }, { goldChrome: "Gold", iridescentFoil: "Iridescent", midnightFoil: "Midnight" }),
-  piece("Ink", { boneSmoke: "Bone", inkSmoke: "Blue" }, { roseSmoke: "Rose" }),
-  piece("Orb", { amberOrb: "Amber", plasmaOrb: "Violet" }, { limeOrb: "Lime" }),
-  piece("Pulse", { pulse: "Ember" }),
+  piece("Aperture", "A clean opening in a wall, with light drifting behind it.", { aperture: "Violet", daylight: "Daylight", cobaltAperture: "Cobalt", duskAperture: "Dusk" }),
+  piece("Chamber", "Folds of light hang in the dark above still water, which mirrors them.", { chamber: "Copper", skyChamber: "Sky" }),
+  piece("Light wall", "Lights move behind a wall of ribbed glass, which draws them into tall soft bands.", { lightWall: "Rose", lagoonWall: "Lagoon" }),
+  piece("Light leak", "A glow creeps in from the side of a dark frame, as when light gets into a film camera.", { lightLeak: "Ember", violetLeak: "Violet" }),
+  piece("Cove", "Light spreads in from every edge of the frame toward a quieter middle.", { cove: "Violet", emberCove: "Ember", ganzfeld: "Ganzfeld" }),
+  piece("Corona", "Fine streamers of light pour outward from a dark centre.", { corona: "Blue", tungstenCorona: "Tungsten", iceVeil: "Ice veil" }),
+  piece("Halo", "A thin ring of light floats in a dark room.", { halo: "Rose", iceHalo: "Ice" }),
+  piece("Horizon", "Light gathers along the curved edge of a dark planet.", { horizonGlow: "Violet", dawnHorizon: "Dawn" }, { iceHorizon: "Ice" }),
+  piece("Flow", "Soft ribbons of light drift through darkness like silk in slow water.", { tealFlow: "Teal", flow: "Blue" }),
+  piece("Resonance", "Lit clouds open and close in slow motion.", { duskResonance: "Dusk", resonance: "Day" }),
+  piece("Liquid", "Polished liquid metal folds over itself in the dark.", { liquidChrome: "Chrome" }, { goldChrome: "Gold", iridescentFoil: "Iridescent", midnightFoil: "Midnight" }),
+  piece("Ink", "A plume of smoke curls through black water.", { boneSmoke: "Bone", inkSmoke: "Blue" }, { roseSmoke: "Rose" }),
+  piece("Orb", "Light turns slowly inside a glass sphere.", { amberOrb: "Amber", plasmaOrb: "Violet" }, { limeOrb: "Lime" }),
+  piece("Pulse", "A single light swells and fades in a dark room, like a breath.", { pulse: "Ember" }),
 ];
 
 /** Every look the collection offers. */

@@ -37,7 +37,7 @@ export const DESCRIPTIONS = {
   "GradientConfig.vignette": "Darkens edges toward the frame border.",
   "GradientConfig.mouseReact": "How strongly mouse position modulates animation.",
   "GradientConfig.oklabEnabled": "Blend colors in OKLab space for more perceptual gradients.",
-  "GradientConfig.toneMapMode": "Tone mapping: 0=none, 1=soft highlights (unchanged below 0.8, rolls off brighter values), 2=ACES filmic, 3=reserved (renders as none).",
+  "GradientConfig.toneMapMode": "Tone mapping: 2=ACES filmic. Any other value leaves the colours alone.",
   "GradientConfig.colorProfile": "'display-p3' reads every colour value as Display P3 and renders to a wide-gamut canvas: more saturated colour on P3 screens (browsers without P3 canvases show the same values as sRGB). 'srgb' (default) is unchanged.",
   "GradientConfig.hdrHeadroom": "How far light may rise above white on an HDR display, in stops (1 = twice as bright as white, 3 = eight times). 0 (default) is standard range. Standard displays, exports and browsers without HDR canvases show the scene as it looks at 0.",
 

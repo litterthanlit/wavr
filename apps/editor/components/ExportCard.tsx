@@ -13,9 +13,11 @@ const ACTIONS = {
 type Action = keyof typeof ACTIONS;
 type Outcome = { action: Action; phase: "busy" | "done" | "failed" };
 
+const lookOf = (state: GradientState) => findLook(state.gradientType, state.colors, state.lookId);
+
 /** What the file is called: wavr-aperture-dusk. */
 function fileName(state: GradientState) {
-  const look = findLook(state.gradientType, state.colors, state.lookId);
+  const look = lookOf(state);
   return ["wavr", pieceOf(look).name, look.label].join("-").toLowerCase().replace(/\W+/g, "-");
 }
 
@@ -38,7 +40,7 @@ export default function ExportCard({
         const { encodeState } = await import("../lib/url-codec");
         const hash = encodeState(state);
         if (!hash) throw Error("This scene is too large for a link");
-        await navigator.clipboard.writeText(generateEmbedCode(hash));
+        await navigator.clipboard.writeText(generateEmbedCode(hash, pieceOf(lookOf(state)).alt));
       } else {
         const { canvas, engine } = source();
         if (!engine || !canvas) throw Error("Nothing has been drawn yet");
