@@ -313,3 +313,28 @@ export function rotateHue(color: Rgb, degrees: number, displayP3 = false): [numb
   const lin = linearAt(chroma);
   return [linearToSrgb(clamp01(lin[0])), linearToSrgb(clamp01(lin[1])), linearToSrgb(clamp01(lin[2]))];
 }
+
+/**
+ * Whether `after`, a turn of `before`, still looks like light: a dark or
+ * middling yellow-green reads as olive mud, and a stop that lost half its
+ * chroma to the gamut reads as grey.
+ */
+function staysLuminous(before: Rgb, after: Rgb, displayP3: boolean): boolean {
+  const [, a0, b0] = linearToOklab(...stopToLinearSrgb(before, displayP3));
+  const [L, a, b] = linearToOklab(...stopToLinearSrgb(after, displayP3));
+  const chroma = Math.hypot(a, b);
+  const hue = (Math.atan2(b, a) * 180) / Math.PI;
+  const olive = chroma > 0.025 && L < 0.72 && hue > 85 && hue < 135;
+  const original = Math.hypot(a0, b0);
+  return !olive && !(original > 0.05 && chroma < original / 2);
+}
+
+/**
+ * `colors` turned together by one random angle, so every stop keeps its part.
+ * Null when the angle turns a stop to mud: draw again.
+ */
+export function randomPalette(colors: readonly Rgb[], random: () => number, displayP3 = false): [number, number, number][] | null {
+  const degrees = 30 + random() * 300;
+  const turned = colors.map((color) => rotateHue(color, degrees, displayP3));
+  return turned.every((color, i) => staysLuminous(colors[i], color, displayP3)) ? turned : null;
+}

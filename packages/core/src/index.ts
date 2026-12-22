@@ -55,6 +55,7 @@ export {
   MAX_PALETTE_COLORS,
   bakePalette,
   displayP3ToSrgb,
+  randomPalette,
   rotateHue,
   effectiveBlend,
   paletteDomain,

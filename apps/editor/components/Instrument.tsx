@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PIECES, LOOKS } from "@wavr/core/presets";
+import { PIECES } from "@wavr/core/presets";
 import {
   Colors,
   Dials,
@@ -14,6 +14,7 @@ import {
   type Model,
 } from "./InstrumentControls";
 import { cssColor } from "../lib/css-color";
+import { randomScene } from "../lib/random-scene";
 
 const paths = {
   Undo: "M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2",
@@ -23,8 +24,8 @@ const paths = {
   Randomize:
     "M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-3-3 3 3-3 3",
   Pieces: "m6 9 6 6 6-6",
-  Tune: "M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4",
-  Finish: "M4 8h16M4 16h16M9 5v6m6 2v6",
+  Tune: "M4 8h16M4 16h16M9 5v6m6 2v6",
+  Finish: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18v18m0-14h7m-7 5h9m-9 5h7",
 };
 function icon(name: keyof typeof paths) {
   return (
@@ -68,12 +69,12 @@ export default function Instrument(props: Props) {
   const [panel, open] = useState<Panel | null>(null);
   const [status, setStatus] = useState("Apply");
   const root = useRef<HTMLDivElement>(null),
-    card = useRef<HTMLDivElement>(null);
+    card = useRef<HTMLDivElement>(null),
+    keyboard = useRef(false);
   const look = selection(s),
     piece = PIECES.find((p) => p.looks.includes(look))!;
   function random() {
-    const choices = LOOKS.filter((l) => l !== look);
-    load(choices[Math.floor(Math.random() * choices.length)]);
+    load(randomScene(look));
   }
   async function save() {
     if (!apply || status === "Applying…") return;
@@ -111,6 +112,7 @@ export default function Instrument(props: Props) {
   }, [panel, look.id]);
   useEffect(() => {
     function outside(e: Event) {
+      if (e.type === "pointerdown") keyboard.current = false;
       if (root.current && !e.composedPath().includes(root.current)) open(null);
     }
     function key(e: KeyboardEvent) {
@@ -142,7 +144,9 @@ export default function Instrument(props: Props) {
       else if (k === "e") {
         if (apply) void save();
         else open("Export");
-      } else if (k === " " && target.tagName !== "BUTTON") {
+      } else if (k === "tab") keyboard.current = true;
+      else if (k === " " && (target.tagName !== "BUTTON" || !keyboard.current)) {
+        // A button that was clicked keeps focus. Space there means Pause, not the same click again.
         e.preventDefault();
         play();
       }
@@ -237,7 +241,7 @@ export default function Instrument(props: Props) {
             {status}
           </button>
         ) : (
-          trigger("Export", "Export →")
+          trigger("Export", "Export")
         )}
       </div>
       {panel && (
@@ -256,7 +260,7 @@ export default function Instrument(props: Props) {
           ) : panel === "Export" ? (
             exportPanel
           ) : (
-            <Dials {...props} finish={panel === "Finish"} />
+            <Dials key={look.id} {...props} finish={panel === "Finish"} />
           )}
         </div>
       )}

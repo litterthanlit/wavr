@@ -1,4 +1,5 @@
 import {
+  colorRole,
   complexitySlider,
   controlRange,
   shaderControls,
@@ -6,7 +7,7 @@ import {
 } from "../lib/shader-controls";
 import { defaultFormat, percent } from "../lib/units";
 import { useState } from "react";
-import type { ColorProfile, LayerParams } from "@wavr/core";
+import { resolveConfig, type ColorProfile, type LayerParams } from "@wavr/core";
 import { PIECES, findLook, type PresetEntry } from "@wavr/core/presets";
 import Knob from "./Knob";
 import GradientBar from "./ui/GradientBar";
@@ -14,7 +15,6 @@ import { cssColor } from "../lib/css-color";
 import {
   MAX_STOPS,
   insertStop,
-  reverseStops,
   type Rgb,
 } from "../lib/color-stops";
 
@@ -25,7 +25,6 @@ type Controls = Pick<
   mouseReact: number;
   grain: number;
   realBloomEnabled: boolean;
-  hdrHeadroom: number;
   colorProfile: ColorProfile;
   oklabEnabled: boolean;
   lookId?: string;
@@ -105,10 +104,17 @@ function Hex({ color, save }: { color: string; save: (hex: string) => void }) {
   );
 }
 
+function brightest(colors: Rgb[]) {
+  const light = colors.map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b);
+  return light.indexOf(Math.max(...light));
+}
+
 export function Colors({ state: s, change, commit }: Model) {
-  const [index, select] = useState(0);
   const colors = s.colors;
+  // Open on the light, not the wall: the first change should be one you can see.
+  const [index, select] = useState(() => brightest(colors));
   const i = Math.min(index, colors.length - 1);
+  const role = (stop: number) => colorRole(s.gradientType, stop, colors.length);
   const hex = cssColor(colors[i]).toUpperCase();
   function edit(value: string, continuous = false) {
     const n = parseInt(value.replace("#", ""), 16);
@@ -126,11 +132,24 @@ export function Colors({ state: s, change, commit }: Model) {
   }
   return (
     <>
-      <h2>Colors</h2>
+      <div className="heading">
+        <h2>
+          Colors <span>/ {role(i)}</span>
+        </h2>
+        <button
+          onClick={() => {
+            const original = structuredClone(selection(s).config.layers[0].colors);
+            change({ colors: original });
+            select(brightest(original));
+          }}
+        >
+          Reset
+        </button>
+      </div>
       <GradientBar
         colors={colors}
         selected={i}
-        roleForStop={() => "Stop"}
+        roleForStop={role}
         onSelect={select}
         onColorsChange={(colors) => change({ colors })}
         colorProfile={s.colorProfile}
@@ -164,27 +183,6 @@ export function Colors({ state: s, change, commit }: Model) {
           +
         </button>
       </div>
-      <hr />
-      <div className="line">
-        <button
-          onClick={() => {
-            change({ colors: reverseStops(colors) });
-            select(colors.length - 1 - i);
-          }}
-        >
-          Reverse
-        </button>
-        <button
-          onClick={() => {
-            change({
-              colors: structuredClone(selection(s).config.layers[0].colors),
-            });
-            select(0);
-          }}
-        >
-          Reset
-        </button>
-      </div>
     </>
   );
 }
@@ -196,30 +194,24 @@ export function Dials({
   finish,
 }: Model & { finish: boolean }) {
   const levels = complexitySlider(s.gradientType, s.complexity);
+  const look = resolveConfig(selection(s).config).layers[0];
   function knob(key: ShaderControlKey, label: string) {
-    const {
-      min,
-      max,
-      step,
-      format = defaultFormat(min, max, step),
-    } = controlRange(key, levels.max);
-    const value = key === "complexity" ? levels.value : s[key];
+    const range = controlRange(s.gradientType, key, levels.max);
+    const { min, max, step, format = defaultFormat(min, max, step) } = range;
+    const toDial = (value: number) =>
+      key === "complexity" ? complexitySlider(s.gradientType, value).value : range.toDial?.(value) ?? value;
+    const fromDial = key === "complexity" ? levels.fromSlider : range.fromDial;
+    const value = toDial(s[key]);
     return (
       <Knob
         key={key}
         label={label}
-        min={min}
-        max={max}
-        step={step}
+        range={range}
         value={value}
+        home={toDial(look[key])}
         display={format(value)}
         commit={commit}
-        onValue={(next) =>
-          change(
-            { [key]: key === "complexity" ? levels.fromSlider(next) : next },
-            true,
-          )
-        }
+        onValue={(next) => change({ [key]: fromDial?.(next) ?? next }, true)}
       />
     );
   }
@@ -235,7 +227,7 @@ export function Dials({
           aria-label={label}
           aria-valuetext={display}
           type="range"
-          min={0.01}
+          min={0}
           max={1}
           step={0.01}
           value={s[key]}
@@ -269,19 +261,8 @@ export function Dials({
       {toggle("Bloom", s.realBloomEnabled, () =>
         change({ realBloomEnabled: !s.realBloomEnabled }),
       )}
-      {toggle("Grain", s.grain > 0, () =>
-        change({ grain: s.grain ? 0 : 0.04 }),
-      )}
-      {s.grain > 0 && slider("Amount", "grain")}
-      {toggle("Pointer", s.mouseReact > 0, () =>
-        change({ mouseReact: s.mouseReact ? 0 : 0.5 }),
-      )}
-      {s.mouseReact > 0 && slider("Strength", "mouseReact")}
-      {s.hdrHeadroom > 0 && (
-        <small>
-          HDR · +{s.hdrHeadroom} {s.hdrHeadroom === 1 ? "stop" : "stops"}
-        </small>
-      )}
+      {slider("Grain", "grain")}
+      {slider("Pointer", "mouseReact")}
     </>
   ) : (
     <>

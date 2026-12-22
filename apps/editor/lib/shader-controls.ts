@@ -1,5 +1,5 @@
 import type { GradientType } from "@wavr/core";
-import { times } from "./units";
+import { times, type ValueFormat } from "./units";
 
 export type ShaderControlKey = "speed" | "scale" | "complexity" | "distortion" | "softness" | "focus" | "fill";
 type Control = { readonly key: ShaderControlKey; readonly label: string };
@@ -64,12 +64,36 @@ export function complexitySlider(type: GradientType, value: number) {
   return { value: Math.min(value, max), max, fromSlider: (level: number) => level };
 }
 
-export function controlRange(key: ShaderControlKey, levels: number) {
+// Up brings these four's detail closer only if the parameter goes down.
+const zoomsOut: ReadonlySet<GradientType> = new Set(["liquidChrome", "iridescentFoil", "inkSmoke", "resonance"]);
+
+export interface DialRange {
+  min: number;
+  max: number;
+  step: number;
+  format?: ValueFormat;
+  /** The value at `t` of the travel is min + (max - min) * t^power, so the useful part of the range gets most of the turn. */
+  power?: number;
+  /** The parameter as the dial shows it and back. The two are inverses. */
+  toDial?: (value: number) => number;
+  fromDial?: (value: number) => number;
+}
+
+/** How far each dial turns. Cove's wall tiles below 0.9, and past these ends every piece goes blank or white. */
+export function controlRange(type: GradientType, key: ShaderControlKey, levels: number): DialRange {
   switch (key) {
-    case "speed": return { min: 0, max: 2, step: 0.01, format: times };
-    case "scale": return { min: 0.2, max: 4, step: 0.01, format: times };
-    case "complexity": return { min: 1, max: levels, step: 1 };
-    default: return { min: 0, max: 1, step: 0.01 };
+    case "speed":
+      return { min: 0, max: 1.5, step: 0.01, format: times, power: 2 };
+    case "scale": {
+      if (type === "cove") return { min: 0.9, max: 1.8, step: 0.01, format: times };
+      const range = { min: 0.5, max: 2, step: 0.01, format: times, power: 1.585 };
+      const invert = (value: number) => 1 / Math.max(value, 0.01);
+      return zoomsOut.has(type) ? { ...range, toDial: invert, fromDial: invert } : range;
+    }
+    case "complexity":
+      return { min: 1, max: levels, step: 1 };
+    default:
+      return { min: 0, max: 1, step: 0.01 };
   }
 }
 

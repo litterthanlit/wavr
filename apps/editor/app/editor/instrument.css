@@ -126,11 +126,19 @@
 .instrument .rail .Export,
 .instrument .apply {
   padding: 0 16px;
-  background: var(--litt-accent);
-  color: var(--litt-accent-fg);
   margin-left: 6px;
 }
-.instrument .rail .Export:hover:not(:disabled),
+/* The art is this view's accent, so Export stays neutral. */
+.instrument .rail .Export {
+  background: var(--litt-line-strong);
+}
+.instrument .apply {
+  background: var(--litt-accent);
+  color: var(--litt-accent-fg);
+}
+.instrument .rail .Export:hover:not(:disabled) {
+  background: var(--litt-line-control);
+}
 .instrument .rail .apply:hover:not(:disabled) {
   background: var(--litt-accent-hover);
 }
@@ -165,6 +173,25 @@
 }
 .instrument .card[data-panel="Export"] {
   width: 320px;
+}
+.instrument .heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.instrument .heading h2 {
+  margin: 0;
+}
+.instrument .heading h2 span {
+  font-weight: 500;
+  color: var(--litt-fg-muted);
+}
+.instrument .heading button {
+  height: 28px;
+  padding-inline: 9px;
+  margin-right: -9px;
+  color: var(--litt-fg-muted);
 }
 .instrument h2 {
   font: 600 14px/1.35 var(--litt-font-sans);
@@ -464,26 +491,40 @@
   line-height: 1.4;
   border-radius: var(--corner);
 }
+.instrument .knob {
+  cursor: ns-resize;
+  touch-action: none;
+}
 .instrument .knob svg {
   width: min(46px, 100%);
   margin-bottom: -5px;
 }
+/* A number says little until it changes: it takes the name's place while the dial turns. */
+.instrument .knob .caption {
+  display: grid;
+  justify-items: center;
+}
+.instrument .knob .caption > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--litt-dur-instant);
+}
 .instrument .knob output {
-  font-size: 11px;
+  color: var(--litt-fg);
+}
+.instrument .knob:not([data-held], :has(:focus-visible)) output,
+.instrument .knob:is([data-held], :has(:focus-visible)) .caption > span {
+  opacity: 0;
 }
 .instrument .knob input[type="range"] {
   position: absolute;
   inset: 0;
   height: 100%;
   opacity: 0;
-  cursor: ns-resize;
+  pointer-events: none;
 }
 .instrument .knob:has(:focus-visible) {
   outline: 2px solid var(--litt-fg);
   outline-offset: 1px;
-}
-.instrument .knob:has(:active) output {
-  color: var(--litt-fg);
 }
 .instrument [data-panel="Tune"] .toggle {
   justify-content: center;
@@ -498,5 +539,5 @@
 }
 @media (max-width: 355px) {
   .instrument .card[data-panel="Tune"] { padding-inline: 4px; }
-  .instrument .knob, .instrument .knob output { font-size: 10px; }
+  .instrument .knob { font-size: 10px; }
 }

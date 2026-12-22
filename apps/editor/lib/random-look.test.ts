@@ -7,6 +7,8 @@ import {
   isLightRampPalette,
   rotateHue,
 } from "@wavr/core";
+import { LOOKS, PIECES } from "@wavr/core/presets";
+import { randomScene } from "./random-scene";
 import { RANDOM_GRADIENT_TYPES, randomLook } from "./gradient-types";
 import { useGradientStore } from "./store";
 
@@ -126,5 +128,45 @@ describe("add layer", () => {
       opacity: 1,
       softness: defaultSoftnessForGradientType("halo"),
     });
+  });
+});
+
+describe("randomScene", () => {
+  /** A small seeded generator (mulberry32). */
+  function seeded(seed: number): () => number {
+    return () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  it("is always another piece, in colors no look has", () => {
+    const random = seeded(1);
+    let current = LOOKS[0];
+    for (let i = 0; i < 300; i++) {
+      const next = randomScene(current, random);
+      const look = LOOKS.find(({ id }) => id === next.id)!;
+      const pieceOf = (id: string) => PIECES.find(({ looks }) => looks.some((l) => l.id === id));
+      expect(pieceOf(next.id)).not.toBe(pieceOf(current.id));
+      expect(next.config.layers[0].colors).not.toEqual(look.config.layers[0].colors);
+      expect(next.config.layers[0].scale).toBe(look.config.layers[0].scale);
+      current = look;
+    }
+  });
+
+  it("keeps every stop's lightness, and never turns one to mud", () => {
+    const random = seeded(2);
+    for (let i = 0; i < 300; i++) {
+      const { id, config } = randomScene(LOOKS[0], random);
+      const p3 = config.colorProfile === "display-p3";
+      const original = LOOKS.find((look) => look.id === id)!.config.layers[0].colors;
+      config.layers[0].colors.forEach((color, stop) => {
+        const { L, C, h } = oklch(color, p3);
+        expect(L).toBeCloseTo(oklch(original[stop], p3).L, 2);
+        expect(C > 0.03 && L < 0.7 && h > 87 && h < 133, id + " " + h).toBe(false);
+      });
+    }
   });
 });
