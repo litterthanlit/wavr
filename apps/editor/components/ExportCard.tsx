@@ -1,7 +1,23 @@
 import { useState } from "react";
-import { stateToConfig, type GradientEngine } from "@wavr/core";
-import { useGradientStore } from "../lib/store";
+import type { GradientEngine } from "@wavr/core";
+import { findLook, pieceOf } from "@wavr/core/presets";
+import { useGradientStore, type GradientState } from "../lib/store";
 import { copyShareUrl } from "../lib/url";
+
+const ACTIONS = {
+  picture: { name: "Picture", detail: "PNG, twice the size on screen", verb: "Save", busy: "Saving…", done: "Saved" },
+  video: { name: "Video", detail: "Five seconds, from this moment", verb: "Save", busy: "Recording…", done: "Saved" },
+  link: { name: "Link", detail: "Opens the piece as it is now", verb: "Copy", busy: "Copying…", done: "Copied" },
+  embed: { name: "Embed", detail: "An iframe for your own page", verb: "Copy", busy: "Copying…", done: "Copied" },
+} as const;
+type Action = keyof typeof ACTIONS;
+type Outcome = { action: Action; phase: "busy" | "done" | "failed" };
+
+/** What the file is called: wavr-aperture-dusk. */
+function fileName(state: GradientState) {
+  const look = findLook(state.gradientType, state.colors, state.lookId);
+  return ["wavr", pieceOf(look).name, look.label].join("-").toLowerCase().replace(/\W+/g, "-");
+}
 
 export default function ExportCard({
   source,
@@ -11,98 +27,65 @@ export default function ExportCard({
     canvas: HTMLCanvasElement | null;
   };
 }) {
-  const [scale, setScale] = useState(1);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function run(action: string) {
-    setBusy(true);
-    setMessage("");
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  async function run(action: Action) {
+    setOutcome({ action, phase: "busy" });
     const state = useGradientStore.getState();
     try {
-      const { generateEmbedCode, exportPNG, exportWebM } =
-        await import("../lib/export");
-      if (action === "Link") await copyShareUrl(state);
-      else if (action === "Embed") {
+      const { generateEmbedCode, exportPNG, exportVideo } = await import("../lib/export");
+      if (action === "link") await copyShareUrl(state);
+      else if (action === "embed") {
         const { encodeState } = await import("../lib/url-codec");
         const hash = encodeState(state);
-        if (!hash) throw Error();
+        if (!hash) throw Error("This scene is too large for a link");
         await navigator.clipboard.writeText(generateEmbedCode(hash));
-      } else if (action === "Copy") {
-        const config = {
-          ...stateToConfig(state),
-          toneMapMode: state.toneMapMode,
-          realBloomEnabled: state.realBloomEnabled,
-          oklabEnabled: state.oklabEnabled,
-        };
-        await navigator.clipboard.writeText(
-          'import { WavrGradient } from "@wavr/gradient";\n\nexport default function Background() {\n  return <WavrGradient config={' +
-            JSON.stringify(config, null, 2) +
-            '} style={{ position: "absolute", inset: 0 }} />;\n}',
-        );
       } else {
         const { canvas, engine } = source();
-        if (!engine || !canvas) throw Error();
-        if (action === "PNG")
-          await exportPNG({ canvas, frameSource: engine, scale });
-        else {
-          setMessage("Recording 5 seconds…");
-          await exportWebM(canvas, engine, scale);
-        }
+        if (!engine || !canvas) throw Error("Nothing has been drawn yet");
+        if (action === "picture")
+          await exportPNG({ canvas, frameSource: engine, scale: 2, filename: fileName(state) + ".png" });
+        else await exportVideo(canvas, engine, fileName(state));
       }
-      setMessage(
-        action === "PNG" || action === "WebM" ? "Downloaded" : "Copied",
-      );
-    } catch {
-      setMessage(action + " unavailable. Try again.");
-    } finally {
-      setBusy(false);
+      setOutcome({ action, phase: "done" });
+    } catch (error) {
+      console.warn("[wavr] export failed", error);
+      setOutcome({ action, phase: "failed" });
     }
   }
-  const button = (name: string) => (
-    <button disabled={busy} onClick={() => void run(name)}>
-      {name}
-    </button>
-  );
+  function row(action: Action) {
+    const { name, detail, verb, busy, done } = ACTIONS[action];
+    const phase = outcome?.action === action ? outcome.phase : null;
+    return (
+      <div className="line">
+        <div>
+          {name}
+          <small>{detail}</small>
+        </div>
+        <button
+          aria-label={verb + " " + name.toLowerCase()}
+          disabled={outcome?.phase === "busy"}
+          onClick={() => void run(action)}
+        >
+          {phase === "busy" ? busy : phase === "done" ? done : phase === "failed" ? "Try again" : verb}
+        </button>
+      </div>
+    );
+  }
+  const said = outcome && ACTIONS[outcome.action];
   return (
     <>
-      <div className="line">
-        <div>
-          React<small>@wavr/gradient config</small>
-        </div>
-        {button("Copy")}
-      </div>
+      <h2>Export</h2>
+      {row("picture")}
+      {row("video")}
       <hr />
-      <div className="line">
-        <div>
-          Embed &amp; Link<small>Shareable URL or iframe</small>
-        </div>
-        <div>
-          {button("Link")}
-          {button("Embed")}
-        </div>
-      </div>
-      <hr />
-      <div className="line">
-        <div>
-          Media
-          <div>
-            {[1, 2].map((n) => (
-              <button
-                key={n}
-                aria-pressed={scale === n}
-                onClick={() => setScale(n)}
-              >
-                {n}×
-              </button>
-            ))}
-          </div>
-        </div>
-        <div>
-          {button("PNG")}
-          {button("WebM")}
-        </div>
-      </div>
-      {message && <small role="status">{message}</small>}
+      {row("link")}
+      {row("embed")}
+      <p className="spoken" role="status">
+        {said &&
+          said.name +
+            ": " +
+            (outcome.phase === "busy" ? said.busy : outcome.phase === "done" ? said.done : "that didn't work. Try again")}
+      </p>
     </>
   );
 }

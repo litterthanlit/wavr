@@ -311,21 +311,12 @@
   padding: 7px 9px;
   background: var(--litt-line);
 }
-.instrument .line button + button {
-  margin-left: 3px;
-}
 .instrument .line small {
-  margin-top: 5px;
-  font-family: var(--litt-font-sans);
+  margin-top: 3px;
+  font: 12px/1.4 var(--litt-font-sans);
 }
-.instrument .line button[aria-pressed] {
-  margin-top: 6px;
-  padding: 3px 7px;
-  color: var(--litt-fg-muted);
-}
-.instrument .line button[aria-pressed="true"] {
-  background: var(--litt-line-strong);
-  color: var(--litt-fg);
+.instrument .line + .line {
+  margin-top: 14px;
 }
 .instrument input.hex {
   width: 92px;
