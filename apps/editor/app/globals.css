@@ -2,6 +2,9 @@
 /* litt's tokens, theme blocks and material classes (the registry's "litt" item). */
 @import "../lib/litt/tokens.css";
 
+/* The landing's words fit beside the piece: they keep 4.5:1 on its wall from here on. */
+@custom-variant over (@media (min-width: 80rem) and (min-aspect-ratio: 8/5));
+
 /* Pin the rem base (previously set by the removed LiftKit stylesheet). */
 :root {
   font-size: 16px;

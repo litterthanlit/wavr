@@ -1,12 +1,11 @@
 import type { GradientEngine } from "@wavr/core";
 import { findLook } from "@wavr/core/presets";
+import { OPENING_SECONDS } from "./opening";
 import type { GradientState } from "./store";
 
 // How one piece gives way to the next. The piece on screen is held as it is,
 // the new one comes up through it, and nothing in between is darker than both.
 
-/** Seconds into a piece at which it opens: the moment its thumbnail shows (tests/parity/thumbnails.mjs). */
-export const OPENING_SECONDS = 3;
 /** Half of the new piece shows after 1.7 / rate seconds: 0.42 s, or 0.08 s for someone who asked for less motion. */
 const RATE = 4;
 const REDUCED_RATE = 20;

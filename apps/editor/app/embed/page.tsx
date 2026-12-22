@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { GradientEngine, attachPointer, prefersStill, runOnPage } from "@wavr/core";
-import { OPENING_SECONDS } from "@/lib/arrival";
+import { OPENING_SECONDS } from "@/lib/opening";
 import { useGradientStore } from "@/lib/store";
 import { applyHashToStore } from "@/lib/url-sync";
 // An embed always decodes a hash, so bundle the codec with the route instead of
