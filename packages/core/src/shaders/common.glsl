@@ -331,6 +331,14 @@ float displayPeak() {
   return u_hdrPeak > 1.0 ? linearToSrgb(vec3(u_hdrPeak)).r : 1.0;
 }
 
+// Identity up to `knee`, then eases toward 1.0 with the same slope at the join
+// (C2: tanh has no curvature at 0). Values far above the knee are capped so
+// tanh never sees an argument large enough to overflow on a driver.
+vec3 highlightShoulder(vec3 c, float knee) {
+  vec3 over = max(c - knee, 0.0) / (1.0 - knee);
+  return min(c, vec3(knee)) + (1.0 - knee) * tanh(min(over, vec3(10.0)));
+}
+
 // The stops as light: position `x` in stops (0 = the first stop, count - 1 =
 // the last), linear. A Catmull-Rom curve through the raw stops: it passes
 // through each one without pausing there, so light changes continuously

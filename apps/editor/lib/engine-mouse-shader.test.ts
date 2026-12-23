@@ -57,7 +57,7 @@ describe("mouse warp wiring", () => {
     const responses = {
       mouseEye: ["aperture", "chamber", "halo", "liquidChrome", "corona", "cove"],
       lightPointer: ["pulse", "horizonGlow", "lightLeak"],
-      touchPointer: ["plasmaOrb", "resonance", "flow"],
+      touchPointer: ["plasmaOrb", "resonance", "flow", "flow2"],
       wallLight: ["lightWall"],
     } as const;
     for (const [helper, types] of Object.entries(responses)) {

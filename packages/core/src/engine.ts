@@ -101,6 +101,7 @@ export const GRADIENT_TYPE_IDS: Readonly<Record<LayerParams["gradientType"], num
   cove: 29,
   chamber: 30,
   resonance: 31,
+  flow2: 32,
 };
 
 const IMAGE_BLEND_MODE_MAP: Record<ImageBlendMode, number> = {
@@ -238,7 +239,7 @@ export const LAYER_SCALE_LIMITS: Partial<Record<LayerParams["gradientType"], { m
   cove: { max: 0.4 },
   lightLeak: { max: 0.5 },
   pulse: { max: 0.5 },
-  flow: { max: 0.72 },
+  flow2: { max: 0.72 },
   resonance: { max: 0.72 },
   lightWall: { max: 0.72 },
   inkSmoke: { min: 0.85 },

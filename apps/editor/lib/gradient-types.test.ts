@@ -58,10 +58,10 @@ describe("gradient types", () => {
   it("the Look grid shows the light fields, then the light modes, then the uploaded picture", () => {
     expect(GRADIENT_OPTIONS.map((option) => option.value)).toEqual([
       "aperture", "cove", "chamber", "resonance", "halo", "corona", "lightWall",
-      "horizonGlow", "lightLeak", "liquidChrome", "iridescentFoil", "inkSmoke", "plasmaOrb", "flow", "pulse",
+      "horizonGlow", "lightLeak", "liquidChrome", "iridescentFoil", "inkSmoke", "plasmaOrb", "flow", "flow2", "pulse",
       "image",
     ]);
-    for (const option of GRADIENT_OPTIONS.slice(7, 15)) expect(isLightGradientType(option.value), option.value).toBe(true);
+    for (const option of GRADIENT_OPTIONS.slice(7, 16)) expect(isLightGradientType(option.value), option.value).toBe(true);
   });
 
   it("each look says what it is, and the light fields how they read their stops", () => {
@@ -146,6 +146,7 @@ describe("gradient types", () => {
       cove: 29,
       chamber: 30,
       resonance: 31,
+      flow2: 32,
     });
   });
 

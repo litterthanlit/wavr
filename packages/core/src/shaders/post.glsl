@@ -13,14 +13,6 @@ uniform float u_outgoingWeight;
 // tone map here must not re-expose them: a plain Reinhard c / (c + 1) sends 1.0
 // to 0.5 and halves every frame's brightness.
 
-// Identity up to `knee`, then eases toward 1.0 with the same slope at the join
-// (C2: tanh has no curvature at 0). Values far above the knee are capped so
-// tanh never sees an argument large enough to overflow on a driver.
-vec3 highlightShoulder(vec3 c, float knee) {
-  vec3 over = max(c - knee, 0.0) / (1.0 - knee);
-  return min(c, vec3(knee)) + (1.0 - knee) * tanh(min(over, vec3(10.0)));
-}
-
 // The shoulder under the frame's peak: white, or in HDR the peak, with the
 // knee at the same share of it.
 vec3 peakShoulder(vec3 c, float knee) {

@@ -565,18 +565,9 @@ vec3 plasmaOrbGradient(vec2 uv, float time) {
 // burn brightest, and their crests get a soft lift of light toward white.
 // Scale is the ribbon width, complexity the number of folds, distortion the
 // turbulence of the warp, softness the softness of the ribbons' edges.
-#if WAVR_GRADIENT == 27
-// The height across the current: a warped field, sampled twice for its slope.
-float flowHeight(vec2 q, float time) {
-  float amt = 0.2 + 0.55 * u_distortion;
-  vec2 w1 = vec2(snoise(q * 1.1 + vec2(0.0, time * 0.04)),
-                 snoise(q * 1.1 + vec2(5.2, 1.3 - time * 0.035)));
-  vec2 w2 = vec2(snoise(q * 1.1 + amt * w1 + vec2(1.7, 9.2 + time * 0.03)),
-                 snoise(q * 1.1 + amt * w1 + vec2(8.3, 2.8 - time * 0.025)));
-  return q.y + (0.12 + 0.12 * u_distortion) * snoise(q * 0.9 + amt * w2);
-}
-#endif
-
+//
+// This is the first Flow, kept as it was. flow2 below is its rebuild, and shares
+// no code with it, so that work on one cannot change the other.
 #if WAVR_GRADIENT == 27
 vec3 flowGradient(vec2 uv, float time) {
   vec2 p = centeredUV(uv) / u_scale;
@@ -587,12 +578,66 @@ vec3 flowGradient(vec2 uv, float time) {
   vec2 d = (centeredUV(uv) - hand.xy) * vec2(1.7, 4.0);
   bend += hand.z * (0.16 * d.y - 0.092) * exp(-dot(d, d)) / u_scale;
   vec2 q = vec2((p.x - time * 0.1) * 0.55, p.y + bend);
-  float h = flowHeight(q, time);
+  float amt = 0.2 + 0.55 * u_distortion;
+  vec2 w1 = vec2(snoise(q * 1.1 + vec2(0.0, time * 0.04)),
+                 snoise(q * 1.1 + vec2(5.2, 1.3 - time * 0.035)));
+  vec2 w2 = vec2(snoise(q * 1.1 + amt * w1 + vec2(1.7, 9.2 + time * 0.03)),
+                 snoise(q * 1.1 + amt * w1 + vec2(8.3, 2.8 - time * 0.025)));
+  float h = q.y + (0.12 + 0.12 * u_distortion) * snoise(q * 0.9 + amt * w2);
+  float folds = 1.5 + 0.7 * u_complexity;
+  // The smoothstep rounds pingPong's fold, which the curve below would sharpen
+  // into a hairline along every crest.
+  float t = smoothstep(0.0, 1.0, pingPong(h * folds + 0.3));
+  // Low softness gathers each ribbon toward its crest, so its edges fall off faster.
+  t = pow(t, mix(2.2, 1.3, u_softness));
+  float glow = smoothstep(-0.6, 0.6, snoise(vec2(q.x * 0.6 + 3.0, h * 0.7 - time * 0.03)));
+  t *= 0.62 + 0.38 * glow;
+  vec3 col = getGradientColor(t);
+  float crest = smoothstep(0.85, 1.0, t);
+  col += crest * crest * 0.3 * mix(getGradientColor(1.0), vec3(1.0), 0.5);
+  // The tone map it was made for, which post.glsl no longer applies.
+  return highlightShoulder(min(col, 1.0), 0.8);
+}
+#endif
+
+// flow2: broad ribbons of coloured light streaming across the frame like silk in
+// a slow current. The ribbons are the level lines of the height across a
+// current that runs mostly left to right and bends gently, offset by a simplex
+// field domain-warped twice (the second warp reads the first); the field is
+// stretched along the current and carried along it, so the ribbons ripple and
+// fold as they stream through the frame. The level goes to the palette through
+// pingPong, the deep stops in the troughs; a slower field picks which ribbons
+// burn brightest, and their crests get a soft lift of light toward white.
+// Scale is the ribbon width, complexity the number of folds, distortion the
+// turbulence of the warp, softness the softness of the ribbons' edges.
+#if WAVR_GRADIENT == 32
+// The height across the current: a warped field, sampled twice for its slope.
+float flow2Height(vec2 q, float time) {
+  float amt = 0.2 + 0.55 * u_distortion;
+  vec2 w1 = vec2(snoise(q * 1.1 + vec2(0.0, time * 0.04)),
+                 snoise(q * 1.1 + vec2(5.2, 1.3 - time * 0.035)));
+  vec2 w2 = vec2(snoise(q * 1.1 + amt * w1 + vec2(1.7, 9.2 + time * 0.03)),
+                 snoise(q * 1.1 + amt * w1 + vec2(8.3, 2.8 - time * 0.025)));
+  return q.y + (0.12 + 0.12 * u_distortion) * snoise(q * 0.9 + amt * w2);
+}
+#endif
+
+#if WAVR_GRADIENT == 32
+vec3 flow2Gradient(vec2 uv, float time) {
+  vec2 p = centeredUV(uv) / u_scale;
+  // The current's heading bends across the frame, and the bends drift.
+  float bend = 0.18 * sin(p.x * 1.4 - time * 0.13) + 0.1 * sin(p.x * 0.6 + time * 0.08 + 2.0);
+  // Lift a length of ribbon along the current.
+  vec3 hand = touchPointer();
+  vec2 d = (centeredUV(uv) - hand.xy) * vec2(1.7, 4.0);
+  bend += hand.z * (0.16 * d.y - 0.092) * exp(-dot(d, d)) / u_scale;
+  vec2 q = vec2((p.x - time * 0.1) * 0.55, p.y + bend);
+  float h = flow2Height(q, time);
   // Light rakes across the folds from above. One more sample toward the light
   // is enough: the slope along it decides how much a fold catches.
   const float e = 0.008;
   vec2 toLight = q + e * vec2(-0.23, 0.91);
-  float slope = 1.4 * (flowHeight(toLight, time) - h) / e;
+  float slope = 1.4 * (flow2Height(toLight, time) - h) / e;
   float sheen = 0.5 + 0.5 * (0.5 - 0.87 * slope) * inversesqrt(1.0 + slope * slope);
   float folds = 1.5 + 0.7 * u_complexity;
   // The smoothstep rounds pingPong's fold, which the curve below would sharpen
@@ -1380,6 +1425,8 @@ vec3 computeGradient(vec2 uv, float time) {
   return chamberGradient(uv, time);
 #elif WAVR_GRADIENT == 31
   return resonanceGradient(uv, time);
+#elif WAVR_GRADIENT == 32
+  return flow2Gradient(uv, time);
 #else
 #error Unknown WAVR_GRADIENT
 #endif

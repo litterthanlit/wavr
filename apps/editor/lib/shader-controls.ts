@@ -45,6 +45,7 @@ const byShader: Record<GradientType, readonly Control[]> = {
     { key: "fill", label: "Core intensity" },
   ],
   flow: controls("Ribbon density", "Turbulence"),
+  flow2: controls("Ribbon density", "Turbulence"),
   pulse: without("complexity", controls("", "Wobble")),
   image: [], // Image scale and offsets belong to the source controls.
 };

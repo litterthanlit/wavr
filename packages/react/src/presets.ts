@@ -29,7 +29,8 @@ import {
   amberOrb as coreAmberOrb,
   limeOrb as coreLimeOrb,
   flow as coreFlow,
-  tealFlow as coreTealFlow,
+  flow2 as coreFlow2,
+  blueFlow2 as coreBlueFlow2,
   pulse as corePulse,
   iridescentFoil as coreIridescentFoil,
   midnightFoil as coreMidnightFoil,
@@ -68,7 +69,8 @@ export const plasmaOrb = corePlasmaOrb as GradientConfig;
 export const amberOrb = coreAmberOrb as GradientConfig;
 export const limeOrb = coreLimeOrb as GradientConfig;
 export const flow = coreFlow as GradientConfig;
-export const tealFlow = coreTealFlow as GradientConfig;
+export const flow2 = coreFlow2 as GradientConfig;
+export const blueFlow2 = coreBlueFlow2 as GradientConfig;
 export const pulse = corePulse as GradientConfig;
 export const iridescentFoil = coreIridescentFoil as GradientConfig;
 export const midnightFoil = coreMidnightFoil as GradientConfig;

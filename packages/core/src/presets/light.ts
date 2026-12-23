@@ -168,6 +168,21 @@ export const flow: GradientConfig = {
   layers: [{
     type: "flow",
     colors: LIGHT_GRADIENT_PALETTES.flow,
+    speed: 0.6,
+    complexity: 3,
+    scale: 1,
+    distortion: 0.4,
+    softness: 0.5,
+  }],
+  grain: 0.04,
+  vignette: 0.2,
+};
+
+// Teal silk, its folds catching a pale green light from above.
+export const flow2: GradientConfig = {
+  layers: [{
+    type: "flow2",
+    colors: LIGHT_GRADIENT_PALETTES.flow2,
     speed: 0.36,
     complexity: 3,
     scale: 1,
@@ -177,11 +192,10 @@ export const flow: GradientConfig = {
   grain: 0.04,
 };
 
-// Teal silk, its folds catching a pale green light from above.
-export const tealFlow: GradientConfig = {
+export const blueFlow2: GradientConfig = {
   layers: [{
-    type: "flow",
-    colors: [[0, 0.028, 0.045], [0, 0.162, 0.215], [0, 0.465, 0.526], [0.46, 0.828, 0.641], [0.917, 0.984, 0.958]],
+    type: "flow2",
+    colors: LIGHT_GRADIENT_PALETTES.flow,
     speed: 0.36,
     complexity: 3,
     scale: 1,

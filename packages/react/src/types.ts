@@ -14,7 +14,7 @@ export type MaskBlendMode = "union" | "subtract" | "intersect" | "smoothUnion";
 export type TextMaskAlign = "left" | "center" | "right";
 export type GradientType =
   | "image" | "liquidChrome" | "iridescentFoil"
-  | "horizonGlow" | "lightLeak" | "inkSmoke" | "plasmaOrb" | "flow" | "pulse"
+  | "horizonGlow" | "lightLeak" | "inkSmoke" | "plasmaOrb" | "flow" | "flow2" | "pulse"
   | "aperture" | "cove" | "chamber" | "resonance" | "halo" | "corona" | "lightWall";
 
 /** The RGB space colour values are read in and the canvas presents in. */
