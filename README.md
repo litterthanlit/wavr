@@ -44,7 +44,7 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://localhost:3000/editor`.
+Open `(https://wavr-v1.vercel.app)`.
 
 Scaffold a shader landing page (compact editor in the preview):
 
