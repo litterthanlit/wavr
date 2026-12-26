@@ -1,8 +1,10 @@
 import { fitSize, type CaptureOptions } from "@wavr/core";
+import { SITE_URL } from "./site";
+
 /** `title` is what a screen reader says the frame holds. */
 export function generateEmbedCode(stateHash: string, title: string): string {
   const baseUrl =
-    typeof window !== "undefined" ? window.location.origin : "https://wavr.app";
+    typeof window !== "undefined" ? window.location.origin : SITE_URL;
   return `<iframe src="${baseUrl}/embed#${stateHash}" title="${title}" width="800" height="600" style="border:0;max-width:100%"></iframe>`;
 }
 
