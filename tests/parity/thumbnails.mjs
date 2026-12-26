@@ -1,6 +1,7 @@
 // Renders the thumbnail of every built-in preset that the editor's Presets
 // panel shows: apps/editor/public/presets/<id>.webp, plus thumbnails.json with
-// a hash of each preset's config. The editor appends the hash to the image URL
+// a hash of each preset's config. It also renders the landing's poster and the
+// picture a shared link shows, both of the piece the editor opens on. The editor appends the hash to the image URL
 // (a changed preset is a new URL, never a stale cached picture), and
 // apps/editor/lib/presets.test.ts fails when a preset's config no longer
 // matches its thumbnail's hash: run `pnpm thumbnails` after changing a preset.
@@ -31,11 +32,44 @@ const MANIFEST = path.join(OUT_DIR, "thumbnails.json");
 const WIDTH = 384;
 const HEIGHT = 288;
 // Far enough into the animation that every preset has moved off its first frame.
-const TIME = 3;
+const TIME = 3; // OPENING_SECONDS in apps/editor/lib/opening.ts
 const QUALITY = 0.82;
+const PAGE_PICTURES = [
+  // Twice as wide as high: Aperture keeps its height, so one picture cropped at the sides fits every screen.
+  { file: "apps/editor/public/landing/aperture.webp", width: 1920, height: 960, type: "image/webp", quality: 0.9 },
+  { file: "apps/editor/app/opengraph-image.jpg", width: 1200, height: 630, type: "image/jpeg", quality: 0.92 },
+];
 
 /** The hash the editor's test recomputes from the catalogue: sha256 of the config's JSON, 10 hex digits. */
 const configHash = (config) => crypto.createHash("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 10);
+
+/** `id` at the opening moment, rendered at twice the size and scaled down, as the bytes of an image file. */
+async function picture(page, { id, width, height, type = "image/webp", quality = QUALITY }) {
+  const url = await page.evaluate(
+    async ({ id, width, height, time, type, quality }) => {
+      const shot = await window.__wavrSnapshot(
+        { preset: id },
+        { time, width: width * 2, height: height * 2, renderScale: 1, benchFrames: 0 },
+      );
+      if (shot.litFraction === 0) throw new Error(`${id} rendered black`);
+      // The PNG is tagged with the frame's colour space; drawing it onto an
+      // sRGB canvas converts it.
+      const image = new Image();
+      image.src = shot.dataUrl;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      context.imageSmoothingQuality = "high";
+      context.drawImage(image, 0, 0, width, height);
+      return canvas.toDataURL(type, quality);
+    },
+    { id, width, height, time: TIME, type, quality },
+  );
+  if (!url.startsWith("data:" + type)) throw new Error("This browser can't encode " + type);
+  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+}
 
 async function main() {
   const onlyIndex = process.argv.indexOf("--only");
@@ -63,34 +97,20 @@ async function main() {
     if (ids.length === 0) throw new Error("No presets match --only");
 
     for (const [index, id] of ids.entries()) {
-      const webp = await page.evaluate(
-        async ({ id, width, height, time, quality }) => {
-          const shot = await window.__wavrSnapshot(
-            { preset: id },
-            { time, width: width * 2, height: height * 2, renderScale: 1, benchFrames: 0 },
-          );
-          if (shot.litFraction === 0) throw new Error(`${id} rendered black`);
-          // The PNG is tagged with the frame's colour space; drawing it onto an
-          // sRGB canvas converts it.
-          const image = new Image();
-          image.src = shot.dataUrl;
-          await image.decode();
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const context = canvas.getContext("2d");
-          context.imageSmoothingQuality = "high";
-          context.drawImage(image, 0, 0, width, height);
-          return canvas.toDataURL("image/webp", quality);
-        },
-        { id, width: WIDTH, height: HEIGHT, time: TIME, quality: QUALITY },
-      );
-      if (!webp.startsWith("data:image/webp")) throw new Error("This browser can't encode WebP");
-      const data = Buffer.from(webp.replace(/^data:image\/webp;base64,/, ""), "base64");
+      const data = await picture(page, { id, width: WIDTH, height: HEIGHT });
       fs.writeFileSync(path.join(OUT_DIR, `${id}.webp`), data);
       manifest[id] = configHash(configs[id]);
       bytes += data.length;
       console.log(`[${String(index + 1).padStart(2)}/${ids.length}] ${id.padEnd(18)} ${(data.length / 1024).toFixed(1)} KB`);
+    }
+
+    if (ids.includes("aperture")) {
+      for (const { file, ...size } of PAGE_PICTURES) {
+        const data = await picture(page, { id: "aperture", ...size });
+        fs.mkdirSync(path.dirname(path.join(REPO_ROOT, file)), { recursive: true });
+        fs.writeFileSync(path.join(REPO_ROOT, file), data);
+        console.log(`${file} ${(data.length / 1024).toFixed(0)} KB`);
+      }
     }
 
     // Only the catalogue's presets, in its order.

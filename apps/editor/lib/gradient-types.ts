@@ -84,8 +84,13 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   },
   {
     value: "flow",
-    label: "Flow",
+    label: "Flow 1",
     description: "Ribbons of coloured light streaming across the frame like silk in a slow current. Colours run from the deepest fold to the brightest crest.",
+  },
+  {
+    value: "flow2",
+    label: "Flow 2",
+    description: "Flow as lit silk: light rakes across its folds from above. Colours run from the deepest fold to the brightest crest.",
   },
   {
     value: "pulse",

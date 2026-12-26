@@ -47,6 +47,20 @@ export const horizonGlow: GradientConfig = {
   grain: 0.06,
 };
 
+// First light: plum over the night side, orange where the sun is about to rise.
+export const dawnHorizon: GradientConfig = {
+  layers: [{
+    type: "horizonGlow",
+    colors: [[0.008, 0.012, 0.022], [0.04, 0.06, 0.13], [0.2, 0.09, 0.19], [0.78, 0.3, 0.16], [1, 0.82, 0.55]],
+    speed: 0.4,
+    complexity: 3,
+    scale: 1,
+    distortion: 0.3,
+    softness: 0.5,
+  }],
+  grain: 0.06,
+};
+
 export const iceHorizon: GradientConfig = {
   layers: [{
     type: "horizonGlow",
@@ -64,6 +78,21 @@ export const inkSmoke: GradientConfig = {
   layers: [{
     type: "inkSmoke",
     colors: LIGHT_GRADIENT_PALETTES.inkSmoke,
+    speed: 0.4,
+    complexity: 3,
+    scale: 1,
+    distortion: 0.4,
+    softness: 0,
+  }],
+  grain: 0.05,
+  vignette: 0.2,
+};
+
+// Milk in black water, with no hue at all.
+export const boneSmoke: GradientConfig = {
+  layers: [{
+    type: "inkSmoke",
+    colors: [[0.028, 0.027, 0.027], [0.11, 0.105, 0.1], [0.36, 0.34, 0.32], [0.74, 0.7, 0.65], [1, 0.97, 0.92]],
     speed: 0.4,
     complexity: 3,
     scale: 1,
@@ -105,6 +134,24 @@ export const plasmaOrb: GradientConfig = {
   realBloomEnabled: false,
 };
 
+// An alabaster lamp, lit from inside.
+export const amberOrb: GradientConfig = {
+  layers: [{
+    type: "plasmaOrb",
+    colors: [[0.05, 0.028, 0.022], [0.36, 0.09, 0.05], [0.95, 0.5, 0.14], [1, 0.86, 0.6]],
+    speed: 0.52,
+    complexity: 1,
+    scale: 1,
+    distortion: 0.12,
+    softness: 0.85,
+  }],
+  toneMapMode: 0,
+  colorProfile: "display-p3",
+  hdrHeadroom: 1,
+  grain: 0,
+  realBloomEnabled: false,
+};
+
 export const limeOrb: GradientConfig = {
   layers: [{
     type: "plasmaOrb",
@@ -131,7 +178,34 @@ export const flow: GradientConfig = {
   vignette: 0.2,
 };
 
-// At speed 1 it breathes about every 4.5 s.
+// Teal silk, its folds catching a pale green light from above.
+export const flow2: GradientConfig = {
+  layers: [{
+    type: "flow2",
+    colors: LIGHT_GRADIENT_PALETTES.flow2,
+    speed: 0.36,
+    complexity: 3,
+    scale: 1,
+    distortion: 0.4,
+    softness: 0.5,
+  }],
+  grain: 0.04,
+};
+
+export const blueFlow2: GradientConfig = {
+  layers: [{
+    type: "flow2",
+    colors: LIGHT_GRADIENT_PALETTES.flow,
+    speed: 0.36,
+    complexity: 3,
+    scale: 1,
+    distortion: 0.4,
+    softness: 0.5,
+  }],
+  grain: 0.04,
+};
+
+// At speed 1 it breathes about six times a minute.
 export const pulse: GradientConfig = {
   layers: [{
     type: "pulse",
@@ -179,7 +253,7 @@ export const lightLeak: GradientConfig = {
   layers: [{
     type: "lightLeak",
     colors: LIGHT_GRADIENT_PALETTES.lightLeak,
-    speed: 0.56,
+    speed: 0.28,
     complexity: 3,
     scale: 1,
     distortion: 0.3,
@@ -195,8 +269,8 @@ export const lightLeak: GradientConfig = {
 export const violetLeak: GradientConfig = {
   layers: [{
     type: "lightLeak",
-    colors: [[0.012, 0.004, 0.024], [0.165, 0.043, 0.29], [0.753, 0.165, 0.549], [1, 0.478, 0.416], [1, 0.89, 0.816]],
-    speed: 0.48,
+    colors: [[0.035, 0.014, 0.07], [0.165, 0.043, 0.29], [0.753, 0.165, 0.549], [1, 0.478, 0.416], [1, 0.89, 0.816]],
+    speed: 0.26,
     complexity: 5,
     scale: 1,
     distortion: 0.52,

@@ -1,6 +1,10 @@
-export { GradientEngine, GRADIENT_TYPE_IDS, FULL_RESOLUTION_GRADIENTS, TEXT_MASK_MIN_SCALE, fitSize } from "./engine";
+export { GradientEngine, GRADIENT_TYPE_IDS, FULL_RESOLUTION_GRADIENTS, LAYER_SCALE_LIMITS, MASK_MIN_SCALE, fitSize } from "./engine";
 export { createGradient } from "./create";
+export { DEFAULT_MAX_FPS } from "./frame-pacer";
+export { advanceClock, copyMotionClock, playClock } from "./motion-clock";
+export type { MotionClock } from "./motion-clock";
 export { attachPointer } from "./attach-pointer";
+export { prefersStill, runOnPage } from "./host";
 export type { AttachPointerOptions, PointerTarget } from "./attach-pointer";
 export type { EngineState, CaptureOptions } from "./engine";
 export { MAX_HDR_HEADROOM, displayPeak, hdrDisplayQuery, hdrPeak } from "./hdr";
@@ -52,6 +56,7 @@ export {
   MAX_PALETTE_COLORS,
   bakePalette,
   displayP3ToSrgb,
+  randomPalette,
   rotateHue,
   effectiveBlend,
   paletteDomain,

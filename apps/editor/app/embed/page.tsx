@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { GradientEngine, attachPointer } from "@wavr/core";
+import { GradientEngine, attachPointer, prefersStill, runOnPage } from "@wavr/core";
+import { OPENING_SECONDS } from "@/lib/opening";
 import { useGradientStore } from "@/lib/store";
 import { applyHashToStore } from "@/lib/url-sync";
 // An embed always decodes a hash, so bundle the codec with the route instead of
@@ -10,7 +11,6 @@ import { applyHashToStore } from "@/lib/url-sync";
 import "@/lib/url-codec";
 
 const EMBED_MAX_PIXEL_RATIO = 1.5;
-const EMBED_MAX_FRAME_RATE = 45;
 
 export default function EmbedPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -41,7 +41,7 @@ export default function EmbedPage() {
     }
 
     engine.setMaxPixelRatio(EMBED_MAX_PIXEL_RATIO);
-    engine.setMaxFrameRate(EMBED_MAX_FRAME_RATE);
+    engine.setElapsedTime(OPENING_SECONDS);
 
     const resize = () => {
       const rect = parent.getBoundingClientRect();
@@ -50,32 +50,21 @@ export default function EmbedPage() {
       canvas.style.height = "100%";
     };
 
-    const startLoop = () => {
-      engine.startLoop(() => useGradientStore.getState(), () => {});
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        engine.stopLoop();
-        return;
-      }
-      startLoop();
-    };
+    const hold = () => useGradientStore.setState({ playing: false });
+    if (prefersStill()) hold();
 
     resize();
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(parent);
     window.addEventListener("resize", resize);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
     const detachPointer = attachPointer(canvas, engine, { ripple: true });
-
-    if (document.visibilityState === "visible") startLoop();
+    const leavePage = runOnPage(canvas, engine, () => engine.startLoop(useGradientStore.getState), { onStill: hold });
 
     return () => {
       resizeObserver.disconnect();
       window.removeEventListener("resize", resize);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
       detachPointer();
+      leavePage();
       engine.destroy();
     };
   }, []);

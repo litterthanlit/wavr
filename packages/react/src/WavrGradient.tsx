@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useEffect, useState } from "react";
-import { attachPointer, createGradient } from "@wavr/core";
+import { attachPointer, createGradient, prefersStill } from "@wavr/core";
 import type { EventTriggers, GradientConfig, GradientHandle } from "./types";
 
 type OverlayHandle = {
@@ -55,7 +55,7 @@ export function WavrGradient({
   scrollDuration = 10,
   speed = 1.0,
   maxPixelRatio = 1.5,
-  maxFrameRate = 60,
+  maxFrameRate = 75,
   events,
   onError,
   editor = false,
@@ -72,6 +72,8 @@ export function WavrGradient({
   eventsRef.current = events;
   const onConfigChangeRef = useRef(onConfigChange);
   const onApplyRef = useRef(onApply);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   onConfigChangeRef.current = onConfigChange;
   onApplyRef.current = onApply;
 
@@ -99,13 +101,13 @@ export function WavrGradient({
     let handle: GradientHandle;
     try {
       handle = createGradient(canvas, configRef.current, {
-        onError,
+        onError: (error) => onErrorRef.current?.(error),
         maxPixelRatio,
         maxFrameRate,
       });
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      onError?.(err);
+      onErrorRef.current?.(err);
       console.warn("[wavr] failed to create gradient", err);
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       return;
@@ -126,7 +128,7 @@ export function WavrGradient({
       handleRef.current = null;
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
-  }, [maxFrameRate, maxPixelRatio, onError]);
+  }, [maxFrameRate, maxPixelRatio]);
 
   useEffect(() => {
     handleRef.current?.update(liveConfig);
@@ -166,12 +168,13 @@ export function WavrGradient({
     };
   }, [editor]);
 
+  // A piece opens still for a visitor who asked for less motion. Un-pausing it
+  // later is somebody's own choice, and plays it.
+  const wasPaused = useRef(paused);
   useEffect(() => {
-    if (paused) {
-      handleRef.current?.pause();
-    } else if (!scrollLinked) {
-      handleRef.current?.play();
-    }
+    if (paused) handleRef.current?.pause();
+    else if (!scrollLinked && (wasPaused.current || !prefersStill())) handleRef.current?.play();
+    wasPaused.current = paused;
   }, [paused, scrollLinked]);
 
   useEffect(() => {
@@ -273,7 +276,7 @@ export function WavrGradient({
         const scrollHeight =
           document.documentElement.scrollHeight - window.innerHeight;
         const progress = scrollHeight > 0 ? window.scrollY / scrollHeight : 0;
-        if (progress >= scroll.start && progress <= scroll.end) {
+        if (progress >= scroll.start && progress <= scroll.end && !prefersStill()) {
           handleRef.current?.play();
         } else {
           handleRef.current?.pause();
@@ -327,7 +330,7 @@ export function WavrGradient({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          if (inView.animation === "play") {
+          if (inView.animation === "play" && !prefersStill()) {
             handleRef.current?.play();
           }
         } else {

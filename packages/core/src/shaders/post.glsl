@@ -1,4 +1,4 @@
-uniform bool u_storeP3;
+uniform int u_storeAs; // a snapshot for a canvas in the other profile: 1 Display P3, 2 sRGB
 uniform sampler2D u_outgoing;
 uniform float u_outgoingWeight;
 
@@ -11,16 +11,7 @@ uniform float u_outgoingWeight;
 
 // Palettes and layer colours are display-referred (0..1, already sRGB), so a
 // tone map here must not re-expose them: a plain Reinhard c / (c + 1) sends 1.0
-// to 0.5 and halves every frame's brightness. Both curves keep an LDR frame
-// where it is and only compress what is above it (such as bloom highlights), so highlights roll off instead of clipping.
-
-// Identity up to `knee`, then eases toward 1.0 with the same slope at the join
-// (C2: tanh has no curvature at 0). Values far above the knee are capped so
-// tanh never sees an argument large enough to overflow on a driver.
-vec3 highlightShoulder(vec3 c, float knee) {
-  vec3 over = max(c - knee, 0.0) / (1.0 - knee);
-  return min(c, vec3(knee)) + (1.0 - knee) * tanh(min(over, vec3(10.0)));
-}
+// to 0.5 and halves every frame's brightness.
 
 // The shoulder under the frame's peak: white, or in HDR the peak, with the
 // knee at the same share of it.
@@ -39,9 +30,9 @@ vec3 acesFilmic(vec3 x) {
   return peakShoulder(aces * 1.8492, 0.9);
 }
 
-// 0 = none, 1 = highlight shoulder (the "Reinhard" mode), 2 = ACES filmic.
+// 2 = ACES filmic. The rest leave the frame alone: 1, which older scenes carry,
+// was a shoulder from 0.8 that stopped white at 243.
 vec3 applyToneMap(vec3 c) {
-  if (u_toneMapMode == 1) return peakShoulder(c, 0.8);
   if (u_toneMapMode == 2) return acesFilmic(c);
   return c;
 }
@@ -135,22 +126,23 @@ void main() {
     color *= 1.0 - vig * u_vignette;
   }
 
-  // Film grain — photographic: chroma + luma noise, exposure-responsive
+  // Film grain: strongest in the mid-tones, almost none in black and in white.
   if (u_grain > 0.0) {
-    vec2 grainCoord = gl_FragCoord.xy;
-    vec2 timeJitter = fract(u_time * vec2(43.0, 29.0));
-    // Luma noise (fine grain)
-    float lumaGrain = interleavedGradientNoise(grainCoord + timeJitter * 47.0) * 2.0 - 1.0;
-    // Chroma noise (subtle color shift — like real film)
-    float chromaR = interleavedGradientNoise(grainCoord + timeJitter * 23.0 + vec2(100.0, 0.0)) * 2.0 - 1.0;
-    float chromaB = interleavedGradientNoise(grainCoord + timeJitter * 37.0 + vec2(0.0, 100.0)) * 2.0 - 1.0;
-    // Exposure-dependent: more grain in shadows (like real high-ISO)
+    float cell = max(1.0, floor(u_resolution.y / 1080.0 + 0.5));
+    vec2 frame = 61.0 * hash22(vec2(u_grainFrame, 7.0));
+    vec2 g = floor(gl_FragCoord.xy / cell) + floor(frame);
+    vec2 a = hash22(g);
+    vec2 b = hash22(g + 173.0);
+    // Clumps: silver gathers over two or three cells.
+    vec2 q = gl_FragCoord.xy / (2.3 * cell) + frame;
+    vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+    float clump = mix(mix(hash22(i).x, hash22(i + vec2(1, 0)).x, f.x),
+                      mix(hash22(i + vec2(0, 1)).x, hash22(i + vec2(1, 1)).x, f.x), f.y) - 0.5;
+    vec3 n = vec3(a.x + b.x - 1.0) + 0.9 * clump;
+    n += 0.35 * (vec3(a.y, b.y, fract(a.y + b.y)) - 0.5);
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    float shadowGrain = mix(1.2, 0.4, smoothstep(0.0, 0.5, lum));
-    float amount = u_grain * 0.05 * shadowGrain;
-    color.r += (lumaGrain + chromaR * 0.3) * amount;
-    color.g += lumaGrain * amount;
-    color.b += (lumaGrain + chromaB * 0.3) * amount;
+    float density = mix(0.35, 1.0, smoothstep(0.0, 0.2, lum)) * mix(1.0, 0.35, smoothstep(0.45, 1.0, lum));
+    color += n * u_grain * 0.06 * density;
   }
 
   // Tone mapping
@@ -187,20 +179,27 @@ void main() {
       float reflectance = (0.80 - 0.51 * sqrt(d)) + 0.045 * roughness;
       room *= mix(1.0, reflectance, smoothstep(0.0, joint, floorDepth));
     }
-    fragColor.rgb = mix(fragColor.rgb, room, u_roomDepth);
+    // The wash lifts white past the peak. The screen would cut that off, a frozen frame would not.
+    fragColor.rgb = min(mix(fragColor.rgb, room, u_roomDepth), displayPeak());
   }
-  if (u_storeP3) {
-    // Convert the snapshot once, before the canvas changes primaries.
-    // Same linear sRGB to Display P3 transform as palette.ts (columns here).
+  // The snapshot already contains its own effects and camera projection.
+  if (u_outgoingWeight > 0.0) {
+    fragColor = mix(fragColor, textureLod(u_outgoing, v_uv, 0.0), u_outgoingWeight);
+  }
+  if (u_storeAs != 0) {
+    // Convert the snapshot once, before the canvas changes primaries: the
+    // transforms of palette.ts between linear sRGB and Display P3, by column.
     const mat3 toP3 = mat3(
       0.8224621, 0.0331941, 0.0170827,
       0.1775380, 0.9668058, 0.0723974,
       0.0,       0.0,       0.9105199
     );
-    fragColor.rgb = linearToSrgb(toP3 * srgbToLinear(max(outColor, 0.0)));
-  }
-  // The snapshot already contains its own effects and camera projection.
-  if (u_outgoingWeight > 0.0) {
-    fragColor = mix(fragColor, textureLod(u_outgoing, v_uv, 0.0), u_outgoingWeight);
+    const mat3 toSrgb = mat3(
+      1.2249401, -0.0420569, -0.0196376,
+      -0.2249402, 1.0420571, -0.0786361,
+      0.0,        0.0,        1.0982735
+    );
+    vec3 light = srgbToLinear(max(fragColor.rgb, 0.0));
+    fragColor.rgb = linearToSrgb(max(u_storeAs == 1 ? toP3 * light : toSrgb * light, 0.0));
   }
 }

@@ -22,8 +22,16 @@ import {
   setPointerPresent,
   setPointerTarget,
   settlePointer,
+  springStep,
   stepPointer,
 } from "./pointer";
+import type { Spring } from "./pointer";
+import {
+  MAX_MOTION_STEP, MOTION_AT_REST, MOTION_START_OMEGA, MOTION_STOP_OMEGA,
+  clockAt, copyMotionClock, createMotionClock, layerTime, playClock,
+} from "./motion-clock";
+import type { MotionClock } from "./motion-clock";
+import { DEFAULT_MAX_FPS, FramePacer } from "./frame-pacer";
 import {
   PALETTE_SIZE,
   bakePalette,
@@ -93,6 +101,7 @@ export const GRADIENT_TYPE_IDS: Readonly<Record<LayerParams["gradientType"], num
   cove: 29,
   chamber: 30,
   resonance: 31,
+  flow2: 32,
 };
 
 const IMAGE_BLEND_MODE_MAP: Record<ImageBlendMode, number> = {
@@ -126,12 +135,12 @@ const MASK_BLEND_MODE_MAP: Record<MaskBlendMode, number> = {
  * uniform missing from this list is silently never set.
  */
 export const PROGRAM_UNIFORM_NAMES: readonly string[] = [
-  "u_time", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
+  "u_time", "u_layerTime", "u_resolution", "u_mouse", "u_mouseSmooth", "u_mouseVelocity",
   "u_speed", "u_complexity", "u_scale", "u_distortion", "u_softness", "u_fill", "u_focus", "u_sonarEnabled",
-  "u_colorCount", "u_grain", "u_vignette",
-  "u_mouseReact", "u_mousePresence",
+  "u_colorCount", "u_grain", "u_grainFrame", "u_vignette",
+  "u_mouseReact", "u_mousePresence", "u_mouseBody", "u_mouseBodyPresence",
   "u_paletteTexture", "u_paletteDomain", "u_compositeScale", "u_hdrPeak",
-  "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeP3",
+  "u_layerOpacity", "u_sceneTexture", "u_outgoing", "u_outgoingWeight", "u_storeAs",
   // Image/texture uniforms
   "u_imageTexture", "u_distortionMap",
   "u_hasImage", "u_hasDistortionMap",
@@ -178,7 +187,7 @@ const UNIT_BLOOM = 8; // post: the bloom pyramid's top level
 const BLOOM_THRESHOLD = 0.3;
 /** Cinematic bloom: the light added back, per unit of thresholded light. */
 const BLOOM_STRENGTH = 1.0;
-/** Cinematic bloom: the most pyramid levels below the canvas; each doubles the reach. */
+/** Cinematic bloom: how many of the widest pyramid levels carry light; each doubles the reach. */
 const BLOOM_MAX_LEVELS = 7;
 /** Cinematic bloom: each level's light, relative to the next narrower one's (a glare falloff). */
 const BLOOM_LEVEL_FALLOFF = 0.72;
@@ -186,7 +195,7 @@ const BLOOM_LEVEL_FALLOFF = 0.72;
 /** 1 / the summed weight of `levels` pyramid levels, so the bloom's strength doesn't depend on the canvas size. */
 function bloomNormalization(levels: number): number {
   let sum = 0;
-  for (let i = 0; i < levels; i++) sum += Math.pow(BLOOM_LEVEL_FALLOFF, i);
+  for (let i = 0; i < Math.min(levels, BLOOM_MAX_LEVELS); i++) sum += Math.pow(BLOOM_LEVEL_FALLOFF, i);
   return 1 / sum;
 }
 
@@ -221,11 +230,34 @@ export const FULL_RESOLUTION_GRADIENTS: ReadonlySet<LayerParams["gradientType"]>
 ]);
 
 /**
- * The lowest the layer pass scale goes while a text mask is on: the mask is
- * evaluated in the layer pass, so at a low scale the letter edges soften by
- * 1/scale pixels. Shape masks are left to the caller's floor.
+ * The scales a live layer pass may be drawn at, by gradient: the highest that
+ * shows (default 1) and the lowest the adaptive scale may ask for (default its
+ * own floor). Soft light gains nothing from more pixels. Fine lines fall apart
+ * with fewer.
  */
-export const TEXT_MASK_MIN_SCALE = 0.8;
+export const LAYER_SCALE_LIMITS: Partial<Record<LayerParams["gradientType"], { max?: number; min?: number }>> = {
+  cove: { max: 0.4 },
+  lightLeak: { max: 0.5 },
+  pulse: { max: 0.5 },
+  flow2: { max: 0.72 },
+  resonance: { max: 0.72 },
+  lightWall: { max: 0.72 },
+  inkSmoke: { min: 0.85 },
+  chamber: { min: 0.85 },
+  horizonGlow: { min: 0.85 },
+  iridescentFoil: { min: 0.85 },
+  liquidChrome: { min: 0.85 },
+};
+
+/** Grain frames per second: an even two frames at 60 Hz, and close to film. */
+const GRAIN_FPS = 30;
+
+/**
+ * The lowest the layer pass scale goes while a text or shape mask is on: the
+ * mask is evaluated in the layer pass, so at a low scale its edges soften by
+ * 1/scale pixels.
+ */
+export const MASK_MIN_SCALE = 0.8;
 
 /** A layer's baked palette texture (palette.ts) and what it was baked from. */
 interface PaletteSlot {
@@ -342,14 +374,18 @@ export class GradientEngine {
    * program, so entries are dropped with it (disposeProgram).
    */
   private lastUniformValues = new Map<WebGLUniformLocation, number[]>();
-  private elapsedTime = 0;
+  private clock = createMotionClock();
+  /** 0 at rest, 1 at full pace: Pause and Play ease this instead of cutting the motion. */
+  private motionRate: Spring = { value: 0, velocity: 0 };
   private resetDelta = false;
+  /** The clock was set from outside: show that moment, exactly, even while paused. */
+  private seeked = false;
   private animationId: number | null = null;
   private maxPixelRatio = 1.5;
-  private minFrameIntervalMs = 1000 / 60;
-  /** The pointer: absent until the first setMouse, then smoothed without overshoot (pointer.ts). */
+  private pacer = new FramePacer(DEFAULT_MAX_FPS);
+  /** The pointer: absent until the first setMouse, then followed without overshoot (pointer.ts). */
   private pointer = createPointerState();
-  /** Whether the pointer smoother or presence was still moving at the last advancePointer. */
+  /** Whether a follower or its presence was still moving at the last advancePointer. */
   private pointerMoving = false;
   private speedMultiplier = 1.0;
   // Sonar origin (uv) and seconds since the click, in real time.
@@ -366,7 +402,8 @@ export class GradientEngine {
   private hdrTarget: ColorTarget | null = null;
   private outgoing: ColorTarget | null = null;
   private outgoingPeak = 1;
-  private outgoingProfile: ColorProfile = "srgb";
+  /** The snapshot being drawn, and the profile of the canvas it will be mixed on. */
+  private freezing: { fbo: WebGLFramebuffer; profile: ColorProfile } | null = null;
   private hdrPackProgram: WebGLProgram | null = null;
   private hdrPackUniforms: UniformMap = {};
 
@@ -418,6 +455,8 @@ export class GradientEngine {
   private framesDrawn = 0;
   private lastCallbackMs: number | null = null;
   private lastCallbackDrew = false;
+  /** The gradient types the render scale was last judged on. */
+  private observedScene = "";
 
   // Layer compositing FBOs (Phase 12)
   private compositeFBOs: [WebGLFramebuffer, WebGLFramebuffer] | null = null;
@@ -824,10 +863,13 @@ export class GradientEngine {
 
   /** Preview borrows the live renderer without advancing the editor's clocks. */
   beginPreview() {
-    const { elapsedTime, rippleOriginX, rippleOriginY, rippleAge } = this;
+    const { rippleOriginX, rippleOriginY, rippleAge } = this;
+    const clock = copyMotionClock(this.clock);
+    const motionRate = { ...this.motionRate };
     this.resetMotionDelta();
     return () => {
-      this.elapsedTime = elapsedTime;
+      this.clock = copyMotionClock(clock);
+      this.motionRate = { ...motionRate };
       this.resetMotionDelta();
       this.rippleOriginX = rippleOriginX;
       this.rippleOriginY = rippleOriginY;
@@ -841,7 +883,17 @@ export class GradientEngine {
   }
 
   setElapsedTime(t: number) {
-    this.elapsedTime = t;
+    this.clock = clockAt(t);
+    this.seeked = true;
+  }
+
+  /** Where the animation is, layer by layer. A renderer given it with setMotionClock() draws the same moment. */
+  getMotionClock(): MotionClock {
+    return copyMotionClock(this.clock);
+  }
+
+  setMotionClock(clock: MotionClock) {
+    this.clock = copyMotionClock(clock);
   }
 
   setSpeedMultiplier(multiplier: number) {
@@ -855,8 +907,7 @@ export class GradientEngine {
   }
 
   setMaxFrameRate(fps: number) {
-    const clamped = Math.max(24, Math.min(120, fps));
-    this.minFrameIntervalMs = 1000 / clamped;
+    this.pacer.maxFps = Math.max(24, Math.min(120, fps));
   }
 
   /**
@@ -980,7 +1031,7 @@ export class GradientEngine {
     gl.activeTexture(this.textureUnits[0]);
     let width = Math.max(1, Math.ceil(gl.canvas.width / 2));
     let height = Math.max(1, Math.ceil(gl.canvas.height / 2));
-    while (this.bloomLevels.length < BLOOM_MAX_LEVELS && (this.bloomLevels.length === 0 || (width >= 2 && height >= 2))) {
+    while (this.bloomLevels.length === 0 || Math.min(width, height) >= 4) {
       const texture = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       if (this.halfFloatTargets) {
@@ -1060,13 +1111,15 @@ export class GradientEngine {
    * pass would otherwise change how it looks.
    */
   private layerPassScale(layers: LayerParams[], builtinOnly = false): number {
-    let scale = this.captureScale ?? this.renderScale;
-    if (scale >= 1 || (!builtinOnly && this.customSource !== null)) return 1;
+    if (!builtinOnly && this.customSource !== null) return 1;
+    let scale = 0;
     for (const layer of layers) {
       if (FULL_RESOLUTION_GRADIENTS.has(layer.gradientType) || layer.imageData) return 1;
-      if (layer.textMaskEnabled) scale = Math.max(scale, TEXT_MASK_MIN_SCALE);
+      const { max = 1, min = 0 } = LAYER_SCALE_LIMITS[layer.gradientType] ?? {};
+      scale = Math.max(scale, this.captureScale ?? Math.min(max, Math.max(min, this.renderScale)));
+      if (layer.textMaskEnabled || layer.maskEnabled) scale = Math.max(scale, MASK_MIN_SCALE);
     }
-    return scale;
+    return scale || 1;
   }
 
   /** Two filterable colour targets, or null (and nothing left allocated) if incomplete. */
@@ -1157,11 +1210,15 @@ export class GradientEngine {
     this.useAuxProgram(this.bloomUpProgram!);
     const uu = this.bloomUpUniforms;
     if (uu["u_source"]) gl.uniform1i(uu["u_source"], 0);
-    if (uu["u_weight"]) gl.uniform1f(uu["u_weight"], BLOOM_LEVEL_FALLOFF);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = levels.length - 1; i > 0; i--) {
       const target = levels[i - 1];
+      // Only the widest BLOOM_MAX_LEVELS levels carry light, so the glow covers
+      // the same share of the frame at any size; finer ones just pass it up.
+      const carries = i - 1 >= levels.length - BLOOM_MAX_LEVELS;
+      if (carries) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
+      if (uu["u_weight"]) gl.uniform1f(uu["u_weight"], carries ? BLOOM_LEVEL_FALLOFF : 1);
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       gl.viewport(0, 0, target.width, target.height);
       this.bindTexture(0, levels[i].texture);
@@ -1346,7 +1403,7 @@ export class GradientEngine {
       canvasHeight: canvas.height,
       renderScale: this.drawnScale,
       maxPixelRatio: this.maxPixelRatio,
-      frameRateCap: Math.round(1000 / this.minFrameIntervalMs),
+      frameRateCap: Math.round(this.pacer.maxFps),
     };
   }
 
@@ -1565,7 +1622,7 @@ export class GradientEngine {
   }
 
   private setLayerGlobals(state: EngineState) {
-    this.setf("u_time", this.elapsedTime);
+    this.setf("u_time", this.clock.elapsed);
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.passWidth, this.passHeight);
     const pointer = this.pointer;
@@ -1574,14 +1631,17 @@ export class GradientEngine {
     this.set2f("u_mouseSmooth", pointer.x.value, pointer.y.value);
     this.set2f("u_mouseVelocity", velocityX, velocityY);
     this.setf("u_mousePresence", pointer.presence.value);
+    this.set2f("u_mouseBody", pointer.body.x.value, pointer.body.y.value);
+    this.setf("u_mouseBodyPresence", pointer.body.presence.value);
     this.setf("u_mouseReact", state.mouseReact);
   }
 
   private setPostUniforms(state: EngineState) {
-    this.setf("u_time", this.elapsedTime);
+    this.setf("u_time", this.clock.elapsed);
     this.setf("u_hdrPeak", this.framePeak);
     this.set2f("u_resolution", this.gl.canvas.width, this.gl.canvas.height);
     this.setf("u_grain", state.grain);
+    this.setf("u_grainFrame", Math.floor(this.clock.steady * GRAIN_FPS) % 4096);
     this.setf("u_vignette", state.vignette);
     this.seti("u_toneMapMode", state.toneMapMode);
     this.setf("u_roomDepth", state.roomDepth ?? 0);
@@ -1626,7 +1686,7 @@ export class GradientEngine {
     // to the state's headroom above white (which only half-float targets carry
     // through); a capture, drawn into an `output` of its own, is standard range.
     const toHdr = output === null && this.hdrOutput !== null;
-    const keepHeadroom = toHdr || (this.hdrOutput && output === this.outgoing?.fbo);
+    const keepHeadroom = toHdr || (this.hdrOutput && this.freezing !== null);
     this.framePeak = keepHeadroom && this.halfFloatTargets ? hdrPeak(state.hdrHeadroom) : 1;
     // The canvas carries the packed frame then: data, not colour.
     this.applyCanvasProfile(toHdr ? "srgb" : state.colorProfile);
@@ -1671,11 +1731,12 @@ export class GradientEngine {
         // Chamber has its own geometry. Steer its eye with the same camera
         // controls as the circular room instead of projecting a second floor.
         if (state.roomYaw !== undefined && layer.gradientType === "chamber") {
-          this.set2f("u_mouseSmooth", 0.5 + 0.5 * Math.sin(state.roomYaw * 2),
+          this.set2f("u_mouseBody", 0.5 + 0.5 * Math.sin(state.roomYaw * 2),
             0.5 + 0.5 * Math.sin((state.roomPitch ?? 0) * 4));
-          this.setf("u_mousePresence", 1);
+          this.setf("u_mouseBodyPresence", 1);
           this.setf("u_mouseReact", 1);
         }
+        this.setf("u_layerTime", layerTime(this.clock, state.layers.indexOf(layer), layer.speed));
         this.setLayerUniforms(layer, state.colorProfile);
         this.bindPalette(i, layer, state);
         this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
@@ -1704,8 +1765,8 @@ export class GradientEngine {
       this.set2f("u_compositeScale", compositeScaleX, compositeScaleY);
       this.seti("u_realBloomEnabled", bloomActive ? 1 : 0);
       if (bloomActive) this.setf("u_realBloomGain", BLOOM_STRENGTH * bloomNormalization(this.bloomLevels.length) * (state.realBloomAmount ?? 1));
-      const storeP3 = output === this.outgoing?.fbo && state.colorProfile === "srgb" && this.outgoingProfile === "display-p3";
-      this.seti("u_storeP3", storeP3 ? 1 : 0);
+      const storeAs = this.freezing?.profile ?? state.colorProfile;
+      this.seti("u_storeAs", storeAs === state.colorProfile ? 0 : storeAs === "display-p3" ? 1 : 2);
       const weight = this.outgoing ? state.outgoingWeight ?? 0 : 0;
       this.setf("u_outgoingWeight", weight);
       if (weight) this.bindTexture(UNIT_OUTGOING, this.outgoing!.texture);
@@ -1771,29 +1832,34 @@ export class GradientEngine {
   }
 
   /** Render the outgoing edit once, including post effects, without a CPU readback. */
-  freezeOutgoing(state: EngineState, profile = state.colorProfile) {
-    if (this.outgoing) return true;
+  freezeOutgoing(state: EngineState, profile = state.colorProfile): boolean {
+    return this.outgoing !== null || this.refreezeOutgoing(state, profile);
+  }
+
+  /** The same with a passage under way: freezes the mix on screen, so it can turn to another scene halfway. */
+  refreezeOutgoing(state: EngineState, profile = state.colorProfile): boolean {
     if (!this.isReady(state)) return false;
     const { width, height } = this.gl.canvas;
-    this.outgoingProfile = profile;
-    this.outgoing = this.createColorTarget(width, height);
+    const target = this.createColorTarget(width, height);
+    this.freezing = { fbo: target.fbo, profile };
+    let drawn = false;
     try {
-      if (this.render(state, this.outgoing.fbo)) {
-        this.outgoingPeak = this.framePeak;
-        return true;
-      }
-    } catch (error) {
-      this.releaseOutgoing();
-      throw error;
+      drawn = this.render(state, target.fbo);
+    } finally {
+      this.freezing = null;
+      if (!drawn) this.deleteColorTarget(target);
     }
+    if (!drawn) return false;
+    const peak = Math.max(this.framePeak, this.outgoingPeak);
     this.releaseOutgoing();
-    return false;
+    this.outgoing = target;
+    this.outgoingPeak = peak;
+    return true;
   }
 
   releaseOutgoing() {
     if (!this.outgoing) return;
-    this.gl.deleteFramebuffer(this.outgoing.fbo);
-    this.gl.deleteTexture(this.outgoing.texture);
+    this.deleteColorTarget(this.outgoing);
     this.outgoing = null;
     this.outgoingPeak = 1;
   }
@@ -1825,10 +1891,14 @@ export class GradientEngine {
     return { fbo, texture, width, height };
   }
 
+  private deleteColorTarget(target: ColorTarget) {
+    this.gl.deleteFramebuffer(target.fbo);
+    this.gl.deleteTexture(target.texture);
+  }
+
   private destroyHdrTarget() {
     if (!this.hdrTarget) return;
-    this.gl.deleteFramebuffer(this.hdrTarget.fbo);
-    this.gl.deleteTexture(this.hdrTarget.texture);
+    this.deleteColorTarget(this.hdrTarget);
     this.hdrTarget = null;
   }
 
@@ -1882,30 +1952,35 @@ export class GradientEngine {
     this.stopLoop();
     let lastFpsUpdate = performance.now();
     let frameCount = 0;
-    let lastTime = performance.now() / 1000;
-    let lastRenderMs = 0;
+    let lastTime: number | null = null;
     let lastPausedState: EngineState | null = null;
+    this.motionRate = { value: 0, velocity: 0 };
+    this.pacer.reset();
 
-    const frame = () => {
-      const nowMs = performance.now();
-
-      if (nowMs - lastRenderMs < this.minFrameIntervalMs) {
-        return;
-      }
-
+    const frame = (nowMs: number) => {
       // Sampling can advance tweens and publish UI state. Only pay for a drawable frame.
       const state = getState();
-      lastRenderMs = nowMs;
       const now = nowMs / 1000;
-      const dt = this.resetDelta ? 0 : now - lastTime;
+      const dt = this.resetDelta || lastTime === null ? 0 : Math.max(0, now - lastTime);
       this.resetDelta = false;
       lastTime = now;
 
       // Real-time state: the pointer smoother and presence, the Sonar pulse. It runs while paused too, so the pointer keeps answering.
       this.advancePointer(dt);
 
-      if (!state.playing) {
-        // Paused: the animation clock stands still, so redraw only for a new
+      const step = Math.min(dt, MAX_MOTION_STEP);
+      const rate = this.motionRate;
+      if (this.seeked) {
+        this.seeked = false;
+        lastPausedState = null;
+        if (!state.playing) rate.value = rate.velocity = 0;
+      }
+      springStep(rate, state.playing ? 1 : 0, state.playing ? MOTION_START_OMEGA : MOTION_STOP_OMEGA, step);
+      if (!state.playing && rate.value < MOTION_AT_REST) rate.value = rate.velocity = 0;
+      playClock(this.clock, step * this.speedMultiplier * rate.value, state.layers);
+
+      if (!state.playing && rate.value === 0) {
+        // At rest: the animation clock stands still, so redraw only for a new
         // state or while the pointer or Sonar pulse is still moving.
         const moving = this.isPointerAnimating(state);
         if (state !== lastPausedState || moving) {
@@ -1920,8 +1995,6 @@ export class GradientEngine {
         return;
       }
       lastPausedState = null;
-
-      this.elapsedTime += dt * this.speedMultiplier;
 
       const renderStart = performance.now();
       if (this.render(state)) {
@@ -1946,9 +2019,11 @@ export class GradientEngine {
     const loop = (timestamp?: number) => {
       this.animationId = requestAnimationFrame(loop);
       const drawnBefore = this.framesDrawn;
+      const nowMs = timestamp ?? performance.now();
       try {
-        frame();
-        this.observeFrame(timestamp ?? performance.now(), this.framesDrawn !== drawnBefore);
+        // The display's own timestamps, so equal refreshes move the piece by equal steps.
+        if (timestamp === undefined || this.pacer.tick(timestamp)) frame(nowMs);
+        this.observeFrame(nowMs, this.framesDrawn !== drawnBefore);
       } catch (e) {
         this.stopLoop();
         const error = e instanceof Error ? e : new Error(String(e));
@@ -1968,6 +2043,11 @@ export class GradientEngine {
    */
   private observeFrame(nowMs: number, drew: boolean) {
     const controller = this.renderScaleController;
+    const scene = this.lastState?.layers.map((l) => l.gradientType).join() ?? "";
+    if (scene !== this.observedScene) {
+      this.observedScene = scene;
+      controller?.reset(nowMs);
+    }
     if (controller && this.lastCallbackDrew && this.lastCallbackMs !== null) {
       this.renderScale = controller.sample(nowMs, nowMs - this.lastCallbackMs);
     }
@@ -2072,7 +2152,7 @@ export class GradientEngine {
   }
 
   getElapsedTime(): number {
-    return this.elapsedTime;
+    return this.clock.elapsed;
   }
 
   /** Largest width/height captureImageData() can render at on this GPU. */
@@ -2112,11 +2192,11 @@ export class GradientEngine {
       this.getMaxCaptureSize(),
     );
     const resized = width !== liveWidth || height !== liveHeight;
-    const liveTime = this.elapsedTime;
+    const liveClock = this.clock;
     const liveState = this.lastState;
 
     try {
-      if (options.time !== undefined) this.elapsedTime = options.time;
+      if (options.time !== undefined) this.clock = clockAt(options.time);
       if (resized) {
         canvas.width = width;
         canvas.height = height;
@@ -2125,7 +2205,7 @@ export class GradientEngine {
       // Tagged with the scene's profile, so a 2D canvas or PNG reads its values as meant.
       return new ImageData(flipRowsRGBA(pixels, width, height), width, height, { colorSpace: state.colorProfile });
     } finally {
-      this.elapsedTime = liveTime;
+      this.clock = liveClock;
       if (resized) {
         canvas.width = liveWidth;
         canvas.height = liveHeight;

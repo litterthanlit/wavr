@@ -7,10 +7,16 @@
 // internally skip the surface warp to avoid applying the gesture twice.
 //
 // Engine inputs (GradientEngine.setLayerGlobals):
-//   u_mouseSmooth    the pointer, smoothed without overshoot: uv, y up
+//   u_mouseSmooth    the finger: the pointer, smoothed without overshoot: uv, y up
 //   u_mouseVelocity  its velocity in canvas heights per second (aspect-correct)
 //   u_mousePresence  0..1: eases in when the pointer enters, out when it leaves
+//   u_mouseBody, u_mouseBodyPresence
+//                    the same two for the body, which follows with weight
 //   u_mouseReact     the user's strength, 0..1
+//
+// What happens at the pointer reads the finger: the warps, wallLight(),
+// touchPointer(). What the whole piece does in answer reads the body:
+// mouseEye(), lightPointer().
 //
 // What the local warp styles guarantee:
 //  - Distances are measured in aspect-correct space (x scaled by width/height,
@@ -112,13 +118,19 @@ vec2 mouseWarpNone(vec2 uv) {
 // The viewer's position from -1 (left, bottom) to 1 (right, top).
 // Ease to the centre as the pointer leaves.
 vec2 mouseEye() {
-  if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);
-  return (u_mouseSmooth - 0.5) * (2.0 * clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0));
+  if (u_mouseReact <= 0.0 || u_mouseBodyPresence <= 0.0) return vec2(0.0);
+  return (u_mouseBody - 0.5) * (2.0 * clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mouseBodyPresence, 0.0, 1.0));
 }
 
-// Canvas-centred coordinates and eased strength. Use the strength as a
-// weight, so leaving the canvas fades the effect where the pointer was.
+// Canvas-centred coordinates and eased strength of a light the pointer leads.
+// Use the strength as a weight, so leaving the canvas fades the effect where
+// the pointer was.
 vec3 lightPointer() {
+  return vec3(centeredUV(u_mouseBody), clamp(u_mouseReact * u_mouseBodyPresence, 0.0, 1.0));
+}
+
+// The same for a mark left right under the finger.
+vec3 touchPointer() {
   return vec3(centeredUV(u_mouseSmooth), clamp(u_mouseReact * u_mousePresence, 0.0, 1.0));
 }
 
@@ -165,6 +177,8 @@ vec3 wallLight(vec2 uv) {
 #elif WAVR_GRADIENT == 30
 #define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 31
+#define WAVR_MOUSE_WARP mouseWarpNone
+#elif WAVR_GRADIENT == 32
 #define WAVR_MOUSE_WARP mouseWarpNone
 #else
 #error No mouse warp style for this WAVR_GRADIENT

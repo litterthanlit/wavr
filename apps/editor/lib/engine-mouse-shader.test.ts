@@ -56,7 +56,8 @@ describe("mouse warp wiring", () => {
     const gradients = stripComments(read("gradients.glsl"));
     const responses = {
       mouseEye: ["aperture", "chamber", "halo", "liquidChrome", "corona", "cove"],
-      lightPointer: ["plasmaOrb", "pulse", "horizonGlow", "lightLeak", "resonance", "flow"],
+      lightPointer: ["pulse", "horizonGlow", "lightLeak"],
+      touchPointer: ["plasmaOrb", "resonance", "flow", "flow2"],
       wallLight: ["lightWall"],
     } as const;
     for (const [helper, types] of Object.entries(responses)) {
@@ -66,7 +67,8 @@ describe("mouse warp wiring", () => {
         expect(body.slice(0, body.indexOf("#endif")), type).toContain(helper + "(");
       }
     }
-    expect(mouse).toContain("if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
+    expect(mouse).toContain("if (u_mouseReact <= 0.0 || u_mouseBodyPresence <= 0.0) return vec2(0.0);");
+    expect(mouse).toContain("clamp(u_mouseReact * u_mouseBodyPresence, 0.0, 1.0)");
     expect(mouse).toContain("clamp(u_mouseReact * u_mousePresence, 0.0, 1.0)");
   });
 

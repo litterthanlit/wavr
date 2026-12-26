@@ -26,6 +26,7 @@ vi.mock("@wavr/core", async (importActual) => ({
   createGradient: vi.fn(() => handle),
 }));
 
+import { createGradient } from "@wavr/core";
 import { WavrGradient, type WavrGradientProps } from "../src/WavrGradient";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -118,5 +119,40 @@ describe("WavrGradient pointer", () => {
     await fire(container, "pointermove", 110, 45);
     expect(handle.setMouse).not.toHaveBeenCalled();
     root = createRoot(host);
+  });
+});
+
+describe("WavrGradient on somebody else's page", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(handle)) fn.mockClear();
+    vi.mocked(createGradient).mockClear();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps its gradient when the parent renders with a new onError, and reports to the latest", async () => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    await mount({ onError: first });
+    await mount({ onError: latest });
+    expect(createGradient).toHaveBeenCalledOnce();
+    vi.mocked(createGradient).mock.calls[0][2]!.onError!(new Error("lost"));
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledOnce();
+  });
+
+  it("opens still with reduced motion, and plays once somebody un-pauses it", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    await mount();
+    expect(handle.play).not.toHaveBeenCalled();
+    await mount({ paused: true });
+    await mount({ paused: false });
+    expect(handle.play).toHaveBeenCalledOnce();
   });
 });

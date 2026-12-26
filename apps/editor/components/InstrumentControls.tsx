@@ -1,20 +1,20 @@
 import {
+  colorRole,
   complexitySlider,
   controlRange,
   shaderControls,
   type ShaderControlKey,
 } from "../lib/shader-controls";
 import { defaultFormat, percent } from "../lib/units";
-import { useState } from "react";
-import type { ColorProfile, LayerParams } from "@wavr/core";
-import { PIECES, findLook, type PresetEntry } from "@wavr/core/presets";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { resolveConfig, type ColorProfile, type LayerParams } from "@wavr/core";
+import { PIECES, findLook, pieceOf, type PresetEntry } from "@wavr/core/presets";
 import Knob from "./Knob";
 import GradientBar from "./ui/GradientBar";
 import { cssColor } from "../lib/css-color";
 import {
   MAX_STOPS,
   insertStop,
-  reverseStops,
   type Rgb,
 } from "../lib/color-stops";
 
@@ -25,7 +25,6 @@ type Controls = Pick<
   mouseReact: number;
   grain: number;
   realBloomEnabled: boolean;
-  hdrHeadroom: number;
   colorProfile: ColorProfile;
   oklabEnabled: boolean;
   lookId?: string;
@@ -41,46 +40,115 @@ export function selection(s: Controls) {
   return findLook(s.gradientType, s.colors, s.lookId);
 }
 
-export function Pieces({ state, load, thumbnail }: Model) {
-  const active = selection(state);
-  const current = PIECES.find((p) => p.looks.includes(active))!;
-  function tile(
-    entry: PresetEntry,
-    title: string,
-    selected: boolean,
-    count = 1,
-  ) {
-    return (
-      <button
-        key={entry.id}
-        data-preset={entry.id}
-        aria-pressed={selected}
-        onClick={() => load(entry)}
-      >
-        <span
-          className="thumb"
-          style={{ backgroundImage: "url(" + thumbnail(entry.id) + ")" }}
-        />
-        <span>
-          {title}
-          {count > 1 && <small>{count}</small>}
-        </span>
-      </button>
-    );
+/** Held arrow keys pass over tiles without loading (and compiling) each one. */
+const KEY_REST_MS = 150;
+
+type StripProps = {
+  name: string;
+  className: string;
+  entries: { entry: PresetEntry; label: string }[];
+  active: PresetEntry | undefined;
+  opensHere?: boolean;
+  thumbnail: (id: string) => string;
+  load: (entry: PresetEntry) => void;
+  close: () => void;
+};
+
+/** A row of tiles that is one Tab stop: arrow keys move and pick, Enter keeps the choice. */
+function Strip({ name, className, entries, active, opensHere, thumbnail, load, close }: StripProps) {
+  const row = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chosen = entries.findIndex(({ entry }) => entry === active);
+  useEffect(() => {
+    if (opensHere) {
+      const tile = row.current!.querySelector<HTMLElement>('[tabindex="0"]')!;
+      tile.focus({ preventScroll: true });
+      tile.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+    return () => clearTimeout(timer.current);
+  }, [opensHere]);
+  function move(e: KeyboardEvent<HTMLElement>, index: number) {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    const last = entries.length - 1;
+    const to = {
+      ArrowLeft: index ? index - 1 : last,
+      ArrowUp: index ? index - 1 : last,
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+      Enter: index,
+    }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    clearTimeout(timer.current);
+    const { entry } = entries[to];
+    if (e.key === "Enter") {
+      if (entry !== active) load(entry);
+      close();
+      return;
+    }
+    const tile = row.current!.children[to] as HTMLElement;
+    tile.focus({ preventScroll: true });
+    tile.scrollIntoView({ block: "nearest", inline: "center" });
+    timer.current = setTimeout(load, KEY_REST_MS, entry);
   }
   return (
+    <div
+      ref={row}
+      className={className}
+      role="radiogroup"
+      aria-label={name}
+      onWheel={(e) => {
+        if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+      }}
+    >
+      {entries.map(({ entry, label }, i) => (
+        <button
+          key={entry.id}
+          data-preset={entry.id}
+          role="radio"
+          aria-checked={i === chosen}
+          tabIndex={i === Math.max(0, chosen) ? 0 : -1}
+          title={label}
+          onClick={() => load(entry)}
+          onKeyDown={(e) => move(e, i)}
+        >
+          <span
+            className="thumb"
+            style={{ backgroundImage: "url(" + thumbnail(entry.id) + ")" }}
+          />
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Pieces({ state, load, thumbnail, close }: Model & { close: () => void }) {
+  const active = selection(state);
+  const current = pieceOf(active);
+  const shared = { thumbnail, load, close };
+  return (
     <>
-      <h2>Pieces</h2>
-      <div className="pieces">
-        {PIECES.map((p) =>
-          tile(p.looks[0], p.name, p === current, p.looks.length),
-        )}
-      </div>
-      <hr />
-      <h2>Looks · {current.name}</h2>
-      <div className="looks">
-        {current.looks.map((l) => tile(l, l.label, l === active))}
-      </div>
+      <Strip
+        {...shared}
+        name="Pieces"
+        className="pieces"
+        opensHere
+        active={current.looks[0]}
+        entries={PIECES.map((p) => ({ entry: p.looks[0], label: p.name }))}
+      />
+      {current.looks.length > 1 && (
+        <Strip
+          {...shared}
+          key={current.name}
+          name={"Looks of " + current.name}
+          className="looks"
+          active={active}
+          entries={current.looks.map((l) => ({ entry: l, label: l.label }))}
+        />
+      )}
     </>
   );
 }
@@ -105,10 +173,17 @@ function Hex({ color, save }: { color: string; save: (hex: string) => void }) {
   );
 }
 
+function brightest(colors: Rgb[]) {
+  const light = colors.map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b);
+  return light.indexOf(Math.max(...light));
+}
+
 export function Colors({ state: s, change, commit }: Model) {
-  const [index, select] = useState(0);
   const colors = s.colors;
+  // Open on the light, not the wall: the first change should be one you can see.
+  const [index, select] = useState(() => brightest(colors));
   const i = Math.min(index, colors.length - 1);
+  const role = (stop: number) => colorRole(s.gradientType, stop, colors.length);
   const hex = cssColor(colors[i]).toUpperCase();
   function edit(value: string, continuous = false) {
     const n = parseInt(value.replace("#", ""), 16);
@@ -126,11 +201,24 @@ export function Colors({ state: s, change, commit }: Model) {
   }
   return (
     <>
-      <h2>Colors</h2>
+      <div className="heading">
+        <h2>
+          Colors <span>/ {role(i)}</span>
+        </h2>
+        <button
+          onClick={() => {
+            const original = structuredClone(selection(s).config.layers[0].colors);
+            change({ colors: original });
+            select(brightest(original));
+          }}
+        >
+          Reset
+        </button>
+      </div>
       <GradientBar
         colors={colors}
         selected={i}
-        roleForStop={() => "Stop"}
+        roleForStop={role}
         onSelect={select}
         onColorsChange={(colors) => change({ colors })}
         colorProfile={s.colorProfile}
@@ -164,27 +252,6 @@ export function Colors({ state: s, change, commit }: Model) {
           +
         </button>
       </div>
-      <hr />
-      <div className="line">
-        <button
-          onClick={() => {
-            change({ colors: reverseStops(colors) });
-            select(colors.length - 1 - i);
-          }}
-        >
-          Reverse
-        </button>
-        <button
-          onClick={() => {
-            change({
-              colors: structuredClone(selection(s).config.layers[0].colors),
-            });
-            select(0);
-          }}
-        >
-          Reset
-        </button>
-      </div>
     </>
   );
 }
@@ -196,30 +263,24 @@ export function Dials({
   finish,
 }: Model & { finish: boolean }) {
   const levels = complexitySlider(s.gradientType, s.complexity);
+  const look = resolveConfig(selection(s).config).layers[0];
   function knob(key: ShaderControlKey, label: string) {
-    const {
-      min,
-      max,
-      step,
-      format = defaultFormat(min, max, step),
-    } = controlRange(key, levels.max);
-    const value = key === "complexity" ? levels.value : s[key];
+    const range = controlRange(s.gradientType, key, levels.max);
+    const { min, max, step, format = defaultFormat(min, max, step) } = range;
+    const toDial = (value: number) =>
+      key === "complexity" ? complexitySlider(s.gradientType, value).value : range.toDial?.(value) ?? value;
+    const fromDial = key === "complexity" ? levels.fromSlider : range.fromDial;
+    const value = toDial(s[key]);
     return (
       <Knob
         key={key}
         label={label}
-        min={min}
-        max={max}
-        step={step}
+        range={range}
         value={value}
+        home={toDial(look[key])}
         display={format(value)}
         commit={commit}
-        onValue={(next) =>
-          change(
-            { [key]: key === "complexity" ? levels.fromSlider(next) : next },
-            true,
-          )
-        }
+        onValue={(next) => change({ [key]: fromDial?.(next) ?? next }, true)}
       />
     );
   }
@@ -235,7 +296,7 @@ export function Dials({
           aria-label={label}
           aria-valuetext={display}
           type="range"
-          min={0.01}
+          min={0}
           max={1}
           step={0.01}
           value={s[key]}
@@ -269,23 +330,12 @@ export function Dials({
       {toggle("Bloom", s.realBloomEnabled, () =>
         change({ realBloomEnabled: !s.realBloomEnabled }),
       )}
-      {toggle("Grain", s.grain > 0, () =>
-        change({ grain: s.grain ? 0 : 0.04 }),
-      )}
-      {s.grain > 0 && slider("Amount", "grain")}
-      {toggle("Pointer", s.mouseReact > 0, () =>
-        change({ mouseReact: s.mouseReact ? 0 : 0.5 }),
-      )}
-      {s.mouseReact > 0 && slider("Strength", "mouseReact")}
-      {s.hdrHeadroom > 0 && (
-        <small>
-          HDR · +{s.hdrHeadroom} {s.hdrHeadroom === 1 ? "stop" : "stops"}
-        </small>
-      )}
+      {slider("Grain", "grain")}
+      {slider("Pointer", "mouseReact")}
     </>
   ) : (
     <>
-      {shaderControls(s.gradientType, s.sonarEnabled !== false).map(
+      {shaderControls(s.gradientType).map(
         ({ key, label }) => knob(key, label),
       )}
       {s.gradientType === "resonance" &&

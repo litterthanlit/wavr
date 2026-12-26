@@ -42,6 +42,7 @@
   background: var(--litt-line-strong);
 }
 .instrument .signature,
+.instrument .corner,
 .instrument .rail,
 .instrument .card {
   position: fixed;
@@ -65,6 +66,27 @@
   margin-right: 15px;
   color: inherit;
   text-decoration: none;
+}
+/* Slow to leave, quick to come back. Only the opacity changes, so assistive technology always finds the controls. */
+.signature,
+.corner,
+.rail {
+  transition: opacity 160ms;
+}
+[data-resting] {
+  cursor: none;
+}
+[data-resting] .instrument :is(.signature, .corner, .rail) {
+  pointer-events: none;
+  opacity: 0;
+  transition-duration: 900ms;
+}
+.instrument .corner {
+  top: 17px;
+  right: 17px;
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 1px 3px var(--litt-canvas));
 }
 .signature button,
 .rail button {
@@ -126,11 +148,19 @@
 .instrument .rail .Export,
 .instrument .apply {
   padding: 0 16px;
-  background: var(--litt-accent);
-  color: var(--litt-accent-fg);
   margin-left: 6px;
 }
-.instrument .rail .Export:hover:not(:disabled),
+/* The art is this view's accent, so Export stays neutral. */
+.instrument .rail .Export {
+  background: var(--litt-line-strong);
+}
+.instrument .apply {
+  background: var(--litt-accent);
+  color: var(--litt-accent-fg);
+}
+.instrument .rail .Export:hover:not(:disabled) {
+  background: var(--litt-line-control);
+}
 .instrument .rail .apply:hover:not(:disabled) {
   background: var(--litt-accent-hover);
 }
@@ -157,14 +187,30 @@
   --litt-glass-bg: var(--litt-glass-bg-solid);
   box-shadow: var(--litt-shadow-float);
 }
-.instrument .card[data-panel="Pieces"] {
-  width: 462px;
-}
 .instrument .card[data-panel="Colors"] {
   width: 280px;
 }
 .instrument .card[data-panel="Export"] {
   width: 320px;
+}
+.instrument .heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.instrument .heading h2 {
+  margin: 0;
+}
+.instrument .heading h2 span {
+  font-weight: 500;
+  color: var(--litt-fg-muted);
+}
+.instrument .heading button {
+  height: 28px;
+  padding-inline: 9px;
+  margin-right: -9px;
+  color: var(--litt-fg-muted);
 }
 .instrument h2 {
   font: 600 14px/1.35 var(--litt-font-sans);
@@ -176,29 +222,64 @@
   border-top: 1px solid var(--litt-line-strong);
   margin: 16px -18px;
 }
+/* One row along the bottom, so the piece stays in view while you browse. The
+   looks sit above it: tiles never move when a piece has fewer of them. */
+.instrument .card[data-panel="Pieces"] {
+  --edge: 20px;
+  left: 0 !important;
+  right: 0;
+  width: fit-content !important;
+  margin-inline: auto;
+  bottom: calc(var(--inset) + 62px);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+  overflow: hidden;
+}
 .instrument .pieces,
 .instrument .looks {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 13px 10px;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  padding: 4px var(--edge);
+  mask: linear-gradient(90deg, transparent, black var(--edge), black calc(100% - var(--edge)), transparent);
 }
 .instrument .looks {
-  display: flex;
-  gap: 9px;
+  justify-content: safe center;
 }
-.instrument .pieces button,
-.instrument .looks button {
-  flex-direction: column;
-  min-width: 0;
-  gap: 5px;
+.instrument [role="radio"] {
+  height: auto;
+  flex: none;
   font-size: 12px;
   color: var(--litt-fg-muted);
-  align-items: stretch;
+}
+.instrument [role="radio"]:hover:not(:disabled) {
+  background: none;
+  color: var(--litt-fg);
+}
+.instrument .pieces button {
+  flex-direction: column;
+  gap: 7px;
+  width: 76px;
 }
 .instrument .looks button {
-  width: 23%;
+  height: 44px;
+  gap: 9px;
+  padding-inline: 4px;
 }
-.instrument .pieces button > span + span,
+.instrument .looks .thumb {
+  width: 44px;
+}
+.instrument .spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .instrument .dial span,
 .instrument .toggle,
 .instrument .line {
@@ -216,10 +297,10 @@
   display: block;
   font-size: 11px;
 }
-.instrument button[aria-pressed="true"] {
+.instrument [aria-checked="true"][role="radio"] {
   color: var(--litt-fg);
 }
-.instrument button[aria-pressed="true"] .thumb {
+.instrument [aria-checked="true"] .thumb {
   outline: 2px solid var(--litt-fg);
   outline-offset: 2px;
 }
@@ -230,21 +311,12 @@
   padding: 7px 9px;
   background: var(--litt-line);
 }
-.instrument .line button + button {
-  margin-left: 3px;
-}
 .instrument .line small {
-  margin-top: 5px;
-  font-family: var(--litt-font-sans);
+  margin-top: 3px;
+  font: 12px/1.4 var(--litt-font-sans);
 }
-.instrument .line button[aria-pressed] {
-  margin-top: 6px;
-  padding: 3px 7px;
-  color: var(--litt-fg-muted);
-}
-.instrument .line button[aria-pressed="true"] {
-  background: var(--litt-line-strong);
-  color: var(--litt-fg);
+.instrument .line + .line {
+  margin-top: 14px;
 }
 .instrument input.hex {
   width: 92px;
@@ -402,18 +474,13 @@
     margin-left: 2px;
     padding-inline: 10px;
   }
-  .instrument .pieces,
-  .instrument .looks {
-    gap: 10px 7px;
-  }
-  .instrument .pieces button,
-  .instrument .looks button {
-    font-size: 11px;
-    letter-spacing: -0.025em;
-  }
   .instrument .signature {
     left: 16px;
     top: 14px;
+  }
+  .instrument .corner {
+    top: 10px;
+    right: 8px;
   }
 }
 @media (min-width: 371px) and (max-width: 425px) {
@@ -438,9 +505,6 @@
   .rail .Pieces span:nth-child(2) {
     display: none;
   }
-  .instrument .pieces button {
-    font-size: 10px;
-  }
 }
 
 .instrument .card[data-panel="Tune"] {
@@ -464,26 +528,40 @@
   line-height: 1.4;
   border-radius: var(--corner);
 }
+.instrument .knob {
+  cursor: ns-resize;
+  touch-action: none;
+}
 .instrument .knob svg {
   width: min(46px, 100%);
   margin-bottom: -5px;
 }
+/* A number says little until it changes: it takes the name's place while the dial turns. */
+.instrument .knob .caption {
+  display: grid;
+  justify-items: center;
+}
+.instrument .knob .caption > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--litt-dur-instant);
+}
 .instrument .knob output {
-  font-size: 11px;
+  color: var(--litt-fg);
+}
+.instrument .knob:not([data-held], :has(:focus-visible)) output,
+.instrument .knob:is([data-held], :has(:focus-visible)) .caption > span {
+  opacity: 0;
 }
 .instrument .knob input[type="range"] {
   position: absolute;
   inset: 0;
   height: 100%;
   opacity: 0;
-  cursor: ns-resize;
+  pointer-events: none;
 }
 .instrument .knob:has(:focus-visible) {
   outline: 2px solid var(--litt-fg);
   outline-offset: 1px;
-}
-.instrument .knob:has(:active) output {
-  color: var(--litt-fg);
 }
 .instrument [data-panel="Tune"] .toggle {
   justify-content: center;
@@ -498,5 +576,32 @@
 }
 @media (max-width: 355px) {
   .instrument .card[data-panel="Tune"] { padding-inline: 4px; }
-  .instrument .knob, .instrument .knob output { font-size: 10px; }
+  .instrument .knob { font-size: 10px; }
+}
+/* A phone on its side has no height to spare: pictures only, looks beside the pieces. */
+@media (max-height: 480px) {
+  .instrument {
+    --inset: max(12px, env(safe-area-inset-bottom));
+  }
+  .instrument .card[data-panel="Pieces"] {
+    flex-direction: row;
+    padding-block: 6px;
+    bottom: calc(var(--inset) + 58px);
+  }
+  .instrument .pieces button {
+    width: 60px;
+  }
+  .instrument .looks {
+    flex: none;
+    max-width: 45%;
+    justify-content: flex-start;
+    border-left: 1px solid var(--litt-line-strong);
+  }
+  .instrument .looks .thumb {
+    width: 60px;
+  }
+  .instrument [role="radio"] > span + span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
 }

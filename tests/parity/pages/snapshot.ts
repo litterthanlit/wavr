@@ -187,7 +187,6 @@ window.__wavrSnapshotReady = new Promise<void>((resolve, reject) => {
         engine.setPointerActive(false);
         engine.settlePointer();
         engine.advancePointer(10);
-        engine.updateTrail({ ...state, trailEnabled: false });
         if (options.mouse) {
           engine.setMouse(options.mouse[0], options.mouse[1]);
           engine.settlePointer();
@@ -201,7 +200,6 @@ window.__wavrSnapshotReady = new Promise<void>((resolve, reject) => {
             const t = i / frames;
             engine.setMouse(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t);
             engine.advancePointer(1 / 60);
-            engine.updateTrail(state);
           }
         }
         if (options.ripple) {

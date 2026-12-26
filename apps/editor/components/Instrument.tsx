@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PIECES, LOOKS } from "@wavr/core/presets";
+import { PIECES, pieceOf } from "@wavr/core/presets";
 import {
   Colors,
   Dials,
@@ -14,6 +14,7 @@ import {
   type Model,
 } from "./InstrumentControls";
 import { cssColor } from "../lib/css-color";
+import { randomScene } from "../lib/random-scene";
 
 const paths = {
   Undo: "M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2",
@@ -23,8 +24,10 @@ const paths = {
   Randomize:
     "M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-3-3 3 3-3 3",
   Pieces: "m6 9 6 6 6-6",
-  Tune: "M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4",
-  Finish: "M4 8h16M4 16h16M9 5v6m6 2v6",
+  Tune: "M4 8h16M4 16h16M9 5v6m6 2v6",
+  Finish: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18v18m0-14h7m-7 5h9m-9 5h7",
+  Enter: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+  Leave: "M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5",
 };
 function icon(name: keyof typeof paths) {
   return (
@@ -51,6 +54,7 @@ type Props = Model & {
   undo?: () => void;
   redo?: () => void;
   exportPanel?: ReactNode;
+  fullScreen?: { on: boolean; toggle: () => void };
   apply?: () => Promise<void>;
 };
 export default function Instrument(props: Props) {
@@ -64,16 +68,25 @@ export default function Instrument(props: Props) {
     redo,
     apply,
     exportPanel,
+    fullScreen,
   } = props;
   const [panel, open] = useState<Panel | null>(null);
   const [status, setStatus] = useState("Apply");
   const root = useRef<HTMLDivElement>(null),
-    card = useRef<HTMLDivElement>(null);
+    card = useRef<HTMLDivElement>(null),
+    keyboard = useRef(false);
   const look = selection(s),
-    piece = PIECES.find((p) => p.looks.includes(look))!;
+    piece = pieceOf(look);
   function random() {
-    const choices = LOOKS.filter((l) => l !== look);
-    load(choices[Math.floor(Math.random() * choices.length)]);
+    load(randomScene(look));
+  }
+  function step(by: 1 | -1) {
+    const next = PIECES.indexOf(piece) + by;
+    load(PIECES[(next + PIECES.length) % PIECES.length].looks[0]);
+  }
+  function leave() {
+    root.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+    open(null);
   }
   async function save() {
     if (!apply || status === "Applying…") return;
@@ -105,22 +118,21 @@ export default function Instrument(props: Props) {
         ) + "px";
     }
     align();
-    pop.focus({ preventScroll: true });
+    // A pick aligns the card again, and must not take the focus off its tile.
+    if (!pop.contains((pop.getRootNode() as Document).activeElement)) pop.focus({ preventScroll: true });
     window.addEventListener("resize", align);
     return () => window.removeEventListener("resize", align);
   }, [panel, look.id]);
   useEffect(() => {
     function outside(e: Event) {
+      if (e.type === "pointerdown") keyboard.current = false;
       if (root.current && !e.composedPath().includes(root.current)) open(null);
     }
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || e.altKey || e.repeat) return;
       const target = e.composedPath()[0] as HTMLElement;
       if (e.key === "Escape" && panel) {
-        root.current
-          ?.querySelector<HTMLElement>('[aria-expanded="true"]')
-          ?.focus();
-        open(null);
+        leave();
         return;
       }
       if (
@@ -139,10 +151,16 @@ export default function Instrument(props: Props) {
         return;
       }
       if (k === "r") random();
+      // On a host page the arrows belong to the page.
+      else if (!apply && target === document.body && (k === "arrowleft" || k === "arrowright"))
+        step(k === "arrowleft" ? -1 : 1);
       else if (k === "e") {
         if (apply) void save();
         else open("Export");
-      } else if (k === " " && target.tagName !== "BUTTON") {
+      } else if (k === "f" && fullScreen) fullScreen.toggle();
+      else if (k === "tab") keyboard.current = true;
+      else if (k === " " && (target.tagName !== "BUTTON" || !keyboard.current)) {
+        // A button that was clicked keeps focus. Space there means Pause, not the same click again.
         e.preventDefault();
         play();
       }
@@ -183,6 +201,19 @@ export default function Instrument(props: Props) {
           {icon("Redo")}
         </button>
       </div>
+      {fullScreen && (
+        <button
+          className="corner"
+          aria-label={fullScreen.on ? "Leave full screen" : "Full screen"}
+          title={(fullScreen.on ? "Leave full screen" : "Full screen") + " (F)"}
+          onClick={fullScreen.toggle}
+        >
+          {icon(fullScreen.on ? "Leave" : "Enter")}
+        </button>
+      )}
+      <p className="spoken" role="status">
+        {piece.name}, {look.label}
+      </p>
       <div className="rail litt-glass" role="group" aria-label="Instrument">
         {trigger(
           "Pieces",
@@ -192,7 +223,7 @@ export default function Instrument(props: Props) {
               style={{ backgroundImage: "url(" + thumbnail(look.id) + ")" }}
             />
             <span>{piece.name}</span>
-            <span className="variant">/ &nbsp;{look.label}</span>
+            {look !== piece.looks[0] && <span className="variant">/ &nbsp;{look.label}</span>}
             {icon("Pieces")}
           </>,
         )}
@@ -237,7 +268,7 @@ export default function Instrument(props: Props) {
             {status}
           </button>
         ) : (
-          trigger("Export", "Export →")
+          trigger("Export", "Export")
         )}
       </div>
       {panel && (
@@ -250,13 +281,13 @@ export default function Instrument(props: Props) {
           data-panel={panel}
         >
           {panel === "Pieces" ? (
-            <Pieces {...props} />
+            <Pieces {...props} close={leave} />
           ) : panel === "Colors" ? (
             <Colors key={look.id} {...props} />
           ) : panel === "Export" ? (
             exportPanel
           ) : (
-            <Dials {...props} finish={panel === "Finish"} />
+            <Dials key={look.id} {...props} finish={panel === "Finish"} />
           )}
         </div>
       )}

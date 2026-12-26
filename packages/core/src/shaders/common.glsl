@@ -7,9 +7,10 @@ out vec4 fragColor;
 // [layer] = layer.glsl and the gradient functions, [post] = post.glsl.
 
 // [layer] [post] clock, resolution, palette
-uniform float u_time;
+uniform float u_time;           // seconds played, for the global effects
+uniform float u_layerTime;      // the layer's own time: the integral of its speed
 uniform vec2 u_resolution;
-uniform float u_speed;          // post: the last visible layer's, like the palette
+uniform float u_speed;          // already in u_layerTime; for Custom GLSL
 uniform float u_softness;
 uniform float u_fill;           // Corona coverage or Orb core intensity
 uniform float u_sonarEnabled;    // resonance: continuous waves and the inward click
@@ -29,9 +30,11 @@ uniform float u_hdrPeak;
 
 // [layer] gradient parameters and mouse
 uniform vec2 u_mouse;
-uniform vec2 u_mouseSmooth;     // smoothed pointer: uv, y up
+uniform vec2 u_mouseSmooth;     // the finger: the pointer, smoothed a little: uv, y up
 uniform vec2 u_mouseVelocity;   // its velocity, canvas heights per second (aspect-correct)
 uniform float u_mousePresence;  // 0..1, eased: 0 until the pointer has entered, and again after it leaves
+uniform vec2 u_mouseBody;       // the same for the body, which follows with weight (pointer.ts)
+uniform float u_mouseBodyPresence;
 uniform float u_mouseReact;
 uniform float u_complexity;
 uniform float u_scale;
@@ -88,8 +91,9 @@ uniform sampler2D u_sceneTexture;
 
 // [post] global effects
 uniform float u_grain;
+uniform float u_grainFrame;     // which frame of the film this is
 uniform float u_vignette;
-uniform int u_toneMapMode; // 0=none, 1=reinhard, 2=aces
+uniform int u_toneMapMode; // 2=aces, anything else none
 
 // [layer] Resonance sonar
 uniform vec2 u_rippleOrigin;
@@ -325,6 +329,14 @@ float framePeak() {
 // curve, which goes on past 1 the way an extended-range canvas reads it.
 float displayPeak() {
   return u_hdrPeak > 1.0 ? linearToSrgb(vec3(u_hdrPeak)).r : 1.0;
+}
+
+// Identity up to `knee`, then eases toward 1.0 with the same slope at the join
+// (C2: tanh has no curvature at 0). Values far above the knee are capped so
+// tanh never sees an argument large enough to overflow on a driver.
+vec3 highlightShoulder(vec3 c, float knee) {
+  vec3 over = max(c - knee, 0.0) / (1.0 - knee);
+  return min(c, vec3(knee)) + (1.0 - knee) * tanh(min(over, vec3(10.0)));
 }
 
 // The stops as light: position `x` in stops (0 = the first stop, count - 1 =

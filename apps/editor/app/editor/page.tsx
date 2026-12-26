@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { resolveConfig, type GradientEngine } from "@wavr/core";
-import { findLook } from "@wavr/core/presets";
+import { findLook, pieceOf } from "@wavr/core/presets";
 import Link from "next/link";
 import Canvas from "@/components/Canvas";
 import Instrument from "@/components/Instrument";
@@ -10,19 +10,29 @@ import ExportCard from "@/components/ExportCard";
 import { useGradientStore, canUndo, canRedo, clearHistory } from "@/lib/store";
 import { applyHashToStore, initializeUrlSync } from "@/lib/url-sync";
 import { openPresetFromSearch } from "@/lib/preset-entry";
+import { useRest } from "@/lib/useRest";
 import "./instrument.css";
 
 export default function EditorPage() {
   const state = useGradientStore();
-
+  const stage = useRef<HTMLElement>(null);
+  const { resting, immersed, toggleImmersed } = useRest(stage, state.playing);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const engine = useRef<GradientEngine | null>(null);
+  const [still, setStill] = useState(false);
+  const unavailable = useCallback(() => setStill(true), []);
+  const look = findLook(state.gradientType, state.colors, state.lookId);
+  const piece = pieceOf(look);
   const ready = useCallback((el: HTMLCanvasElement) => {
     canvas.current = el;
   }, []);
   const initialized = useCallback((eng: GradientEngine) => {
     engine.current = eng;
   }, []);
+  useEffect(() => {
+    // The piece lets go of a hand that has stopped, and answers it again at the next move.
+    if (resting) engine.current?.setPointerActive(false);
+  }, [resting]);
   useEffect(() => {
     let alive = true;
     const { search, hash } = location;
@@ -40,41 +50,48 @@ export default function EditorPage() {
   }, []);
   return (
     <main
+      ref={stage}
       data-theme="dark"
-      className="h-dvh w-full overflow-hidden bg-litt-canvas"
+      data-resting={resting || undefined}
+      className="h-dvh w-full overflow-hidden bg-litt-canvas [&_canvas]:touch-pinch-zoom"
     >
-      <Canvas onCanvasReady={ready} onEngineReady={initialized} />
-      <Instrument
-        brand={<Link href="/">Wavr</Link>}
-        state={state}
-        playing={state.playing}
-        play={() => useGradientStore.setState({ playing: !state.playing })}
-        undo={canUndo() ? state.undo : undefined}
-        redo={canRedo() ? state.redo : undefined}
-        thumbnail={(id) => "/presets/" + id + ".webp"}
-        change={(patch, continuous) => {
-          const lookId = findLook(
-            state.gradientType,
-            state.colors,
-            state.lookId,
-          ).id;
-          (continuous ? state.set : state.setDiscrete)({ ...patch, lookId });
-        }}
-        commit={state.commitSet}
-        load={({ id, config }) =>
-          state.loadPreset({
-            ...resolveConfig(config),
-            lookId: id,
-            playing: state.playing,
-            activeLayerIndex: 0,
-          })
-        }
-        exportPanel={
-          <ExportCard
-            source={() => ({ canvas: canvas.current, engine: engine.current })}
-          />
-        }
+      <h1 className="sr-only">Wavr</h1>
+      <Canvas
+        alt={`${piece.name}, ${look.label}. ${piece.alt}`}
+        poster={`/presets/${look.id}.webp`}
+        onUnavailable={unavailable}
+        onCanvasReady={ready}
+        onEngineReady={initialized}
       />
+      {!still && (
+        <Instrument
+          brand={<Link href="/">Wavr</Link>}
+          state={state}
+          playing={state.playing}
+          play={() => useGradientStore.setState({ playing: !state.playing })}
+          fullScreen={{ on: immersed, toggle: toggleImmersed }}
+          undo={canUndo() ? state.undo : undefined}
+          redo={canRedo() ? state.redo : undefined}
+          thumbnail={(id) => "/presets/" + id + ".webp"}
+          change={(patch, continuous) =>
+            (continuous ? state.set : state.setDiscrete)({ ...patch, lookId: look.id })
+          }
+          commit={state.commitSet}
+          load={({ id, config }) =>
+            state.loadPreset({
+              ...resolveConfig(config),
+              lookId: id,
+              playing: state.playing,
+              activeLayerIndex: 0,
+            })
+          }
+          exportPanel={
+            <ExportCard
+              source={() => ({ canvas: canvas.current, engine: engine.current })}
+            />
+          }
+        />
+      )}
     </main>
   );
 }

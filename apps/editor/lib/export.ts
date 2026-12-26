@@ -1,12 +1,9 @@
 import { fitSize, type CaptureOptions } from "@wavr/core";
-export function generateEmbedCode(
-  stateHash: string,
-  width = 800,
-  height = 600,
-): string {
+/** `title` is what a screen reader says the frame holds. */
+export function generateEmbedCode(stateHash: string, title: string): string {
   const baseUrl =
     typeof window !== "undefined" ? window.location.origin : "https://wavr.app";
-  return `<iframe src="${baseUrl}/embed#${stateHash}" width="${width}" height="${height}" frameborder="0" style="border:0;" allow="autoplay"></iframe>`;
+  return `<iframe src="${baseUrl}/embed#${stateHash}" title="${title}" width="800" height="600" style="border:0;max-width:100%"></iframe>`;
 }
 
 export interface FrameSource {
@@ -113,32 +110,43 @@ export function exportPNG({
   });
 }
 
-// Render a separate stream so changing scale never resizes the live canvas.
-export async function exportWebM(
+/**
+ * In order of how they treat a slow, dark gradient. Left to choose, Chromium
+ * takes VP8, which turns a wall of light into 16 px blocks at any bitrate.
+ */
+const VIDEO_TYPES = ["video/webm;codecs=vp9", "video/mp4;codecs=avc1.640033", "video/mp4", "video/webm"];
+const VIDEO_BITS_PER_SECOND = 20_000_000;
+/** The recording runs in real time, so a larger picture would cost frames. */
+const VIDEO_MAX_SIDE = 1920;
+
+/** Saves five seconds from this moment on, drawn by an engine of its own so the live canvas keeps its size. */
+export async function exportVideo(
   canvas: HTMLCanvasElement,
   engine: import("@wavr/core").GradientEngine,
-  scale: number,
+  name: string,
 ) {
-  const { GradientEngine } = await import("@wavr/core");
+  const mimeType = VIDEO_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+  if (!mimeType) throw Error("This browser records no video");
+  const { GradientEngine, playClock } = await import("@wavr/core");
   const { useGradientStore } = await import("./store");
   const state = { ...useGradientStore.getState(), playing: true };
   const target = document.createElement("canvas");
-  const size = pngExportSize(canvas, scale, engine.getMaxCaptureSize());
+  const size = pngExportSize(canvas, 1, VIDEO_MAX_SIDE);
   const renderer = new GradientEngine(target);
   let stream: MediaStream | undefined;
   let frame = 0;
   try {
     renderer.setMaxPixelRatio(1);
     renderer.resize(size.width, size.height);
-    const startTime = engine.getElapsedTime();
-    renderer.setElapsedTime(startTime);
+    const clock = engine.getMotionClock();
+    renderer.setMotionClock(clock);
     const deadline = performance.now() + 15000;
     while (!renderer.render(state)) {
       if (performance.now() > deadline) throw Error("Shader not ready");
       await new Promise(requestAnimationFrame);
     }
     stream = target.captureStream(30);
-    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: VIDEO_BITS_PER_SECOND });
     const chunks: Blob[] = [];
     await new Promise<void>((resolve, reject) => {
       recorder.ondataavailable = (e) => {
@@ -149,13 +157,16 @@ export async function exportWebM(
         chunks.length ? resolve() : reject(Error("Empty recording"));
       recorder.start();
       const start = performance.now();
+      let last = start;
       function draw(now: number) {
         try {
           if (now - start >= 5000) {
             recorder.stop();
             return;
           }
-          renderer.setElapsedTime(startTime + (now - start) / 1000);
+          playClock(clock, Math.max(0, now - last) / 1000, state.layers);
+          last = now;
+          renderer.setMotionClock(clock);
           renderer.render(state);
           frame = requestAnimationFrame(draw);
         } catch (error) {
@@ -164,10 +175,8 @@ export async function exportWebM(
       }
       frame = requestAnimationFrame(draw);
     });
-    downloadBlob(
-      new Blob(chunks, { type: "video/webm" }),
-      "wavr-gradient.webm",
-    );
+    const container = mimeType.split(";")[0];
+    downloadBlob(new Blob(chunks, { type: container }), name + "." + container.split("/")[1]);
   } finally {
     cancelAnimationFrame(frame);
     stream?.getTracks().forEach((t) => t.stop());

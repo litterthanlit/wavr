@@ -3,14 +3,14 @@ import { colorRole, complexitySlider, shaderControls } from "./shader-controls";
 
 describe("shader controls", () => {
   it("explains the same parameters in the language of each scene", () => {
-    expect(shaderControls("aperture", true).map(c => c.label))
+    expect(shaderControls("aperture").map(c => c.label))
       .toEqual(["Speed", "Scale", "Opening width", "Haze", "Light spread"]);
-    expect(shaderControls("chamber", true).map(c => c.label))
+    expect(shaderControls("chamber").map(c => c.label))
       .toEqual(["Speed", "Scale", "Fold density", "Turbulence", "Softness"]);
   });
 
   it("separates the wall’s glass blur from the spread of the lights behind it", () => {
-    expect(shaderControls("lightWall", true).slice(-2)).toEqual([
+    expect(shaderControls("lightWall").slice(-2)).toEqual([
       { key: "softness", label: "Light spread" },
       { key: "focus", label: "Glass blur" },
     ]);
@@ -21,16 +21,9 @@ describe("shader controls", () => {
     expect([0, 1].map(i => colorRole("aperture", i, 2))).toEqual(["Wall", "Light"]);
   });
 
-  it("hides only the sonar frequency when the clouds are quiet", () => {
-    const on = shaderControls("resonance", true);
-    expect(on).toContainEqual({ key: "complexity", label: "Wave frequency" });
-    expect(shaderControls("resonance", false)).toEqual(on.filter(c => c.key !== "complexity"));
-    expect(shaderControls("pulse", false)).toEqual(shaderControls("pulse", true));
-  });
-
   it("keeps image controls separate and includes Corona's focus and fill", () => {
-    expect(shaderControls("image", true)).toEqual([]);
-    expect(shaderControls("corona", false).map(c => c.key))
+    expect(shaderControls("image")).toEqual([]);
+    expect(shaderControls("corona").map(c => c.key))
       .toEqual(["speed", "scale", "complexity", "distortion", "focus", "fill"]);
   });
 

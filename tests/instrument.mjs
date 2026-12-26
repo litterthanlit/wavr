@@ -6,6 +6,7 @@ const origin = process.argv[2] ?? "http://localhost:3000";
 const dir = process.env.WAVR_SHOTS ?? "test-results/instrument";
 mkdirSync(dir, { recursive: true });
 const b = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 try {
@@ -96,20 +97,33 @@ try {
     assert.equal(await selected(), after);
     await click("Pieces");
     await p.locator('.pieces [data-preset="aperture"]').click();
-    assert.equal(await p.locator(".looks button").count(), 6);
-    await p.locator(".looks [data-preset=emberCove]").click();
+    assert.equal(await p.locator(".looks button").count(), 4);
+    await p.waitForTimeout(700);
+    // The row of tiles is one Tab stop: arrows move and pick.
+    await key("ArrowRight");
+    await key("ArrowLeft");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.preset),
+      "aperture",
+    );
+    const beforeDusk = await p.evaluate(() => location.hash);
+    const picture = await p.locator(".card").boundingBox();
+    assert.ok(picture.height < height * 0.25, "the picker leaves the piece in view");
+    await p.locator(".looks [data-preset=duskAperture]").click();
     await p.mouse.click(90, 115);
     assert.equal(await p.locator(".card").count(), 0);
-    await p.waitForFunction(() => location.hash.startsWith("#s2."));
-    await p.waitForTimeout(700);
+    await p.waitForFunction(
+      (old) => location.hash.startsWith("#s2.") && location.hash !== old,
+      beforeDusk,
+    );
     await p.reload();
     // The server renders the opening piece before hydration decodes the URL.
     await p
-      .locator('.rail .Pieces[aria-description="Aperture / Ember"]')
+      .locator('.rail .Pieces[aria-description="Aperture / Dusk"]')
       .waitFor();
     await click("Pieces");
     await p
-      .locator(".looks [data-preset=emberCove][aria-pressed=true]")
+      .locator(".looks [data-preset=duskAperture][aria-checked=true]")
       .waitFor();
     console.log(width, "passed");
   }
