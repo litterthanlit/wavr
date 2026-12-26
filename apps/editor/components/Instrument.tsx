@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { PIECES, pieceOf } from "@wavr/core/presets";
 import {
@@ -49,6 +50,8 @@ function icon(name: keyof typeof paths) {
 type Panel = "Pieces" | "Colors" | "Tune" | "Finish" | "Export";
 type Props = Model & {
   brand?: ReactNode;
+  /** What the piece is drawn in. A press on it leaves a panel open while the two don't overlap. */
+  art?: RefObject<HTMLElement | null>;
   playing: boolean;
   play: () => void;
   undo?: () => void;
@@ -126,7 +129,13 @@ export default function Instrument(props: Props) {
   useEffect(() => {
     function outside(e: Event) {
       if (e.type === "pointerdown") keyboard.current = false;
-      if (root.current && !e.composedPath().includes(root.current)) open(null);
+      const path = e.composedPath();
+      if (!root.current || path.includes(root.current)) return;
+      const art = props.art?.current;
+      const clear =
+        art && card.current && art.getBoundingClientRect().bottom <= card.current.getBoundingClientRect().top;
+      if (clear && path.includes(art)) return;
+      open(null);
     }
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || e.altKey || e.repeat) return;

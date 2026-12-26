@@ -19,7 +19,11 @@ try {
   });
   const click = (name) =>
       p.locator('.rail [aria-label="' + name + '"]').click(),
-    key = (k) => p.keyboard.press(k);
+    key = (k) => p.keyboard.press(k),
+    settled = () =>
+      p.locator(".art").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished))),
+    drawn = () =>
+      p.locator(".art canvas").first().evaluate((c) => [c.width, c.height]);
   for (let [width, height] of [
     [1440, 900],
     [390, 844],
@@ -32,6 +36,11 @@ try {
       if (name != "Rest") {
         await click(name);
         await p.locator('[data-panel="' + name + '"]').waitFor();
+        await settled();
+        const art = await p.locator(".art").boundingBox();
+        const card = await p.locator(".card").boundingBox();
+        assert.ok(art.y + art.height <= card.y, name + " covers the piece");
+        assert.deepEqual(await drawn(), [width, height], "the piece is scaled, not redrawn");
       }
       assert.equal(
         await p.locator("[role=dialog]").count(),
@@ -81,6 +90,9 @@ try {
     assert.ok(
       (await p.locator('[data-panel="Tune"]').boundingBox()).height < 115,
     );
+    // The light can be touched while its dials are open.
+    await p.mouse.click(width / 2, 200);
+    assert.equal(await p.locator(".card").count(), 1);
     await click("Colors");
     await drag(".stop", 150);
     await key("Escape");
@@ -110,8 +122,11 @@ try {
     const picture = await p.locator(".card").boundingBox();
     assert.ok(picture.height < height * 0.25, "the picker leaves the piece in view");
     await p.locator(".looks [data-preset=duskAperture]").click();
-    await p.mouse.click(90, 115);
+    await settled();
+    await p.mouse.click(4, height / 2);
     assert.equal(await p.locator(".card").count(), 0);
+    await settled();
+    assert.equal((await p.locator(".art").boundingBox()).height, height);
     await p.waitForFunction(
       (old) => location.hash.startsWith("#s2.") && location.hash !== old,
       beforeDusk,

@@ -12,10 +12,12 @@ import { applyHashToStore, initializeUrlSync } from "@/lib/url-sync";
 import { openPresetFromSearch } from "@/lib/preset-entry";
 import { useRest } from "@/lib/useRest";
 import "./instrument.css";
+import "./tray.css";
 
 export default function EditorPage() {
   const state = useGradientStore();
   const stage = useRef<HTMLElement>(null);
+  const art = useRef<HTMLDivElement>(null);
   const { resting, immersed, toggleImmersed } = useRest(stage, state.playing);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const engine = useRef<GradientEngine | null>(null);
@@ -56,17 +58,20 @@ export default function EditorPage() {
       className="h-dvh w-full overflow-hidden bg-litt-canvas [&_canvas]:touch-pinch-zoom"
     >
       <h1 className="sr-only">Wavr</h1>
-      <Canvas
-        alt={`${piece.name}, ${look.label}. ${piece.alt}`}
-        poster={`/presets/${look.id}.webp`}
-        onUnavailable={unavailable}
-        onCanvasReady={ready}
-        onEngineReady={initialized}
-      />
+      <div ref={art} className="art h-full">
+        <Canvas
+          alt={`${piece.name}, ${look.label}. ${piece.alt}`}
+          poster={`/presets/${look.id}.webp`}
+          onUnavailable={unavailable}
+          onCanvasReady={ready}
+          onEngineReady={initialized}
+        />
+      </div>
       {!still && (
         <Instrument
           brand={<Link href="/">Wavr</Link>}
           state={state}
+          art={art}
           playing={state.playing}
           play={() => useGradientStore.setState({ playing: !state.playing })}
           fullScreen={{ on: immersed, toggle: toggleImmersed }}
