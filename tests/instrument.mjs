@@ -95,6 +95,20 @@ try {
     assert.equal(await p.locator(".card").count(), 1);
     await click("Colors");
     await drag(".stop", 150);
+    const hex = () => p.locator(".hex").inputValue();
+    const field = await p.locator(".field").boundingBox();
+    const unpicked = await hex();
+    await p.mouse.move(field.x + field.width / 2, field.y + field.height / 2);
+    await p.mouse.down();
+    // Past the corner is the corner: the full hue.
+    await p.mouse.move(field.x + field.width + 40, field.y - 40, { steps: 4 });
+    await p.mouse.up();
+    assert.match(await hex(), /^#(?=.*FF)(?=.*00)/);
+    await key("Control+z");
+    assert.equal(await hex(), unpicked, "a drag in the field is one undo step");
+    await drag(".hue", 40);
+    await p.locator('[aria-label="Brightness"]').press("ArrowDown");
+    assert.equal(await p.locator("input[type=color]").count(), 0);
     await key("Escape");
     await key("Tab");
     assert.ok(await p.locator(".Tune:focus-visible").count());
