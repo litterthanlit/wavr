@@ -43,7 +43,7 @@ describe("percentile", () => {
 });
 
 describe("stepRenderScale", () => {
-  const config = createRenderScaleConfig({ targetFps: 45 }); // drop above 25.5 ms, raise below 20 ms
+  const config = createRenderScaleConfig({ targetFps: 45 }); // drop above 25.5 ms, raise below 23.3 ms
   const at = (level: number, over: Partial<ReturnType<typeof initialRenderScaleState>> = {}) => ({
     ...initialRenderScaleState(0, config),
     level,
@@ -52,7 +52,7 @@ describe("stepRenderScale", () => {
 
   it("derives its thresholds from the target frame rate", () => {
     expect(config.dropAboveMs).toBeCloseTo(25.56, 1);
-    expect(config.raiseBelowMs).toBeCloseTo(20, 1);
+    expect(config.raiseBelowMs).toBeCloseTo(23.33, 1);
     // A display refresh (16.7 ms) is inside the band that raises; two refreshes are over the line.
     expect(FRAME).toBeLessThan(config.raiseBelowMs);
     expect(FRAME * 2).toBeGreaterThan(config.dropAboveMs);
@@ -83,7 +83,7 @@ describe("stepRenderScale", () => {
   it("does nothing between the thresholds, and that does not count as calm", () => {
     const calm = stepRenderScale(at(2), 15, 10_000, config);
     expect(calm.calmSinceMs).toBe(10_000);
-    const middling = stepRenderScale(calm, 23, 11_000, config);
+    const middling = stepRenderScale(calm, 24.5, 11_000, config);
     expect(middling.level).toBe(2);
     expect(middling.calmSinceMs).toBeNull();
   });
@@ -103,7 +103,7 @@ describe("stepRenderScale", () => {
   it("restarts the calm period when a slower stretch interrupts it", () => {
     let state = at(2);
     state = stepRenderScale(state, 15, 10_000, config);
-    state = stepRenderScale(state, 22, 11_500, config); // between the thresholds
+    state = stepRenderScale(state, 24.5, 11_500, config); // between the thresholds
     state = stepRenderScale(state, 15, 12_000, config);
     expect(state.calmSinceMs).toBe(12_000);
     state = stepRenderScale(state, 15, 13_999, config);
@@ -252,29 +252,27 @@ describe("RenderScaleController", () => {
     }
   });
 
-  it("does not flip between two scales when only the lower one is affordable", () => {
+  it("tries the higher scale a few times when only the lower one is affordable, then leaves the picture alone", () => {
     const controller = new RenderScaleController({ targetFps: 45 });
     // Full resolution takes 30 ms a frame; anything lower, 15.
     const frameMs = (scale: number) => (scale >= 1 ? 30 : 15);
-    const tenMinutes = simulate(controller, 0, 600, frameMs);
+    const hour = simulate(controller, 0, 3600, frameMs);
+    const rises = hour.changes.filter((c) => c.scale === 1);
+    expect(rises).toHaveLength(controller.config.maxFailedRaises);
+    expect(hour.changes.at(-1)!.atMs).toBeLessThan(120_000);
+    expect(controller.scale).toBe(0.85);
 
-    const drops = tenMinutes.changes.filter((c) => c.scale < 1).length;
-    const rises = tenMinutes.changes.filter((c) => c.scale === 1).length;
-    // A rise is tried every so often (2, 4, 8, 16, 32 s, then once a minute), each failed try waiting longer.
-    expect(rises).toBeGreaterThanOrEqual(5);
-    expect(rises).toBeLessThanOrEqual(15);
-    expect(drops).toBeLessThanOrEqual(rises + 1);
+    // A resize or another piece is a different load: it may try again.
+    controller.reset(hour.endMs);
+    expect(simulate(controller, hour.endMs, 30, () => FRAME).changes.at(-1)!.scale).toBe(1);
+  });
 
-    const risesAt = tenMinutes.changes.filter((c) => c.scale === 1).map((c) => c.atMs);
-    const gaps = risesAt.slice(1).map((t, i) => t - risesAt[i]);
-    // The gaps never shrink and grow quickly at first, until they reach the cap (about a minute).
-    for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThanOrEqual(gaps[i - 1] * 0.95);
-    expect(gaps[3]).toBeGreaterThan(gaps[0] * 4);
-    expect(Math.max(...gaps)).toBeGreaterThanOrEqual(controller.config.maxRaiseAfterMs);
-
-    // Time spent over budget at full resolution stays a small share of the run.
-    const framesAtFull = tenMinutes.scales.filter((s) => s === 1).length;
-    expect(framesAtFull / tenMinutes.scales.length).toBeLessThan(0.1);
+  it("recovers from a stall on a display that refreshes exactly at the target rate", () => {
+    const controller = new RenderScaleController({ targetFps: 60 });
+    const stalled = simulate(controller, 0, 3, () => 50);
+    expect(controller.scale).toBeLessThan(1);
+    simulate(controller, stalled.endMs, 30, () => FRAME);
+    expect(controller.scale).toBe(1);
   });
 
   it("sits at a middle scale when that is the one that fits", () => {

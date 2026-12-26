@@ -130,13 +130,8 @@ export type WavrExportProfile = z.infer<typeof WavrExportProfile>;
 
 export const WavrSceneGlobals = z.object({
   colorSpace: ColorSpace,
-  brightness: z.number().min(0.1).max(2),
-  saturation: z.number().min(0).max(2),
   grain: z.number().min(0).max(1),
   vignette: z.number().min(0).max(1),
-  chromaticAberration: z.number().min(0).max(1),
-  hueShift: z.number().min(-180).max(180),
-  radialBlur: z.number().min(0).max(1),
   mouseReact: z.number().min(0).max(1),
   oklabEnabled: z.boolean(),
   toneMapMode: z.number().int().min(0).max(3),
@@ -181,6 +176,11 @@ function isRecord(x: unknown): x is Record<string, unknown> {
 export function parseSceneDocument(input: unknown): WavrSceneDocument {
   if (!isRecord(input)) return WavrSceneDocument.parse(input);
   const document: Record<string, unknown> = { ...input };
+  if (Array.isArray(input.postEffects)) {
+    document.postEffects = input.postEffects.filter(
+      (node) => !isRecord(node) || typeof node.type !== "string" || !RETIRED_GLOBALS.includes(node.type),
+    );
+  }
   if (isRecord(input.globals)) {
     const globals: Record<string, unknown> = { ...input.globals };
     for (const k of RETIRED_GLOBALS) delete globals[k];
@@ -231,13 +231,8 @@ function isGradientLayerNode(layer: WavrLayerNode): layer is GradientLayerNode {
 function globalsFromConfig(config: GradientConfigValue): WavrSceneGlobals {
   return {
     colorSpace: config.colorSpace,
-    brightness: config.brightness,
-    saturation: config.saturation,
     grain: config.grain,
     vignette: config.vignette,
-    chromaticAberration: config.chromaticAberration,
-    hueShift: config.hueShift,
-    radialBlur: config.radialBlur,
     mouseReact: config.mouseReact,
     oklabEnabled: config.oklabEnabled,
     toneMapMode: config.toneMapMode,

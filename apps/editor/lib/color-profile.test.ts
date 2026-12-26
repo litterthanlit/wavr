@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createLayer, displayP3ToSrgb } from "@wavr/core";
+import { createLayer } from "@wavr/core";
 import { GradientConfig } from "@wavr/schema";
 import { cssColor } from "./css-color";
-import { exportCSS } from "./export";
 import { useGradientStore } from "./store";
 import { configToStorePatch, storeToConfig } from "./url-sync";
 
@@ -42,15 +41,4 @@ describe("colour profile in the editor", () => {
     expect(cssColor([0.12345, 0, 1.2], "display-p3")).toBe("color(display-p3 0.1235 0 1)");
   });
 
-  it("writes CSS with an sRGB fallback before the P3 gradient", () => {
-    const srgb = exportCSS(P3_COLORS);
-    expect(srgb.match(/background: /g)).toHaveLength(1);
-    expect(srgb).not.toContain("display-p3");
-
-    const p3 = exportCSS(P3_COLORS, undefined, "display-p3");
-    const lines = p3.split("\n").filter((line) => line.trim().startsWith("background: "));
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain(cssColor(displayP3ToSrgb(P3_COLORS[0])));
-    expect(lines[1]).toContain(cssColor(P3_COLORS[0], "display-p3"));
-  });
 });

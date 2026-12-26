@@ -1,114 +1,77 @@
-"use client";
-
+import type { Viewport } from "next";
 import Link from "next/link";
-import { useId } from "react";
 import { buttonClassName } from "@/lib/litt-button-classes";
-import { Media } from "@/components/litt/media";
 import { LandingHero } from "@/components/LandingHero";
 import { LANDING_LOOKS } from "@/lib/landing-looks";
-import { presetThumbnail } from "@/lib/preset-thumbnail";
-import { useTheme } from "@/lib/useTheme";
 
-// The landing, in litt's terms: a glass header, a hero with the copy in
-// columns 1–5 and the product running live in 7–12, one row of looks that
-// open in the editor, and a footer under a hairline. One idea per section,
-// left-aligned, nothing above 18px. The hero's Open editor is the view's one
-// accent fill.
+// The landing is the piece the editor opens on, running over the whole view,
+// with the words in the quiet part of its wall. A screen without room beside
+// the opening (`over:` in globals.css) gives the piece the top and sets the
+// words under it, on black: text is never set over the light. The piece is the view's accent, so the button is a neutral
+// one, and nothing is above 18px.
 
 const REPO = "https://github.com/litterthanlit/wavr";
 
-const linkText =
-  "rounded-litt-control text-litt-fg-muted transition-colors duration-(--litt-dur-instant) ease-litt hover:text-litt-fg " +
+// litt's dark --litt-canvas (lib/litt/tokens.css), in either system theme.
+export const viewport: Viewport = { themeColor: "#0a0908", colorScheme: "dark" };
+
+const link =
+  "rounded-litt-control text-litt-fg-muted underline-offset-4 transition-colors duration-(--litt-dur-instant) ease-litt " +
+  "hover:text-litt-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-litt-focus " +
   "pointer-coarse:inline-flex pointer-coarse:h-litt-control-md pointer-coarse:items-center";
 
 export default function LandingPage() {
-  // Applies a theme chosen in the editor; without one the page follows the system.
-  useTheme();
-  const looksId = useId();
-
   return (
-    <div className="flex min-h-dvh flex-col bg-litt-canvas text-litt-fg">
-      {/* litt's Glass header (components.md) without a nav: the registry's Header brings its Menu, and with it Radix
-          and motion, for a nav this page doesn't have. The same classes, wordmark at left and actions at right. */}
-      <header className="litt-glass sticky top-[env(safe-area-inset-top,0px)] z-30 rounded-none">
-        <div className="mx-auto flex h-(--litt-header-h) max-w-litt-wide items-center gap-4 px-litt-gutter sm:gap-6">
-          <Link
-            href="/"
-            className="rounded-litt-control text-litt-body font-litt-title text-litt-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-litt-focus pointer-coarse:inline-flex pointer-coarse:h-litt-control-md pointer-coarse:items-center"
-          >
-            Wavr
+    <main
+      data-theme="dark"
+      className="relative flex min-h-dvh flex-col bg-litt-canvas text-litt-fg over:h-dvh over:min-h-[36rem] over:justify-end"
+    >
+      <div className="relative h-[56dvh] min-h-72 overflow-hidden mask-b-from-86% over:absolute over:inset-0 over:h-auto over:mask-none">
+        <LandingHero
+          preset="aperture"
+          poster="/landing/aperture.webp"
+          alt="Aperture: a tall opening of blue and lilac light, warm at its edges, in a slate wall"
+        />
+      </div>
+
+      <Link
+        href="/"
+        className="absolute top-[calc(var(--litt-gutter)/2+env(safe-area-inset-top,0px))] left-(--litt-gutter) flex h-litt-control-md items-center rounded-litt-control text-litt-body font-litt-title focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-litt-focus"
+      >
+        Wavr
+      </Link>
+
+      <div className="relative grid gap-8 px-(--litt-gutter) pt-6 pb-[calc(var(--litt-gutter)+env(safe-area-inset-bottom,0px))] over:pointer-events-none over:grid-cols-[minmax(0,min(27vw,24rem))_1fr] over:items-end over:pt-0 over:*:pointer-events-auto">
+        <div className="grid justify-items-start gap-8">
+          <div className="grid gap-2">
+            <h1 className="text-litt-display text-balance">Light that moves, made in your browser.</h1>
+            <p className="max-w-[48ch] text-litt-reading text-litt-fg-muted">
+              Shape a piece of light, set how it moves and how it answers your hand, then keep it as a picture, a video
+              or an embed.
+            </p>
+          </div>
+          <Link href="/editor" className={buttonClassName({ variant: "secondary", size: "lg" })}>
+            <span className="litt-trim">Open the editor</span>
           </Link>
-          <div className="ml-auto flex items-center gap-3">
-            <a href={REPO} className={buttonClassName({ variant: "ghost", size: "sm" }) + " pointer-coarse:h-litt-control-md"}>
-              <span className="litt-trim">GitHub</span>
-            </a>
-            <Link href="/editor" className={buttonClassName({ variant: "secondary", size: "sm" }) + " pointer-coarse:h-litt-control-md"}>
-              <span className="litt-trim">Open editor</span>
-            </Link>
-          </div>
         </div>
-      </header>
 
-      <main className="flex-1">
-        <section className="pt-litt-section">
-          <div className="mx-auto grid max-w-litt-wide grid-cols-1 gap-x-(--litt-grid-gap) gap-y-12 px-litt-gutter lg:grid-cols-12">
-            <div className="grid content-center justify-items-start gap-8 lg:col-span-5">
-              <div className="grid gap-1">
-                <h1 className="text-litt-display text-balance">Light that moves, made in your browser.</h1>
-                <p className="max-w-[65ch] text-litt-reading text-litt-fg-muted">
-                  Shape a gradient of light, set how it moves and how it answers the pointer, then take it with you as
-                  a video, an image or code.
-                </p>
-              </div>
-              <Link href="/editor" className={buttonClassName({ variant: "primary", size: "lg" })}>
-                <span className="litt-trim">Open editor</span>
+        <div className="grid gap-x-6 gap-y-2 text-litt-small over:justify-items-end">
+          <nav aria-label="Pieces to start with" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <span className="text-litt-fg-muted">Or start with</span>
+            {LANDING_LOOKS.map((look) => (
+              <Link key={look.id} href={`/editor?preset=${look.id}`} className={link}>
+                {look.name}
               </Link>
-            </div>
-            <div className="min-w-0 lg:col-span-6 lg:col-start-7">
-              <LandingHero
-                preset="aperture"
-                alt="Aperture: a tall opening of light in a dark wall, pale at its edges and cornflower blue at its core"
-                caption="Aperture, the look the editor opens on."
-              />
-            </div>
-          </div>
-        </section>
-
-        <section aria-labelledby={looksId} className="pt-litt-section pb-litt-section">
-          <div className="mx-auto grid max-w-litt-wide grid-cols-1 gap-x-(--litt-grid-gap) gap-y-6 px-litt-gutter lg:grid-cols-12">
-            <div className="grid content-start gap-1 lg:col-span-3">
-              <h2 id={looksId} className="text-litt-h2">
-                Looks
-              </h2>
-              <p className="text-litt-small text-litt-fg-muted">Each one opens in the editor, ready to change.</p>
-            </div>
-            <ul className="grid grid-cols-2 gap-x-(--litt-grid-gap) gap-y-6 sm:grid-cols-4 lg:col-span-9">
-              {LANDING_LOOKS.map((look) => (
-                <li key={look.id}>
-                  <Link
-                    href={`/editor?preset=${look.id}`}
-                    className="group grid gap-2 rounded-litt-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-litt-focus"
-                  >
-                    <Media src={presetThumbnail(look.id) ?? undefined} alt="" ratio="4/3" />
-                    <span className="text-litt-small font-litt-title text-litt-fg-muted transition-colors duration-(--litt-dur-instant) ease-litt group-hover:text-litt-fg">
-                      {look.name}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t border-litt-line">
-        <div className="mx-auto flex max-w-litt-wide flex-wrap items-center justify-between gap-x-6 gap-y-2 px-litt-gutter py-8 text-litt-small">
-          <p className="text-litt-fg-subtle">Wavr runs in your browser. Nothing is uploaded.</p>
-          <a href={REPO} className={linkText}>
-            Source on GitHub
-          </a>
+            ))}
+          </nav>
+          <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-litt-fg-subtle">
+            Nothing is uploaded.
+            <a href={REPO} className={link}>
+              Source on GitHub
+            </a>
+          </p>
         </div>
-      </footer>
-    </div>
+      </div>
+    </main>
   );
 }

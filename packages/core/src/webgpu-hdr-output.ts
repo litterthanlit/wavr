@@ -40,6 +40,8 @@ const CANVAS_FORMAT: GPUTextureFormat = "rgba16float";
 export class WebGPUHdrOutput implements HdrOutput {
   /** Called once if the GPU device is lost or presenting fails; the output is dead after it. */
   onLost: (() => void) | null = null;
+  /** Fires after the first submission and when the presented range changes. */
+  onRangeChange: ((extended: boolean) => void) | null = null;
   private tiles: [GPUTexture, GPUTexture] | null = null;
   private bindGroup: GPUBindGroup | null = null;
   private width = 0;
@@ -84,6 +86,7 @@ export class WebGPUHdrOutput implements HdrOutput {
         this.profile = profile;
         configureCanvas(this.context, this.device, profile);
       }
+      const changed = this.range < 0 || (this.range > 1) !== (range > 1);
       if (range !== this.range) {
         this.range = range;
         this.device.queue.writeBuffer(this.rangeBuffer, 0, new Float32Array([range, 0, 0, 0]));
@@ -102,6 +105,7 @@ export class WebGPUHdrOutput implements HdrOutput {
       pass.draw(3);
       pass.end();
       this.device.queue.submit([encoder.finish()]);
+      if (changed) this.onRangeChange?.(range > 1);
     } catch {
       this.fail();
     }
@@ -167,14 +171,22 @@ function configureCanvas(context: GPUCanvasContext, device: GPUDevice, profile: 
 export async function createWebGPUHdrOutput(
   canvas: HTMLCanvasElement,
   profile: ColorProfile = "srgb",
+  signal?: AbortSignal,
 ): Promise<WebGPUHdrOutput | null> {
   const gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined;
-  if (!gpu) return null;
+  if (!gpu || signal?.aborted) return null;
+  let device: GPUDevice | undefined;
+  let context: GPUCanvasContext | null = null;
   try {
     const adapter = await gpu.requestAdapter();
-    if (!adapter) return null;
-    const device = await adapter.requestDevice();
-    const context = canvas.getContext("webgpu");
+    if (!adapter || signal?.aborted) return null;
+    device = await adapter.requestDevice();
+    // A newer session may already own the same canvas.
+    if (signal?.aborted) {
+      device.destroy();
+      return null;
+    }
+    context = canvas.getContext("webgpu");
     if (!context) {
       device.destroy();
       return null;
@@ -195,6 +207,8 @@ export async function createWebGPUHdrOutput(
     const rangeBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     return new WebGPUHdrOutput(canvas, device, context, pipeline, rangeBuffer, profile);
   } catch {
+    context?.unconfigure();
+    device?.destroy();
     return null;
   }
 }

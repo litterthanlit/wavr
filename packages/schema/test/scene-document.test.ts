@@ -9,6 +9,21 @@ import {
 } from "../src";
 
 describe("WavrSceneDocument", () => {
+  it("removes retired settings without dropping active or plugin effects", () => {
+    const scene = sceneDocumentFromGradientConfig({ ...DEFAULT_CONFIG, realBloom: { enabled: true } });
+    const parsed = parseSceneDocument({
+      ...scene,
+      globals: { ...scene.globals, brightness: 1.2 },
+      postEffects: [
+        ...scene.postEffects,
+        { id: "old", type: "feedback", enabled: true, params: { decay: 0.6 } },
+        { id: "plugin", type: "plugin.fx", enabled: true, params: {} },
+      ],
+    });
+    expect(parsed.globals).toEqual(scene.globals);
+    expect(parsed.postEffects.map(node => node.type)).toEqual(["realBloom", "plugin.fx"]);
+  });
+
   it("presents a Display P3 scene on a P3 canvas, and reads it back", () => {
     const p3 = GradientConfig.parse({ ...DEFAULT_CONFIG, colorProfile: "display-p3" });
     const document = sceneDocumentFromGradientConfig(p3);
@@ -33,8 +48,8 @@ describe("WavrSceneDocument", () => {
   it("wraps the current GradientConfig in a canonical scene document", () => {
     const config = GradientConfig.parse({
       ...DEFAULT_CONFIG,
-      bloom: { enabled: true, intensity: 0.7 },
-      glow: { enabled: false, intensity: 0.2, radius: 0.04 },
+      realBloom: { enabled: true },
+      deband: { enabled: false, strength: 1 },
     });
 
     const document = sceneDocumentFromGradientConfig(config, {
@@ -63,7 +78,7 @@ describe("WavrSceneDocument", () => {
         gradient: config.layers[0],
       },
     });
-    expect(document.postEffects.map((effect) => effect.type)).toEqual(["bloom", "glow"]);
+    expect(document.postEffects.map((effect) => effect.type)).toEqual(["realBloom", "deband"]);
   });
 
   it("opens a saved document's retired gradient type as lightWall, with its colours", () => {
@@ -91,7 +106,6 @@ describe("WavrSceneDocument", () => {
           blendMode: "screen",
         },
       ],
-      trail: { enabled: true, length: 0.95, width: 0.08 },
       realBloom: { enabled: true },
     });
 

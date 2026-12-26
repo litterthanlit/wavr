@@ -50,7 +50,7 @@ export function applyTimeline(state: GradientState, timelineTime: number): Gradi
   };
 }
 
-export type Preview = { playing: boolean; reduced: boolean };
+export type Preview = { playing: boolean; reduced: boolean; spatial?: boolean };
 
 const CURSOR_INTERVAL_MS = 1000 / 15;
 
@@ -85,9 +85,7 @@ export function createFrameSource(read: () => GradientState) {
       state: {
         ...state,
         playing: mode.playing,
-        rippleEnabled: mode.playing && !mode.reduced,
-        rippleIntensity: Math.max(0.85, state.rippleIntensity),
-        parallaxEnabled: state.parallaxEnabled && !mode.reduced,
+        mouseReact: mode.reduced ? 0 : state.mouseReact,
       },
     };
   }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { galleryRooms } from "./gallery-rooms";
-import { SOUND_BASE_HZ, SOUND_ROOT_RATIOS, hueOf, passageGains, roomTone, startGallerySound } from "./gallery-sound";
+import { SOUND_BASE_HZ, SOUND_ROOT_RATIOS, hueOf, passageGains, resonancePulse, roomTone, startGallerySound } from "./gallery-sound";
 
 describe("gallery sound", () => {
   it("reads a colour's hue", () => {
@@ -106,6 +106,20 @@ describe("Web Audio lifecycle", () => {
     sound.stop();
     sound.stop();
     expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("follows the mist wave without starting an oscillator for other looks", () => {
+    const { sound, target, start } = setup();
+    sound.pulse(resonancePulse(0, 0));
+    expect(start).not.toHaveBeenCalled();
+    for (const t of [0, 2.5, 5]) expect(resonancePulse(t, 0.65)).toBeCloseTo(1);
+    expect(resonancePulse(1.25, 0.65)).toBeLessThan(0.001);
+    sound.pulse(1);
+    sound.pulse(0.3);
+    sound.pulse(0);
+    expect(start).toHaveBeenCalledOnce();
+    expect(target).toHaveBeenLastCalledWith(0, 0, 0.032);
+    sound.stop();
   });
 
   it("suspends and resumes, then closes after the fade", () => {

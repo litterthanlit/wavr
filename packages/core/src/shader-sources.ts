@@ -28,10 +28,10 @@ export const SHADER_PARTS: ShaderParts = {
   post: postSource,
 };
 
-/** Vertex shader of the layer program: fullscreen quad or displaced mesh. */
+/** Vertex shader of the layer program: fullscreen quad. */
 export const LAYER_VERTEX_SOURCE = vertexSource;
 
-/** Fullscreen-quad vertex shader of the post, trail and bloom programs. */
+/** Fullscreen-quad vertex shader of the post and bloom programs. */
 export const FULLSCREEN_VERTEX_SOURCE = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_position;

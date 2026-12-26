@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { GradientEngine, type EngineState } from "@wavr/core";
 import { Gallery, blendRooms, GALLERY_BLENDED_KEYS } from "./gallery";
 import { galleryRooms } from "./gallery-rooms";
+import { RoomCamera } from "./room-camera";
 import { useGradientStore } from "./store";
 import { createFakeGL } from "./test-utils/fake-webgl";
 
 const rooms = galleryRooms();
 const initial = useGradientStore.getState();
-const live = { ...initial, playing: true, rippleEnabled: true };
+const live = { ...initial, playing: true };
 const local = { ...live, layers: [...live.layers, ...live.layers], scene3DEnabled: true };
 
 function setup(edit = initial) {
@@ -19,15 +20,87 @@ function setup(edit = initial) {
     releaseOutgoing: vi.fn(),
   };
   const sample = (now: number, playing = true, reduced = false) =>
-    gallery.sample(now, { ...edit, rippleEnabled: !reduced && playing, playing }, reduced, engine);
+    gallery.sample(now, { ...edit, playing }, reduced, engine);
   return { gallery, engine, sample };
 }
 
 describe("Gallery in Play", () => {
+  it("freezes the outgoing camera view once before dissolving a custom edit", () => {
+    const { gallery, engine } = setup(local);
+    const camera = new RoomCamera();
+    const sample = (now: number) => gallery.sample(now, local, false, engine, camera);
+    sample(0);
+    camera.turn(0.7, 0);
+    const view = sample(0.1);
+    expect(view.roomYaw).toBeGreaterThan(0);
+    gallery.skip(1);
+    expect(sample(0.1).outgoingWeight).toBe(1);
+    expect(engine.freezeOutgoing).toHaveBeenCalledWith(view, rooms[0].state.colorProfile);
+    sample(0.2);
+    expect(engine.freezeOutgoing).toHaveBeenCalledOnce();
+  });
+
+  it("requests HDR for the programme without changing the original SDR edit", () => {
+    const edit = { ...local, hdrHeadroom: 0 };
+    const { gallery, sample } = setup(edit);
+    expect(gallery.wantsHdr()).toBe(true);
+    expect(sample(0).hdrHeadroom).toBe(0);
+    sample(24);
+    expect(sample(27).hdrHeadroom).toBe(rooms[0].state.hdrHeadroom);
+    gallery.stop();
+    expect(gallery.wantsHdr()).toBe(false);
+    expect(sample(31).hdrHeadroom).toBe(0);
+  });
+
+  it("keeps a brighter edit from overlighting the destination", () => {
+    const { sample } = setup({ ...local, hdrHeadroom: 3 });
+    sample(0);
+    sample(24);
+    expect(sample(29.99).hdrHeadroom).toBe(sample(30).hdrHeadroom);
+    const a = rooms[0].state;
+    const b = { ...rooms[1].state, hdrHeadroom: 2 };
+    expect(blendRooms(a, b, 0.5).hdrHeadroom).toBe((a.hdrHeadroom + 2) / 2);
+  });
+
+  it("lets visitors stay on an edit, browse or turn on the tour without restarting", () => {
+    const { gallery, sample, engine } = setup(local);
+    gallery.start(local, rooms, false);
+    sample(0);
+    expect(sample(90).layers).toBe(local.layers);
+    expect(gallery.snapshot().seconds).toBeUndefined();
+    expect(engine.isReady).not.toHaveBeenCalled();
+    expect(gallery.wantsHdr()).toBe(false);
+    gallery.skip(1);
+    sample(91);
+    expect(sample(93).layers).toBe(rooms[0].state.layers);
+    expect(sample(150).layers).toBe(rooms[0].state.layers);
+    gallery.toggleTour();
+    sample(151);
+    sample(175);
+    expect(gallery.snapshot().phase).toBe("blend");
+    gallery.toggleTour();
+    sample(176);
+    expect(sample(183).layers).toBe(rooms[1].state.layers);
+    expect(sample(240).layers).toBe(rooms[1].state.layers);
+  });
+
+  it("remembers a second navigation during a manual dissolve", () => {
+    const { gallery, sample } = setup();
+    gallery.skip(1);
+    sample(0);
+    gallery.skip(1);
+    sample(0.5);
+    expect(sample(2).layers).toBe(rooms[1].state.layers);
+    sample(2.1);
+    expect(sample(4).layers).toBe(rooms[2].state.layers);
+  });
+
   it("only mixes compatible single-layer rooms", () => {
     const skip = new Set<string>(["layers", "realBloomEnabled", ...GALLERY_BLENDED_KEYS]);
     const globals = (room: EngineState) => Object.entries(room).filter(([key]) => !skip.has(key));
-    expect(rooms.length).toBe(10);
+    expect(rooms.map(room => room.id)).toEqual([
+      "aperture", "resonance", "chamber", "plasmaOrb", "cove", "lightLeak", "halo", "iceVeil", "corona", "lightWall",
+    ]);
     for (const room of rooms) {
       expect(room.state.layers).toHaveLength(1);
       expect(room.state.colorProfile).toBe("display-p3");
@@ -42,13 +115,13 @@ describe("Gallery in Play", () => {
     const update = vi.fn();
     gallery.subscribe(update);
     expect(sample(0).layers).toBe(initial.layers);
-    expect(gallery.snapshot()).toMatchObject({ name: "Aperture", next: "Chamber", seconds: 24 });
+    expect(gallery.snapshot()).toMatchObject({ name: "Aperture", next: "Resonance", seconds: 24 });
     sample(0.5);
     expect(update).toHaveBeenCalledTimes(1);
     expect(sample(24).layers).toBe(initial.layers);
     expect(sample(27).layers[1].opacity).toBe(0.5);
     expect(sample(30).layers).toBe(rooms[1].state.layers);
-    expect(gallery.snapshot()).toMatchObject({ preset: "chamber", next: "Cove" });
+    expect(gallery.snapshot()).toMatchObject({ preset: "resonance", next: "Chamber" });
     expect(engine.freezeOutgoing).not.toHaveBeenCalled();
   });
 
@@ -62,7 +135,6 @@ describe("Gallery in Play", () => {
     expect(sample(40).outgoingWeight).toBe(1);
     expect(sample(43).outgoingWeight).toBe(0.5);
     const paused = sample(44, false);
-    expect(paused.rippleEnabled).toBe(false);
     expect(sample(46, false)).toBe(paused);
     gallery.resetClock();
     expect(sample(106).outgoingWeight).toBe(0.5);
@@ -85,7 +157,7 @@ describe("Gallery in Play", () => {
     expect(sample(29).layers).toBe(rooms[0].state.layers);
     gallery.skip(-1);
     sample(30);
-    expect(sample(32).layers[1].opacity).toBe(0.5);
+    expect(sample(30.8).layers[1].opacity).toBeCloseTo(0.5);
     expect(sample(34).layers).toBe(rooms.at(-1)!.state.layers);
   });
 
@@ -106,7 +178,7 @@ describe("Gallery in Play", () => {
     engine.isReady.mockImplementation(() => { throw new Error("compile"); });
     expect(sample(1).layers).toBe(rooms[0].state.layers);
     expect(gallery.snapshot().phase).toBe("error");
-    const loading = gallery.toggle(initial);
+    const loading = gallery.open(initial);
     gallery.stop();
     await loading;
     expect(gallery.snapshot().phase).toBe("off");
@@ -121,6 +193,9 @@ describe("Gallery in Play", () => {
       expect(engine.freezeOutgoing(local)).toBe(true);
       expect(draws).toHaveLength(count);
       engine.render({ ...rooms[0].state, outgoingWeight: 0.5 });
+      expect(draws.at(-1)?.uniforms.u_outgoingWeight).toBe(0.5);
+      // A second snapshot holds the mix on screen, first piece included.
+      expect(engine.refreezeOutgoing({ ...rooms[0].state, outgoingWeight: 0.5 })).toBe(true);
       expect(draws.at(-1)?.uniforms.u_outgoingWeight).toBe(0.5);
       engine.releaseOutgoing();
       engine.render(live);
@@ -144,8 +219,8 @@ it("tracks the local dissolve, skip and return to Play on the visual clock", () 
   expect(passage).toHaveBeenLastCalledWith(rooms[0], undefined, 0);
   gallery.skip(1);
   sample(31);
-  sample(33);
-  expect(passage).toHaveBeenLastCalledWith(rooms[0], rooms[1], 0.5);
+  sample(31.8);
+  expect(passage).toHaveBeenLastCalledWith(rooms[0], rooms[1], expect.closeTo(0.5));
   gallery.stop();
   sample(34);
   expect(passage).toHaveBeenLastCalledWith(undefined, undefined, 0);

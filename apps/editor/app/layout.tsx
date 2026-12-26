@@ -3,19 +3,18 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
+const title = "Wavr: light that moves, made in your browser";
+const description =
+  "Shape a piece of moving light in your browser and keep it as a picture, a video or an embed. Animated gradient backgrounds, drawn live with WebGL.";
+
+// The picture a shared link shows is app/opengraph-image.jpg.
 export const metadata: Metadata = {
-  title: "Wavr — Animated Gradient Editor",
-  description: "Create and export animated gradient backgrounds with WebGL",
-  openGraph: {
-    title: "Wavr — Animated Gradient Editor",
-    description: "Create and export animated gradient backgrounds with WebGL",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Wavr — Animated Gradient Editor",
-    description: "Create and export animated gradient backgrounds with WebGL",
-  },
+  // Without one, Next takes the deployment's own address on Vercel.
+  metadataBase: process.env.NEXT_PUBLIC_BASE_URL ? new URL(process.env.NEXT_PUBLIC_BASE_URL) : undefined,
+  title,
+  description,
+  openGraph: { title, description, type: "website" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 // litt's --litt-canvas in each theme (lib/litt/tokens.css).

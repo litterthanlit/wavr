@@ -18,9 +18,11 @@ export function defaultSoftnessForGradientType(type: GradientType): number {
     case "plasmaOrb":
     case "halo":
     case "flow":
+    case "flow2":
     case "pulse":
     case "cove":
     case "chamber":
+    case "resonance":
       return 0.5;
     case "corona":
       return 0.3;
@@ -46,23 +48,23 @@ export const LIGHT_GRADIENT_PALETTES = {
   inkSmoke: [[0.016, 0.02, 0.047], [0.055, 0.082, 0.212], [0.204, 0.275, 0.71], [0.608, 0.698, 1], [0.945, 0.957, 1]],
   plasmaOrb: [[0.047, 0.055, 0.267], [0.169, 0.275, 1], [0.545, 0.302, 1], [1, 0.31, 0.627], [1, 0.816, 0.761]],
   flow: [[0.012, 0.02, 0.063], [0.071, 0.094, 0.373], [0.086, 0.4, 0.78], [0.31, 0.82, 0.88], [0.91, 0.98, 1]],
+  flow2: [[0, 0.028, 0.045], [0, 0.162, 0.215], [0, 0.465, 0.526], [0.46, 0.828, 0.641], [0.917, 0.984, 0.958]],
   pulse: [[0.035, 0.008, 0.02], [0.32, 0.039, 0.137], [0.86, 0.2, 0.29], [1, 0.553, 0.333], [1, 0.906, 0.765]],
-  halo: [[0, 0, 0], [0.11, 0.04, 0.17], [0.36, 0.15, 0.4], [0.69, 0.29, 0.45], [0.94, 0.6, 0.58], [1, 0.93, 0.95]],
+  resonance: [[0.013, 0.023, 0.071], [0.051, 0.095, 0.238], [0.174, 0.283, 0.575], [0.429, 0.61, 0.818], [0.77, 0.844, 0.938], [1, 0.96, 0.912]],
+  halo: [[0.014, 0.008, 0.016], [0.11, 0.04, 0.17], [0.36, 0.15, 0.4], [0.69, 0.29, 0.45], [0.94, 0.6, 0.58], [1, 0.93, 0.95]],
   corona: [[0.008, 0.01, 0.024], [0.027, 0.063, 0.2], [0.1, 0.25, 0.66], [0.36, 0.6, 0.93], [0.76, 0.88, 1], [0.96, 0.98, 1]],
 } satisfies Partial<Record<GradientType, [number, number, number][]>>;
 
 export type LightGradientType = keyof typeof LIGHT_GRADIENT_PALETTES;
 
 /**
- * The light fields ("Light fields" in gradients.glsl) that read the palette by
- * role rather than as one ramp: their curated palettes (the ones their presets
- * open with) and what the stops are. Halo, a light field too, reads its palette
- * as a light ramp, so it is a light gradient above.
+ * Default palettes for the light fields with their own colour guidance.
+ * Halo and Corona share the shadow-to-light ramps above.
  */
 export const LIGHT_FIELD_PALETTES = {
-  aperture: [[0.253, 0.261, 0.41], [0.392, 0.506, 1], [0.625, 0.509, 0.998], [0.827, 0.568, 0.998], [0.864, 0.732, 1]],
+  aperture: [[0.181, 0.175, 0.257], [0.175, 0.275, 0.98], [0.456, 0.485, 1], [0.81, 0.555, 1], [1, 0.797, 0.708]],
   cove: [[0.08, 0.1, 0.32], [0.24, 0.3, 1], [0.5, 0.3, 1], [0.4, 0.42, 1], [1, 0.86, 0.95]],
-  chamber: [[0.082, 0.071, 0.169], [0.91, 0.227, 0.471], [1, 0.435, 0.569], [1, 0.839, 0.812]],
+  chamber: [[0.012, 0.008, 0.031], [0.12, 0.046, 0.095], [0.36, 0.094, 0.125], [0.74, 0.28, 0.12], [0.98, 0.64, 0.398], [1, 0.97, 0.9]],
   lightWall: [[0.55, 0.36, 0.85], [0.86, 0.24, 0.58], [0.82, 0.72, 1], [0.96, 0.34, 0.44], [0.93, 0.48, 0.86]],
 } satisfies Partial<Record<GradientType, [number, number, number][]>>;
 
@@ -70,9 +72,9 @@ export type LightFieldType = keyof typeof LIGHT_FIELD_PALETTES;
 
 /** How each light field reads its stops, for the palette editor. */
 export const LIGHT_FIELD_PALETTE_ROLES: Record<LightFieldType, string> = {
-  aperture: "First colour is the wall; the rest are the light in the opening, from its core to its rim.",
+  aperture: "The first colour sets the wall, the second the centre and the last the rim.",
   cove: "First colour is the dark core and the last the pale rim; the ones between are the lights round the frame.",
-  chamber: "First colour is the room; the rest are the light in the opening, from its core to its rim.",
+  chamber: "Colours run from deep shadow to the brightest light on the water.",
   lightWall: "First colour is the glass's own glow; the rest are the lights behind it.",
 };
 
@@ -129,10 +131,12 @@ export interface LayerParams {
   scale: number;
   distortion: number;
   softness: number;
-  /** How much of the frame the light fills, 0..1 (corona). */
+  /** Corona coverage or Orb core intensity, 0..1. */
   fill: number;
-  /** Where the light converges, burst (0) to curtains (1) (corona). */
+  /** Corona convergence (burst to curtains) or Light wall glass blur (clear to frosted), 0..1. */
   focus: number;
+  /** Resonance's ambient and click-triggered waves. Defaults to true. */
+  sonarEnabled?: boolean;
   colors: [number, number, number][];
   opacity: number;
   blendMode: BlendMode;
@@ -207,6 +211,8 @@ export function createLayer(overrides?: Partial<LayerParams>): LayerParams {
   const cleaned = Object.fromEntries(
     Object.entries(overrides ?? {}).filter(([, value]) => value !== undefined),
   ) as Partial<LayerParams>;
+  if (cleaned.gradientType === "resonance") cleaned.sonarEnabled ??= true;
+  else delete cleaned.sonarEnabled;
 
   return {
     ...DEFAULT_LAYER,

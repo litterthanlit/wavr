@@ -9,36 +9,29 @@ import {
 
 describe("effect registry", () => {
   it("defines the current global effects once with pass and property metadata", () => {
-    expect(EFFECT_DEFINITIONS.length).toBeGreaterThanOrEqual(20);
-    expect(EFFECT_REGISTRY.glow).toMatchObject({
-      id: "glow",
-      category: "light",
+    expect(EFFECT_DEFINITIONS.length).toBe(2);
+    expect(EFFECT_REGISTRY.deband).toMatchObject({
+      id: "deband",
+      category: "color",
       passType: "single-pass",
     });
     expect(EFFECT_REGISTRY.realBloom).toMatchObject({
       id: "realBloom",
       passType: "multi-pass",
     });
-    expect(EFFECT_REGISTRY.trail).toMatchObject({
-      id: "trail",
-      passType: "feedback",
-    });
   });
 
   it("exposes defaults and animatable property paths for generated UI/timeline work", () => {
-    expect(defaultParamsForEffect("glow")).toEqual({
-      enabled: false,
-      intensity: 0.5,
-      radius: 0.05,
+    expect(defaultParamsForEffect("deband")).toEqual({
+      enabled: true,
+      strength: 1,
     });
-    expect(listAnimatableEffectPaths("glow")).toEqual([
-      "effects.glow.params.intensity",
-      "effects.glow.params.radius",
+    expect(listAnimatableEffectPaths("deband")).toEqual([
+      "effects.deband.params.strength",
     ]);
-    expect(getEffectDefinition("glow").properties.map((property) => property.path)).toEqual([
+    expect(getEffectDefinition("deband").properties.map((property) => property.path)).toEqual([
       "params.enabled",
-      "params.intensity",
-      "params.radius",
+      "params.strength",
     ]);
   });
 });
