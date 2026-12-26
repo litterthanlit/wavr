@@ -1,30 +1,33 @@
-// Pointer model behind the mouse-reactive warp, ripple and trail: a critically
-// damped smoother for the position, an eased presence value and the velocity
-// derived from them. Pure maths, no GL, so it is unit-testable and shared by
-// the engine and its tests. All times are real seconds.
+// Pointer model. Two critically damped followers of the pointer, each with a
+// position and an eased presence: the finger, for what happens right under the
+// pointer (the warps, the press on Light wall's glass), and the body, for what
+// the whole piece does in answer (a tilt, a viewpoint, a light that moves). A
+// room that turns as fast as a cursor weighs nothing. Pure maths, no GL, so it
+// is unit-testable and shared by the engine and its tests. All times are real
+// seconds and all rates rad/s: a follower is within 2% of a jump after
+// 5.83 / rate, never overshoots it, and trails a pointer moving at V by 2V / rate.
 
-/**
- * Position smoothing rate (rad/s). Critically damped, so the smoothed pointer
- * never overshoots the real one: it is within 2% of a jump after 5.83 / ω =
- * 146 ms, and trails a pointer moving at V canvas heights per second by 2V / ω
- * (0.05 V), close enough to stay glued to the cursor.
- */
+/** The finger stays glued to the cursor (146 ms). What it pressed takes 1.5 s to recover. */
 export const POINTER_OMEGA = 40;
-/** Presence easing rates (rad/s): 2% settle in about 290 ms on enter, 390 ms on leave. */
 export const PRESENCE_OMEGA_IN = 20;
-export const PRESENCE_OMEGA_OUT = 15;
+export const PRESENCE_OMEGA_OUT = 4;
+/**
+ * The body arrives in 1.2 s and lets go over 2.3 s. Slower than about 3 it moves
+ * against a hand that sways once every two seconds, which reads as a fault.
+ */
+export const BODY_OMEGA = 5;
+export const BODY_PRESENCE_OMEGA_IN = 5;
+export const BODY_PRESENCE_OMEGA_OUT = 2.5;
+/** Seconds the body stays with a pointer that came and went, or a tap would leave before it had answered. */
+export const BODY_MIN_VISIT = 0.8;
 /** Longest step integrated at once. A stalled frame (a background tab) advances this far and the rest follows over the next frames. */
 export const MAX_POINTER_STEP = 0.25;
 /** Cap on the velocity handed to shaders, canvas heights per second. */
 export const MAX_POINTER_SPEED = 6;
-/** Pointer speed (canvas heights per second) at which motion-driven effects reach full strength. Keep in step with MOUSE_SPEED_REF in mouse.glsl. */
-export const POINTER_SPEED_REF = 1.5;
-/** Seconds a click ripple lives. Keep in step with RIPPLE_LIFE in post.glsl. */
+/** Seconds a click ripple lives. Keep in step with resonanceGradient in gradients.glsl. */
 export const RIPPLE_DURATION = 1.6;
-/** Trail energy removed per 60 Hz frame on top of the multiplicative decay, so 8-bit energy reaches zero instead of stalling. */
-export const TRAIL_FLOOR_PER_FRAME = 0.0025;
-/** Entering with less than this much presence jumps the smoothed pointer to the real one instead of sweeping across the canvas. */
-export const SNAP_PRESENCE = 0.15;
+/** Entering with less than this much presence jumps a follower to the pointer instead of sweeping across the canvas. */
+export const SNAP_PRESENCE = 0.02;
 
 const EPS_POSITION = 2e-4;
 const EPS_VELOCITY = 2e-3;
@@ -51,27 +54,49 @@ export function springStep(spring: Spring, target: number, omega: number, dt: nu
   spring.velocity = (spring.velocity - omega * carry) * decay;
 }
 
-export interface PointerState {
+export interface Follower {
+  x: Spring;
+  y: Spring;
+  /** 0 while the pointer is absent, 1 while present, eased between. */
+  presence: Spring;
+}
+
+interface FollowerRates {
+  position: number;
+  enter: number;
+  leave: number;
+}
+
+const FINGER: FollowerRates = { position: POINTER_OMEGA, enter: PRESENCE_OMEGA_IN, leave: PRESENCE_OMEGA_OUT };
+const BODY: FollowerRates = { position: BODY_OMEGA, enter: BODY_PRESENCE_OMEGA_IN, leave: BODY_PRESENCE_OMEGA_OUT };
+
+/** The pointer, and by x, y and presence the finger that follows it. */
+export interface PointerState extends Follower {
   /** Latest pointer position, uv (0..1, y up). */
   targetX: number;
   targetY: number;
-  x: Spring;
-  y: Spring;
   /** Whether the pointer is over the canvas. */
   active: boolean;
-  /** 0 while absent, 1 while present, eased between. */
-  presence: Spring;
+  /** Seconds since the pointer came, up to BODY_MIN_VISIT. */
+  visit: number;
+  body: Follower;
 }
+
+const createFollower = (): Follower => ({
+  x: { value: 0.5, velocity: 0 },
+  y: { value: 0.5, velocity: 0 },
+  presence: { value: 0, velocity: 0 },
+});
 
 /** A pointer that hasn't been seen yet: absent, at the centre. */
 export function createPointerState(): PointerState {
   return {
     targetX: 0.5,
     targetY: 0.5,
-    x: { value: 0.5, velocity: 0 },
-    y: { value: 0.5, velocity: 0 },
     active: false,
-    presence: { value: 0, velocity: 0 },
+    visit: BODY_MIN_VISIT,
+    ...createFollower(),
+    body: createFollower(),
   };
 }
 
@@ -82,11 +107,12 @@ export function setPointerTarget(state: PointerState, x: number, y: number): voi
   state.targetY = y;
   if (!state.active) {
     state.active = true;
-    if (state.presence.value < SNAP_PRESENCE) {
-      state.x.value = x;
-      state.y.value = y;
-      state.x.velocity = 0;
-      state.y.velocity = 0;
+    state.visit = 0;
+    for (const follower of [state, state.body]) {
+      if (follower.presence.value < SNAP_PRESENCE) {
+        follower.x = { value: x, velocity: 0 };
+        follower.y = { value: y, velocity: 0 };
+      }
     }
   }
 }
@@ -100,45 +126,55 @@ export function setPointerPresent(state: PointerState, present: boolean): void {
 export function stepPointer(state: PointerState, dt: number): boolean {
   const step = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), MAX_POINTER_STEP) : 0;
   if (step > 0) {
-    springStep(state.x, state.targetX, POINTER_OMEGA, step);
-    springStep(state.y, state.targetY, POINTER_OMEGA, step);
-    const presenceTarget = state.active ? 1 : 0;
-    springStep(state.presence, presenceTarget, state.active ? PRESENCE_OMEGA_IN : PRESENCE_OMEGA_OUT, step);
-    // A critically damped spring can carry a little past its target after a reversal.
-    state.presence.value = Math.min(1, Math.max(0, state.presence.value));
+    stepFollower(state, state, state.active, FINGER, step);
+    stepFollower(state.body, state, state.active || state.visit < BODY_MIN_VISIT, BODY, step);
+    state.visit = Math.min(state.visit + step, BODY_MIN_VISIT);
   }
-  if (isPointerSettled(state)) {
-    settlePointer(state);
-    return false;
+  for (const follower of [state, state.body]) {
+    if (isFollowerSettled(follower, state)) settleFollower(follower, state);
   }
-  return true;
+  return !isPointerSettled(state);
+}
+
+function stepFollower(follower: Follower, pointer: PointerState, present: boolean, rates: FollowerRates, step: number): void {
+  springStep(follower.x, pointer.targetX, rates.position, step);
+  springStep(follower.y, pointer.targetY, rates.position, step);
+  springStep(follower.presence, present ? 1 : 0, present ? rates.enter : rates.leave, step);
+  // A critically damped spring can carry a little past its target after a reversal.
+  follower.presence.value = Math.min(1, Math.max(0, follower.presence.value));
+}
+
+function isFollowerSettled({ x, y, presence }: Follower, pointer: PointerState): boolean {
+  return (
+    Math.abs(x.value - pointer.targetX) < EPS_POSITION &&
+    Math.abs(y.value - pointer.targetY) < EPS_POSITION &&
+    Math.abs(x.velocity) < EPS_VELOCITY &&
+    Math.abs(y.velocity) < EPS_VELOCITY &&
+    Math.abs(presence.value - (pointer.active ? 1 : 0)) < EPS_PRESENCE &&
+    Math.abs(presence.velocity) < EPS_PRESENCE_VELOCITY
+  );
+}
+
+function settleFollower(follower: Follower, pointer: PointerState): void {
+  follower.x = { value: pointer.targetX, velocity: 0 };
+  follower.y = { value: pointer.targetY, velocity: 0 };
+  follower.presence = { value: pointer.active ? 1 : 0, velocity: 0 };
 }
 
 /** Whether position, velocity and presence have all come to rest at their targets. */
 export function isPointerSettled(state: PointerState): boolean {
-  const presenceTarget = state.active ? 1 : 0;
-  return (
-    Math.abs(state.x.value - state.targetX) < EPS_POSITION &&
-    Math.abs(state.y.value - state.targetY) < EPS_POSITION &&
-    Math.abs(state.x.velocity) < EPS_VELOCITY &&
-    Math.abs(state.y.velocity) < EPS_VELOCITY &&
-    Math.abs(state.presence.value - presenceTarget) < EPS_PRESENCE &&
-    Math.abs(state.presence.velocity) < EPS_PRESENCE_VELOCITY
-  );
+  return isFollowerSettled(state, state) && isFollowerSettled(state.body, state);
 }
 
-/** Jumps the smoothed pointer and presence to their targets, at rest. */
+/** Jumps both followers and their presence to their targets, at rest. */
 export function settlePointer(state: PointerState): void {
-  state.x.value = state.targetX;
-  state.y.value = state.targetY;
-  state.x.velocity = 0;
-  state.y.velocity = 0;
-  state.presence.value = state.active ? 1 : 0;
-  state.presence.velocity = 0;
+  settleFollower(state, state);
+  settleFollower(state.body, state);
+  state.visit = BODY_MIN_VISIT;
 }
 
 /**
- * Velocity of the smoothed pointer in aspect-correct units: canvas heights per
+ * Velocity of the finger in aspect-correct units: canvas heights per
  * second (x is scaled by width / height, so a circle on screen is a circle in
  * these units). Its length is capped at MAX_POINTER_SPEED.
  */

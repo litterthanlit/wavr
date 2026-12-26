@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLayer } from "@wavr/core";
 import { WavrSceneDocument } from "@wavr/schema";
-import { DEFAULT_SCENE_3D_STATE, cloneScene3D } from "./scene3d";
 import {
-  getRuntimeEmbedFidelityReport,
   importSceneDocumentJson,
   SceneDocumentImportError,
   sceneDocumentToJson,
@@ -17,56 +15,13 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
   return {
     layers: [layer],
     activeLayerIndex: 0,
-    brightness: 1,
-    saturation: 1,
-    noiseEnabled: false,
-    noiseIntensity: 0.3,
-    noiseScale: 1,
     grain: 0,
     mouseReact: 0.5,
-    bloomEnabled: false,
-    bloomIntensity: 0.3,
     vignette: 0,
-    blurEnabled: false,
-    blurAmount: 0,
-    radialBlurAmount: 0,
-    chromaticAberration: 0,
-    hueShift: 0,
-    asciiEnabled: false,
-    asciiSize: 8,
-    ditherEnabled: false,
-    ditherSize: 4,
-    curlEnabled: false,
-    curlIntensity: 0.5,
-    curlScale: 1,
-    kaleidoscopeEnabled: false,
-    kaleidoscopeSegments: 6,
-    kaleidoscopeRotation: 0,
-    reactionDiffEnabled: false,
-    reactionDiffIntensity: 0.5,
-    reactionDiffScale: 1,
-    pixelSortEnabled: false,
-    pixelSortIntensity: 0.5,
-    pixelSortThreshold: 0.5,
-    feedbackEnabled: false,
-    feedbackDecay: 0.5,
     oklabEnabled: true,
     toneMapMode: 1,
     colorProfile: "srgb",
     hdrHeadroom: 0,
-    rippleEnabled: false,
-    rippleIntensity: 0.5,
-    glowEnabled: false,
-    glowIntensity: 0.5,
-    glowRadius: 0.05,
-    causticEnabled: false,
-    causticIntensity: 0.5,
-    liquifyEnabled: false,
-    liquifyIntensity: 0.3,
-    liquifyScale: 2,
-    trailEnabled: false,
-    trailLength: 0.96,
-    trailWidth: 0.05,
     realBloomEnabled: false,
     debandEnabled: true,
     debandStrength: 1,
@@ -78,20 +33,6 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
     keyframes: [],
     timelinePosition: 0,
     customGLSL: null,
-    parallaxEnabled: false,
-    parallaxStrength: 0.5,
-    threeDEnabled: false,
-    threeDShape: 0,
-    threeDPerspective: 1.5,
-    threeDRotationSpeed: 0.3,
-    threeDZoom: 1,
-    threeDLighting: 0.5,
-    meshDistortionEnabled: false,
-    meshDisplacement: 0.3,
-    meshFrequency: 2,
-    meshSpeed: 0.5,
-    scene3DEnabled: false,
-    scene3D: cloneScene3D(DEFAULT_SCENE_3D_STATE),
     gradientType: layer.gradientType,
     speed: layer.speed,
     complexity: layer.complexity,
@@ -121,14 +62,6 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
     toggleLayerVisibility: () => {},
     moveLayer: () => {},
     setLayerImage: () => {},
-    setScene3D: () => {},
-    addSceneObject: () => {},
-    updateSceneObject: () => {},
-    removeSceneObject: () => {},
-    selectSceneObject: () => {},
-    addParticleField: () => {},
-    updateParticleField: () => {},
-    removeParticleField: () => {},
     toggleTimeline: () => {},
     addKeyframe: () => {},
     removeKeyframe: () => {},
@@ -140,6 +73,13 @@ function minimalState(overrides: Partial<GradientState> = {}): GradientState {
 }
 
 describe("editor scene document adapter", () => {
+  it("preserves disabled sonar when reopening a saved Resonance scene", () => {
+    const layer = createLayer({ gradientType: "resonance", sonarEnabled: false });
+    const scene = storeToSceneDocument(minimalState({ layers: [layer] }));
+    const { patch } = importSceneDocumentJson(sceneDocumentToJson(scene));
+    expect(patch.layers?.[0]?.sonarEnabled).toBe(false);
+  });
+
   it("exports schema-owned editor state as a valid scene document", () => {
     const layer = createLayer({
       gradientType: "halo",
@@ -150,9 +90,9 @@ describe("editor scene document adapter", () => {
     const document = storeToSceneDocument(minimalState({
       layers: [layer],
       gradientType: "halo",
-      brightness: 1.2,
-      noiseEnabled: true,
-      noiseIntensity: 0.45,
+      vignette: 0.2,
+      debandEnabled: true,
+      debandStrength: 0.45,
       performanceMode: "battery",
     }), {
       name: "Hero scene",
@@ -175,10 +115,10 @@ describe("editor scene document adapter", () => {
         },
       },
     });
-    expect(document.globals.brightness).toBe(1.2);
-    expect(document.postEffects.find((effect) => effect.type === "noise")).toMatchObject({
+    expect(document.globals.vignette).toBe(0.2);
+    expect(document.postEffects.find((effect) => effect.type === "deband")).toMatchObject({
       enabled: true,
-      params: { intensity: 0.45 },
+      params: { strength: 0.45 },
     });
   });
 
@@ -199,8 +139,8 @@ describe("editor scene document adapter", () => {
       timelineDuration: 12,
       timelinePlaybackMode: "bounce",
       keyframes: [
-        { time: 0, params: { speed: 0.2, brightness: 1 } },
-        { time: 4, params: { speed: 0.8, brightness: 1.4, noiseIntensity: 0.65 } },
+        { time: 0, params: { speed: 0.2, vignette: 1 } },
+        { time: 4, params: { speed: 0.8, vignette: 0.4 } },
       ],
     }));
 
@@ -217,20 +157,12 @@ describe("editor scene document adapter", () => {
         ],
       },
       {
-        id: "track-globals-brightness",
-        targetPath: "globals.brightness",
+        id: "track-globals-vignette",
+        targetPath: "globals.vignette",
         valueType: "number",
         keyframes: [
           { time: 0, value: 1, easing: "ease" },
-          { time: 4, value: 1.4, easing: "ease" },
-        ],
-      },
-      {
-        id: "track-postEffects-noise-params-intensity",
-        targetPath: "postEffects.noise.params.intensity",
-        valueType: "number",
-        keyframes: [
-          { time: 4, value: 0.65, easing: "ease" },
+          { time: 4, value: 0.4, easing: "ease" },
         ],
       },
     ]);
@@ -253,8 +185,8 @@ describe("editor scene document adapter", () => {
       timelineDuration: 12,
       timelinePlaybackMode: "bounce",
       keyframes: [
-        { time: 0, params: { speed: 0.2, brightness: 1 } },
-        { time: 4, params: { speed: 0.8, brightness: 1.4, noiseIntensity: 0.65 } },
+        { time: 0, params: { speed: 0.2, vignette: 1 } },
+        { time: 4, params: { speed: 0.8, vignette: 0.4 } },
       ],
     }));
 
@@ -265,8 +197,8 @@ describe("editor scene document adapter", () => {
       timelineDuration: 12,
       timelinePlaybackMode: "bounce",
       keyframes: [
-        { time: 0, layers: { 0: { speed: 0.2 } }, params: { brightness: 1 } },
-        { time: 4, layers: { 0: { speed: 0.8 } }, params: { brightness: 1.4, noiseIntensity: 0.65 } },
+        { time: 0, layers: { 0: { speed: 0.2 } }, params: { vignette: 1 } },
+        { time: 4, layers: { 0: { speed: 0.8 } }, params: { vignette: 0.4 } },
       ],
     });
   });
@@ -276,7 +208,7 @@ describe("editor scene document adapter", () => {
       layers: [createLayer({ gradientType: "plasmaOrb", speed: 0.7 })],
       gradientType: "plasmaOrb",
       speed: 0.7,
-      brightness: 1.3,
+      vignette: 0.3,
       performanceMode: "quality",
     }), {
       name: "Imported scene",
@@ -286,7 +218,7 @@ describe("editor scene document adapter", () => {
 
     expect(imported.document.meta.name).toBe("Imported scene");
     expect(imported.patch).toMatchObject({
-      brightness: 1.3,
+      vignette: 0.3,
       performanceMode: "quality",
       layers: [
         expect.objectContaining({
@@ -340,8 +272,8 @@ describe("editor scene document adapter", () => {
       timelineDuration: 14,
       timelinePlaybackMode: "once",
       keyframes: [
-        { time: 1, params: { distortion: 0.15, hueShift: 12 } },
-        { time: 6, params: { distortion: 0.55, hueShift: -20 } },
+        { time: 1, params: { distortion: 0.15, vignette: 0.12 } },
+        { time: 6, params: { distortion: 0.55, vignette: 0.2 } },
       ],
     }));
 
@@ -353,49 +285,9 @@ describe("editor scene document adapter", () => {
       timelineDuration: 14,
       timelinePlaybackMode: "once",
       keyframes: [
-        { time: 1, layers: { 0: { distortion: 0.15 } }, params: { hueShift: 12 } },
-        { time: 6, layers: { 0: { distortion: 0.55 } }, params: { hueShift: -20 } },
+        { time: 1, layers: { 0: { distortion: 0.15 } }, params: { vignette: 0.12 } },
+        { time: 6, layers: { 0: { distortion: 0.55 } }, params: { vignette: 0.2 } },
       ],
     });
-  });
-
-  it("summarizes render-plan fidelity for runtime embeds", () => {
-    const report = getRuntimeEmbedFidelityReport(minimalState({
-      debandEnabled: false,
-    }));
-
-    expect(report).toMatchObject({
-      passCount: 2,
-      resourceCount: 1,
-      activeEffects: [],
-      compatibilityWarnings: [],
-      estimatedCost: {
-        drawPasses: 2,
-        resourceCount: 1,
-        fullResolutionPasses: 2,
-        activeEffects: 0,
-      },
-    });
-  });
-
-  it("surfaces render-plan compatibility warnings for real bloom with feedback", () => {
-    const report = getRuntimeEmbedFidelityReport(minimalState({
-      feedbackEnabled: true,
-      realBloomEnabled: true,
-      debandEnabled: false,
-    }));
-
-    expect(report.activeEffects).toEqual([
-      { id: "feedback", label: "Feedback" },
-      { id: "realBloom", label: "Real Bloom" },
-    ]);
-    expect(report.compatibilityWarnings).toEqual([
-      expect.objectContaining({
-        code: "real-bloom-feedback-disabled",
-        severity: "warning",
-        message: "Real bloom is skipped while feedback is active in the current renderer.",
-        effectId: "realBloom",
-      }),
-    ]);
   });
 });

@@ -50,6 +50,8 @@ export function applyTimeline(state: GradientState, timelineTime: number): Gradi
   };
 }
 
+export type Preview = { playing: boolean; reduced: boolean; spatial?: boolean };
+
 const CURSOR_INTERVAL_MS = 1000 / 15;
 
 /**
@@ -65,11 +67,42 @@ export function createFrameSource(read: () => GradientState) {
   let baseInput: GradientState | undefined;
   let baseFrame: GradientState | undefined;
 
-  function sample(nowMs: number): GradientState {
+  // Fork the raw clock (including the return leg of Bounce). No preview
+  // samples reach the store, URL subscriber or undo stack.
+  let preview: { state: GradientState; time: number; frame?: GradientState } | undefined;
+
+  function setPreview(mode: Preview | null) {
+    previousMs = undefined;
+    if (!mode) {
+      preview = undefined;
+      baseInput = undefined;
+      return;
+    }
     const state = read();
+    const start = state.timelinePosition === cursor ? elapsed : state.timelinePosition;
+    preview = {
+      time: preview?.time ?? start,
+      state: {
+        ...state,
+        playing: mode.playing,
+        mouseReact: mode.reduced ? 0 : state.mouseReact,
+      },
+    };
+  }
+
+  function sample(nowMs: number): GradientState {
     const delta = previousMs === undefined ? 0 : (nowMs - previousMs) / 1000;
     previousMs = nowMs;
 
+    if (preview) {
+      if (preview.state.playing) preview.time += delta;
+      if (!preview.frame || preview.state.playing) {
+        preview.frame = withPerformanceMode(applyTimeline(preview.state, preview.time));
+      }
+      return preview.frame;
+    }
+
+    const state = read();
     if (!state.playing || !state.timelineEnabled || !state.keyframes.length) {
       elapsed = cursor = state.timelinePosition;
       // The engine sleeps when a paused frame retains its identity. Battery
@@ -95,5 +128,5 @@ export function createFrameSource(read: () => GradientState) {
     return withPerformanceMode(applyTimeline(state, elapsed));
   }
 
-  return { sample, resetClock() { previousMs = undefined; } };
+  return { sample, setPreview, resetClock() { previousMs = undefined; } };
 }

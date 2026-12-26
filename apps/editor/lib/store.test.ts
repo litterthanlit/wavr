@@ -7,7 +7,7 @@ it("keeps layers stable for global edits and mirrors the selected layer through 
   const original = store.getState().layers;
   set({ grain: 0.3 });
   commitSet();
-  loadPreset({ brightness: 1.25 });
+  loadPreset({ vignette: 1.25 });
   expect(store.getState().layers).toBe(original);
 
   set({ scale: 1.6 });

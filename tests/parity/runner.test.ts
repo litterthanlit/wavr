@@ -4,7 +4,8 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { hashFramebuffer } from "@wavr/schema/parity";
-import type { GradientConfig } from "@wavr/schema";
+import type { GradientConfig } from "@wavr/core";
+import { PRESET_CATALOG, lightLeak, lightWall, plasmaOrb, limeOrb } from "@wavr/core/presets";
 
 // Parity harness. See specs/0002-parity-harness.md.
 //
@@ -142,6 +143,178 @@ test.describe("parity", () => {
     if (WRITE_MODE && skipReason) {
       throw new Error(skipReason);
     }
+  });
+
+  test("each preset responds to the pointer and returns to rest on exit", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const results = await page!.evaluate(
+      configs => window.__wavrPointer(configs),
+      PRESET_CATALOG.map(preset => preset.config),
+    );
+    for (const [i, preset] of PRESET_CATALOG.entries()) {
+      expect(results[i], preset.name).toEqual({ changed: true, disabled: true, restored: true });
+    }
+  });
+
+  test("turns through the room and restores the flat edit in both orientations", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const aperture = fixtures.find(fixture => fixture.name === "aperture")!;
+    for (const [width, height] of [[144, 80], [80, 144]] as const) {
+      const result = await page!.evaluate(
+        params => window.__wavrRoom(params.config, params.width, params.height),
+        { config: aperture.config, width, height },
+      );
+      expect(result.changed).toBeGreaterThan(100);
+      expect(result.seam).toBeLessThanOrEqual(1);
+      expect(result.restored).toBe(true);
+    }
+  });
+
+  test("dissolves a layered custom edit into a preset and restores the edit", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const aperture = fixtures.find(fixture => fixture.name === "aperture")!;
+    for (const spatial of [false, true]) {
+      const result = await page!.evaluate(
+        ({ config, spatial }) => window.__wavrDissolve(config, spatial), { config: aperture.config, spatial },
+      );
+      expect(result.contrast).toBeGreaterThan(32);
+      expect(result.error).toBeLessThanOrEqual(1);
+      expect(result.restored).toBe(true);
+    }
+  });
+
+  test("Aperture holds its frame while Chamber reflects moving light", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    // Remove colour and grain as cues. A black wall with no haze makes
+    // the boundary of the opening unambiguous (readPixels starts at the bottom).
+    const frame = (type: "aperture" | "chamber", time: number) => renderFrame(page!, {
+      grain: 0,
+      toneMapMode: 0,
+      layers: [{
+        type, scale: 1, speed: 0.5, softness: 0.5,
+        complexity: type === "aperture" ? 2 : 5,
+        distortion: type === "aperture" ? 0 : 0.3,
+        colors: [[0, 0, 0], [0.35, 0.35, 0.35], [1, 1, 1]],
+      }],
+    }, time);
+    const size = CANVAS_SIZE;
+    const opening = await frame("aperture", 0);
+    const shifted = await frame("aperture", 1.5);
+    // Inspect the middle row. Light should move inside the same tall cut.
+    const middle = 4 * size * (size / 2);
+    let lit = 0;
+    let change = 0;
+    for (let x = 0; x < size; x++) {
+      const i = middle + 4 * x;
+      const a = opening[i]!;
+      const b = shifted[i]!;
+      if (a > 20) lit++;
+      if ((a > 20) !== (b > 20)) throw new Error(`The aperture moved at x=${x}`);
+      change += Math.abs(a - b);
+    }
+    expect(lit / size).toBeGreaterThan(0.3);
+    expect(lit / size).toBeLessThan(0.4);
+    expect(change / lit).toBeGreaterThan(1);
+
+    const pool = await frame("chamber", 0);
+    const later = await frame("chamber", 1.5);
+    // Ripples break the reflected light into shorter streaks than the
+    // folds above. Compare vertical detail in equal areas of water and air.
+    let water = 0;
+    let air = 0;
+    let motion = 0;
+    const pixels = Math.floor(size * 0.3) * size;
+    const row = 4 * size;
+    for (let i = 0; i < pixels * 4; i += 4) {
+      const top = pool.length - 4 - i;
+      water += Math.abs(pool[i]! - pool[i + row]!);
+      air += Math.abs(pool[top]! - pool[top - row]!);
+      motion += Math.abs(pool[i]! - later[i]!);
+    }
+    expect(water).toBeGreaterThan(2 * air);
+    expect(motion / pixels).toBeGreaterThan(10);
+  });
+
+  for (const [name, preset] of [["Orb", plasmaOrb], ["Lime orb", limeOrb]] as const) {
+    test(name + " moves inside the glass and freezes at zero speed", async () => {
+      test.skip(Boolean(skipReason), skipReason ?? "");
+      const scene = { ...preset, grain: 0 };
+      const start = await renderFrame(page!, scene, 0);
+      const later = await renderFrame(page!, scene, 2);
+      const still = await renderFrame(page!, { ...scene, layers: [{ ...scene.layers[0]!, speed: 0 }] }, 2);
+      expect(Buffer.compare(start, still)).toBe(0);
+
+      // Exclude the travelling rim and halo so they cannot account for the motion.
+      const size = Math.sqrt(start.length / 4);
+      let change = 0;
+      let samples = 0;
+      for (let y = Math.floor(size / 3); y < 2 * size / 3; y++) {
+        for (let x = Math.floor(size / 3); x < 2 * size / 3; x++) {
+          const i = (y * size + x) * 4;
+          for (let c = 0; c < 3; c++) change += Math.abs(start[i + c]! - later[i + c]!);
+          samples += 3;
+        }
+      }
+      expect(change / samples).toBeGreaterThan(10);
+    });
+  }
+
+  test("Glass blur softens vertical edges while preserving the light behind them", async () => {
+    const edges = async (focus: number) => {
+      const scene = { ...lightWall, grain: 0, layers: [{ ...lightWall.layers[0]!, focus }] };
+      const frame = await renderFrame(page!, scene, 3);
+      let variation = 0;
+      let brightness = 0;
+      for (let i = 4; i < frame.length; i++) {
+        if (i % 4 === 3) continue;
+        variation += Math.abs(frame[i]! - frame[i - 4]!);
+        brightness += frame[i]!;
+      }
+      return { variation, brightness };
+    };
+    const clear = await edges(0);
+    const frosted = await edges(1);
+    expect(frosted.variation).toBeLessThan(clear.variation * 0.6);
+    expect(frosted.brightness / clear.brightness).toBeGreaterThan(0.75);
+    expect(frosted.brightness / clear.brightness).toBeLessThan(1.25);
+  });
+
+  for (const preset of [lightWall, lightLeak]) {
+    const layer = preset.layers[0]!;
+    test(`${layer.type} moves smoothly at preset speed and holds still at zero`, async () => {
+      test.skip(Boolean(skipReason), skipReason ?? "");
+      // Film grain runs on its own clock. Measure only light moving across the frame.
+      const scene = { ...preset, grain: 0 };
+      const start = await renderFrame(page!, scene, 0);
+      const next = await renderFrame(page!, scene, 1 / 30);
+      const middle = await renderFrame(page!, scene, 3);
+      const end = await renderFrame(page!, scene, 6);
+      const still = await renderFrame(page!, { ...scene, layers: [{ ...layer, speed: 0 }] }, 6);
+
+      // Both stretches should be visibly animated, with much less change
+      // between adjacent frames. Values are mean channel differences out of 255.
+      const change = (a: Uint8Array, b: Uint8Array) => {
+        let sum = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          sum += Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!);
+        }
+        return sum / (3 * a.length / 4);
+      };
+      const slower = Math.min(change(start, middle), change(middle, end));
+      expect(slower).toBeGreaterThan(18);
+      expect(change(start, next)).toBeLessThan(slower * 0.15);
+      expect(change(start, still)).toBeLessThan(0.1);
+    });
+  }
+
+  test("Sonar converges on a click and leaves no trace when disabled or finished", async () => {
+    test.skip(Boolean(skipReason), skipReason ?? "");
+    const result = await page!.evaluate(() => window.__wavrSonar());
+    expect(result.early).toBeGreaterThan(0.4);
+    expect(result.late).toBeLessThan(0.26);
+    expect(result.toggled).toBe(true);
+    expect(result.quiet).toBe(true);
+    expect(result.settled).toBe(true);
   });
 
   test.afterAll(async () => {

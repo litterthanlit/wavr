@@ -21,7 +21,6 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@radix-ui/react-tabs": "^1.2.1",
     "@radix-ui/react-tooltip": "^1.4.1",
-    "@react-three/fiber": "^9.6.0",
     "@wavr/core": "workspace:*",
     "@wavr/schema": "workspace:*",
     "geist": "^1.9.0",
@@ -29,7 +28,6 @@
     "next": "16.2.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "three": "^0.184.0",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
@@ -37,7 +35,6 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/three": "^0.184.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.1",
     "raw-loader": "^4.0.2",

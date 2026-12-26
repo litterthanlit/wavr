@@ -7,12 +7,14 @@ out vec4 fragColor;
 // [layer] = layer.glsl and the gradient functions, [post] = post.glsl.
 
 // [layer] [post] clock, resolution, palette
-uniform float u_time;
+uniform float u_time;           // seconds played, for the global effects
+uniform float u_layerTime;      // the layer's own time: the integral of its speed
 uniform vec2 u_resolution;
-uniform float u_speed;          // post: the last visible layer's, like the palette
+uniform float u_speed;          // already in u_layerTime; for Custom GLSL
 uniform float u_softness;
-uniform float u_fill;           // corona: how much of the frame the light fills
-uniform float u_focus;          // corona: burst round a dark eye (0) to curtains (1)
+uniform float u_fill;           // Corona coverage or Orb core intensity
+uniform float u_sonarEnabled;    // resonance: continuous waves and the inward click
+uniform float u_focus;          // corona: burst to curtains, light wall: clear to frosted
 uniform vec3 u_colors[8];       // the raw stops, for the light fields
 uniform int u_colorCount;
 uniform sampler2D u_paletteTexture; // baked getGradientColor, see "Palette" below
@@ -28,9 +30,11 @@ uniform float u_hdrPeak;
 
 // [layer] gradient parameters and mouse
 uniform vec2 u_mouse;
-uniform vec2 u_mouseSmooth;     // smoothed pointer: uv, y up
+uniform vec2 u_mouseSmooth;     // the finger: the pointer, smoothed a little: uv, y up
 uniform vec2 u_mouseVelocity;   // its velocity, canvas heights per second (aspect-correct)
 uniform float u_mousePresence;  // 0..1, eased: 0 until the pointer has entered, and again after it leaves
+uniform vec2 u_mouseBody;       // the same for the body, which follows with weight (pointer.ts)
+uniform float u_mouseBodyPresence;
 uniform float u_mouseReact;
 uniform float u_complexity;
 uniform float u_scale;
@@ -82,82 +86,18 @@ uniform int u_blendMode;
 uniform bool u_compositeEnabled;
 uniform sampler2D u_compositePrev;
 
-// [layer] Parallax depth (Phase 7)
-uniform bool u_parallaxEnabled;
-uniform float u_parallaxStrength;
-uniform float u_layerDepth;
-
-// [layer] 3D Shape Projection (Phase 7)
-uniform bool u_3dEnabled;
-uniform int u_3dShape;           // 0=sphere, 1=torus, 2=plane, 3=cylinder, 4=cube
-uniform float u_3dPerspective;   // 0.5-3.0
-uniform float u_3dRotationSpeed;
-uniform vec2 u_3dRotation;       // accumulated rotation (azimuth, elevation)
-uniform float u_3dZoom;          // 0.5-2.0
-uniform float u_3dLighting;      // 0.0-1.0
-
 // [post] the composited layers
 uniform sampler2D u_sceneTexture;
 
 // [post] global effects
-uniform float u_brightness;
-uniform float u_saturation;
-uniform bool u_noiseEnabled;
-uniform float u_noiseIntensity;
-uniform float u_noiseScale;
 uniform float u_grain;
-uniform bool u_bloomEnabled;
-uniform float u_bloomIntensity;
+uniform float u_grainFrame;     // which frame of the film this is
 uniform float u_vignette;
-uniform float u_radialBlurAmount;
-uniform bool u_blurEnabled;
-uniform float u_blurAmount;
-uniform float u_chromaticAberration;
-uniform float u_hueShift;
-uniform bool u_asciiEnabled;
-uniform float u_asciiSize;
-uniform bool u_ditherEnabled;
-uniform float u_ditherSize;
-uniform int u_toneMapMode; // 0=none, 1=reinhard, 2=aces
+uniform int u_toneMapMode; // 2=aces, anything else none
 
-// [post] advanced effects
-uniform bool u_curlEnabled;
-uniform float u_curlIntensity;
-uniform float u_curlScale;
-uniform bool u_kaleidoscopeEnabled;
-uniform float u_kaleidoscopeSegments;
-uniform float u_kaleidoscopeRotation;
-uniform bool u_reactionDiffEnabled;
-uniform float u_reactionDiffIntensity;
-uniform float u_reactionDiffScale;
-uniform bool u_pixelSortEnabled;
-uniform float u_pixelSortIntensity;
-uniform float u_pixelSortThreshold;
-uniform bool u_feedbackEnabled;
-uniform float u_feedbackDecay;
-uniform sampler2D u_prevFrame;
-
-// [post] Phase 11 Week 2: Click ripple, soft glow, caustics
+// [layer] Resonance sonar
 uniform vec2 u_rippleOrigin;
 uniform float u_rippleTime;     // seconds since the click, real time
-uniform float u_rippleEnabled;
-uniform float u_rippleIntensity;
-uniform bool u_glowEnabled;
-uniform float u_glowIntensity;
-uniform float u_glowRadius;
-uniform bool u_causticEnabled;
-uniform float u_causticIntensity;
-
-// [post] Phase 11: Mouse Trail (energy field in R, written by trail.glsl)
-uniform bool u_trailEnabled;
-uniform sampler2D u_trailTexture;
-uniform float u_trailWidth;     // stamp radius, canvas heights
-
-// [post] Phase 11 Week 3: Liquify
-uniform bool u_liquifyEnabled;
-uniform float u_liquifyIntensity;
-uniform float u_liquifyScale;
-
 // [post] Spec 0004: Deband (blue-noise anti-banding, on by default)
 uniform bool u_debandEnabled;
 uniform float u_debandStrength;
@@ -391,23 +331,12 @@ float displayPeak() {
   return u_hdrPeak > 1.0 ? linearToSrgb(vec3(u_hdrPeak)).r : 1.0;
 }
 
-// erf(x), within 2e-4 (Winitzki's approximation).
-float erfApprox(float x) {
-  float x2 = x * x;
-  float t = x2 * (1.2732395 + 0.147 * x2) / (1.0 + 0.147 * x2);
-  return sign(x) * sqrt(1.0 - exp(-t));
-}
-
-// A uniformly lit box of half size `halfSize`, centred on the origin, seen
-// through a Gaussian blur of `sigma` (per axis): the exact convolution, a
-// product of two erfs. 1 deep inside a box much larger than sigma, falling off
-// around it as light spreading in two dimensions does, so a glow of any radius
-// costs the same and never bands or rings.
-float blurredBox(vec2 p, vec2 halfSize, vec2 sigma) {
-  vec2 s = 0.70710678 / sigma;
-  vec2 a = (p + halfSize) * s;
-  vec2 b = (p - halfSize) * s;
-  return 0.25 * (erfApprox(a.x) - erfApprox(b.x)) * (erfApprox(a.y) - erfApprox(b.y));
+// Identity up to `knee`, then eases toward 1.0 with the same slope at the join
+// (C2: tanh has no curvature at 0). Values far above the knee are capped so
+// tanh never sees an argument large enough to overflow on a driver.
+vec3 highlightShoulder(vec3 c, float knee) {
+  vec3 over = max(c - knee, 0.0) / (1.0 - knee);
+  return min(c, vec3(knee)) + (1.0 - knee) * tanh(min(over, vec3(10.0)));
 }
 
 // The stops as light: position `x` in stops (0 = the first stop, count - 1 =

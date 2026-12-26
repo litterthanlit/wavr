@@ -1,3 +1,5 @@
+import { DEFAULT_MAX_FPS } from "@wavr/core";
+
 export type PerformanceMode = "auto" | "quality" | "battery";
 
 /**
@@ -26,7 +28,8 @@ export interface EditorPerformanceSettings {
 const SETTINGS: Record<PerformanceMode, EditorPerformanceSettings> = {
   auto: {
     maxPixelRatio: 1.5,
-    maxFrameRate: 45,
+    maxFrameRate: DEFAULT_MAX_FPS,
+    // Below the cap, so a 120 Hz screen drawing every third refresh isn't softened for it.
     renderScale: { mode: "adaptive", minScale: 0.6, targetFps: 45 },
     sceneDprCap: 1.5,
     sceneMaxFps: 45,

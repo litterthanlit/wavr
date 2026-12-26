@@ -14,6 +14,7 @@ import {
   isLightRampPalette,
 } from "@wavr/core";
 import { PRESET_CATALOG } from "@wavr/core/presets";
+import { shaderLook } from "./presets";
 import { GradientType as SchemaGradientType } from "@wavr/schema";
 import {
   COMMAND_GRADIENT_TYPES,
@@ -56,17 +57,18 @@ describe("gradient types", () => {
 
   it("the Look grid shows the light fields, then the light modes, then the uploaded picture", () => {
     expect(GRADIENT_OPTIONS.map((option) => option.value)).toEqual([
-      "aperture", "cove", "halo", "corona", "lightWall",
-      "horizonGlow", "lightLeak", "liquidChrome", "iridescentFoil", "inkSmoke", "plasmaOrb", "flow", "pulse",
+      "aperture", "cove", "chamber", "resonance", "halo", "corona", "lightWall",
+      "horizonGlow", "lightLeak", "liquidChrome", "iridescentFoil", "inkSmoke", "plasmaOrb", "flow", "flow2", "pulse",
       "image",
     ]);
-    for (const option of GRADIENT_OPTIONS.slice(5, 13)) expect(isLightGradientType(option.value), option.value).toBe(true);
+    for (const option of GRADIENT_OPTIONS.slice(7, 16)) expect(isLightGradientType(option.value), option.value).toBe(true);
   });
 
   it("each look says what it is, and the light fields how they read their stops", () => {
     for (const option of GRADIENT_OPTIONS) expect(option.description, option.value).toMatch(/^[A-Z].*\.$/);
     const description = (type: string) => GRADIENT_OPTIONS.find((option) => option.value === type)?.description;
     expect(description("aperture")).toContain(LIGHT_FIELD_PALETTE_ROLES.aperture);
+    expect(description("chamber")).toContain(LIGHT_FIELD_PALETTE_ROLES.chamber);
     expect(description("cove")).toContain(LIGHT_FIELD_PALETTE_ROLES.cove);
     expect(description("lightWall")).toContain(LIGHT_FIELD_PALETTE_ROLES.lightWall);
   });
@@ -142,6 +144,9 @@ describe("gradient types", () => {
       flow: 27,
       pulse: 28,
       cove: 29,
+      chamber: 30,
+      resonance: 31,
+      flow2: 32,
     });
   });
 
@@ -177,18 +182,35 @@ describe("picking a look", () => {
     const before = { gradientType: store().gradientType, colors: store().colors, softness: store().softness };
     expect(before.gradientType).not.toBe("lightLeak");
 
-    store().setLook("lightLeak");
+    store().setLook(shaderLook("lightLeak"));
     expect(store().layers[store().activeLayerIndex]).toMatchObject(lookPatch("lightLeak"));
 
     store().undo();
     expect({ gradientType: store().gradientType, colors: store().colors, softness: store().softness }).toEqual(before);
   });
 
+  it("switches proportions without losing a mask or changing effects", () => {
+    const store = useGradientStore.getState;
+    const layer = () => store().layers[store().activeLayerIndex];
+    store().setLayerParam({
+      gradientType: "chamber", scale: 4, speed: 0,
+      maskEnabled: true, mask1: { ...layer().mask1, shape: "circle" },
+    });
+    const previous = layer();
+    const grain = store().grain;
+    store().setLook(shaderLook("aperture"));
+    expect(layer()).toMatchObject({ gradientType: "aperture", speed: 0.3, scale: 1.15, maskEnabled: true, mask1: previous.mask1 });
+    expect(store().grain).toBe(grain);
+    store().undo();
+    expect(layer()).toEqual(previous);
+    store().undo();
+  });
+
   it("does nothing for the look the layer already has", () => {
     const store = useGradientStore.getState;
     store().setDiscrete({ colors: [[0.1, 0.1, 0.1], [0.9, 0.8, 0.7]] });
     const colors = store().colors;
-    store().setLook(store().gradientType);
+    store().setLook(shaderLook(store().gradientType));
     expect(store().colors).toBe(colors);
   });
 });

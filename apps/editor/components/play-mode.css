@@ -1,0 +1,134 @@
+.editor-chrome { display: contents; }
+.editor-chrome > * { transition: opacity 240ms ease; }
+.editor-chrome[inert] > * { opacity: 0; }
+
+.play-stage {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform-origin: top left;
+  outline: none;
+}
+.play-stage[data-play="true"] { position: fixed; z-index: 70; }
+
+.play-stage[data-spatial="true"] canvas { cursor: grab; touch-action: none; }
+.play-stage[data-spatial="true"] canvas:active { cursor: grabbing; }
+.play-stage [data-scene3d-overlay] { opacity: var(--scene-opacity, 1); }
+
+/* Controls sit in the margins of the projection. The centre always belongs
+   to the camera. Leave a quiet exit visible when everything else fades. */
+.play-controls {
+  --edge: clamp(16px, 3vw, 48px);
+  --glass: rgb(9 11 19 / 60%);
+  position: fixed;
+  inset: 0;
+  z-index: 71;
+  pointer-events: none;
+  color: #fff;
+  font: 500 13px/1.3 var(--font-sans, system-ui), sans-serif;
+  letter-spacing: -.012em;
+}
+.play-top, .play-bottom {
+  position: absolute;
+  left: max(var(--edge), env(safe-area-inset-left));
+  right: max(var(--edge), env(safe-area-inset-right));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.play-top { top: max(var(--edge), env(safe-area-inset-top)); }
+.play-bottom { bottom: max(var(--edge), env(safe-area-inset-bottom)); align-items: end; }
+.play-options, .play-dock, .play-edit {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--glass);
+  border-radius: 30px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+  backdrop-filter: blur(16px);
+  pointer-events: auto;
+  transition: opacity 400ms ease;
+}
+.play-controls button, .gallery-title a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
+  border-radius: 24px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.play-controls .play-edit { padding: 0 16px; }
+.play-options button[aria-pressed="true"], .play-dock button[aria-pressed="true"] { background: rgb(255 255 255 / 18%); }
+.play-controls button:hover, .gallery-title a:hover { background-color: rgb(255 255 255 / 20%); }
+.play-controls .play-edit:hover { background-color: rgb(9 11 19 / 80%); }
+.play-controls button:disabled { opacity: .4; cursor: default; }
+.play-controls :focus-visible { outline: 2px solid white; box-shadow: 0 0 0 4px #111; }
+.play-dock button:has(> svg:only-child) { padding: 0; }
+.play-dock button[aria-label="Pulse"] { padding-inline: 10px; }
+.pulse-ring {
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  outline: 1px solid rgb(255 255 255 / 65%);
+  outline-offset: -5px;
+}
+.play-wave { display: flex; align-items: center; gap: 2px; height: 16px; }
+.play-wave i { width: 2px; height: 4px; background: currentColor; border-radius: 1px; }
+[aria-pressed="true"] .play-wave i:nth-child(even) { height: 10px; }
+[aria-pressed="true"] .play-wave i:nth-child(3) { height: 16px; }
+.sound-error { position: absolute; right: var(--edge); top: calc(var(--edge) + 56px); }
+.gallery-caption, .sound-error {
+  text-shadow: 0 1px 5px #000b;
+  isolation: isolate;
+  transition: opacity 400ms ease;
+}
+.gallery-caption { position: relative; }
+.gallery-caption::before, .sound-error::before {
+  content: "";
+  position: absolute;
+  inset: -65px -100px;
+  z-index: -1;
+  background: radial-gradient(ellipse, #0609139e, transparent 70%);
+}
+.gallery-title { display: flex; align-items: center; font-size: clamp(22px, 2.2vw, 34px); letter-spacing: -.045em; }
+.gallery-title a { padding: 0; pointer-events: auto; margin-block: -6px; }
+.gallery-next {
+  margin-top: 6px;
+  text-transform: uppercase;
+  font: 500 11px/1.5 ui-monospace, monospace;
+  letter-spacing: .06em;
+}
+.play-controls[data-idle="true"] :is(.play-dock, .play-options, .gallery-caption):not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+.play-controls[data-idle="true"] .gallery-title a { pointer-events: none; }
+.play-controls[data-idle="true"] .play-edit:not(:focus-visible) { opacity: .52; }
+@media (max-width: 1150px) { .topbar-label-fixed { display: none; } }
+@media (max-width: 640px) {
+  .play-bottom { align-items: center; flex-direction: column; gap: 20px; }
+  .gallery-caption { text-align: center; }
+  .gallery-title { justify-content: center; }
+  .play-controls { font-size: 12px; }
+  .play-controls button, .play-controls .play-edit { padding-inline: 10px; gap: 6px; }
+}
+@media (max-width: 360px) {
+  .play-controls { --edge: 9px; }
+  .play-controls button, .play-controls .play-edit { padding-inline: 7px; }
+  .play-dock button[aria-label="Pulse"] { padding-inline: 7px; font-size: 0; gap: 0; }
+}
+@media (max-width: 480px) { .topbar .topbar-secondary { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .editor-chrome > *, .play-controls * { transition: none; }
+}

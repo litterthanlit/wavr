@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { attachPointer, type PointerTarget } from "@wavr/core";
 import {
+  BODY_MIN_VISIT,
   MAX_POINTER_SPEED,
   POINTER_OMEGA,
   createPointerState,
@@ -153,27 +154,31 @@ describe("pointer presence", () => {
     expect(state.presence.value).toBe(1);
     setPointerPresent(state, false);
     const seen: number[] = [];
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 180; i++) {
       stepPointer(state, 1 / 60);
       seen.push(state.presence.value);
     }
     expect(seen[0]).toBeLessThan(1);
     expect(seen[0]).toBeGreaterThan(0.9);
-    expect(seen[29]).toBeGreaterThan(0); // not gone after 500 ms of ... still easing
-    expect(seen[89]).toBe(0);
+    // What the finger pressed recovers over about a second and a half.
+    expect(seen[29]).toBeGreaterThan(0.3);
+    expect(seen[89]).toBeLessThan(0.02);
+    expect(seen[179]).toBe(0);
     for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeLessThanOrEqual(seen[i - 1]);
     expect(state.x.value).toBe(0.25);
     expect(state.y.value).toBe(0.75);
-    expect(isPointerSettled(state)).toBe(true);
   });
 
   it("jumps to where the pointer enters rather than sweeping across from the old spot", () => {
     const state = pointerAt(0.1, 0.1);
     setPointerPresent(state, false);
-    run(state, 1, 1 / 60); // fully gone
+    run(state, 5, 1 / 60); // fully gone
+    expect(isPointerSettled(state)).toBe(true);
     setPointerTarget(state, 0.9, 0.8);
-    expect(state.x.value).toBe(0.9);
-    expect(state.y.value).toBe(0.8);
+    for (const { x, y } of [state, state.body]) {
+      expect(x.value).toBe(0.9);
+      expect(y.value).toBe(0.8);
+    }
     expect(pointerVelocity(state, 1)).toEqual([0, 0]);
   });
 
@@ -183,6 +188,58 @@ describe("pointer presence", () => {
     for (let i = 0; i < 6; i++) stepPointer(state, 1 / 60); // 100 ms: mostly still there
     setPointerTarget(state, 0.9, 0.5);
     expect(state.x.value).toBeLessThan(0.2);
+  });
+});
+
+describe("the body", () => {
+  it("follows the hand late, without overshoot, and arrives within a second and a half", () => {
+    const state = pointerAt(0.2, 0.5);
+    setPointerTarget(state, 0.8, 0.5);
+    const seen: number[] = [];
+    for (let i = 0; i < 90; i++) {
+      stepPointer(state, 1 / 60);
+      seen.push(state.body.x.value);
+      expect(state.body.x.value).toBeLessThanOrEqual(state.x.value);
+    }
+    // It has set off after 200 ms, is on its way at 400 ms and has arrived by 1.5 s.
+    expect(seen[11]).toBeGreaterThan(0.2 + 0.6 * 0.2);
+    expect(seen[23]).toBeLessThan(0.2 + 0.6 * 0.7);
+    expect(seen[89]).toBeGreaterThan(0.79);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+  });
+
+  it("does not move against a hand that sways once every two seconds", () => {
+    const state = pointerAt(0.5, 0.5);
+    let together = 0;
+    for (let i = 0; i < 1200; i++) {
+      const hand = 0.3 * Math.sin((Math.PI * i) / 60);
+      setPointerTarget(state, 0.5 + hand, 0.5);
+      stepPointer(state, 1 / 60);
+      if (i >= 600) together += hand * (state.body.x.value - 0.5);
+    }
+    expect(together).toBeGreaterThan(0);
+  });
+
+  it("answers a tap in full, then lets go", () => {
+    const state = createPointerState();
+    setPointerTarget(state, 0.9, 0.5);
+    run(state, 0.1, 1 / 60);
+    setPointerPresent(state, false);
+    const seen: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      stepPointer(state, 1 / 60);
+      seen.push(state.body.presence.value);
+    }
+    expect(Math.max(...seen)).toBeGreaterThan(0.85);
+    expect(seen[299]).toBe(0);
+    expect(isPointerSettled(state)).toBe(true);
+  });
+
+  it("lets go at once when a pointer that has stayed leaves", () => {
+    const state = pointerAt(0.9, 0.5);
+    setPointerPresent(state, false);
+    run(state, BODY_MIN_VISIT, 1 / 60);
+    expect(state.body.presence.value).toBeLessThan(0.5);
   });
 });
 

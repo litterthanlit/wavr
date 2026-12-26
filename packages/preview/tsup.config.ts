@@ -1,7 +1,16 @@
+import { define } from "./assets";
 import { defineConfig } from "tsup";
 
 export default defineConfig([
   {
+    define,
+    esbuildOptions(options) {
+      options.alias = {
+        "react/jsx-runtime": "preact/jsx-runtime",
+        react: "preact/compat",
+      };
+      options.jsx = "automatic";
+    },
     entry: { index: "src/index.ts" },
     format: ["esm", "cjs"],
     dts: true,
@@ -12,6 +21,14 @@ export default defineConfig([
     sourcemap: true,
   },
   {
+    define,
+    esbuildOptions(options) {
+      options.alias = {
+        "react/jsx-runtime": "preact/jsx-runtime",
+        react: "preact/compat",
+      };
+      options.jsx = "automatic";
+    },
     entry: { "wavr-preview": "src/iife.ts" },
     format: ["iife"],
     globalName: "Wavr",
