@@ -10,7 +10,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { resolveConfig, type ColorProfile, type LayerParams } from "@wavr/core";
 import { PIECES, findLook, pieceOf, type PresetEntry } from "@wavr/core/presets";
 import Knob from "./Knob";
+import ColorField from "./ColorField";
 import GradientBar from "./ui/GradientBar";
+import { fromHex, srgbToP3 } from "../lib/color-pick";
 import { cssColor } from "../lib/css-color";
 import {
   MAX_STOPS,
@@ -166,10 +168,32 @@ function Hex({ color, save }: { color: string; save: (hex: string) => void }) {
         if (e.key === "Enter") e.currentTarget.blur();
       }}
       onBlur={() => {
-        if (/^#?[a-f0-9]{6}$/i.test(value)) save(value);
-        else set(color);
+        if (!/^#?[a-f0-9]{6}$/i.test(value)) set(color);
+        else if (value.replace("#", "").toUpperCase() !== color.slice(1)) save(value);
       }}
     />
+  );
+}
+
+type ScreenPicker = new () => { open: () => Promise<{ sRGBHex: string }> };
+
+/** Takes a colour from anywhere on the screen, in browsers that can. */
+function Eyedropper({ onColor }: { onColor: (color: Rgb) => void }) {
+  const { EyeDropper } = window as { EyeDropper?: ScreenPicker };
+  if (!EyeDropper) return null;
+  return (
+    <button
+      aria-label="Pick a color from the screen"
+      title="Pick a color from the screen"
+      onClick={() =>
+        // Escape rejects it, and leaves the colour as it was.
+        void new EyeDropper().open().then(({ sRGBHex }) => onColor(fromHex(sRGBHex)), () => {})
+      }
+    >
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m13 7 4 4m-6-2 4 4-7.5 7.5H4V17Zm1-1 3.5-3.5a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L16 12" />
+      </svg>
+    </button>
   );
 }
 
@@ -185,10 +209,9 @@ export function Colors({ state: s, change, commit }: Model) {
   const i = Math.min(index, colors.length - 1);
   const role = (stop: number) => colorRole(s.gradientType, stop, colors.length);
   const hex = cssColor(colors[i]).toUpperCase();
-  function edit(value: string, continuous = false) {
-    const n = parseInt(value.replace("#", ""), 16);
+  function edit(color: Rgb, continuous = false) {
     const next = colors.slice();
-    next[i] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => v / 255) as Rgb;
+    next[i] = color;
     change({ colors: next }, continuous);
   }
   function add() {
@@ -225,15 +248,16 @@ export function Colors({ state: s, change, commit }: Model) {
         softness={s.softness}
         oklab={s.oklabEnabled}
       />
+      <ColorField
+        key={i}
+        color={colors[i]}
+        profile={s.colorProfile}
+        onColor={(color) => edit(color, true)}
+        commit={commit}
+      />
       <div className="line">
-        <input
-          type="color"
-          aria-label="Stop color"
-          value={hex}
-          onChange={(e) => edit(e.currentTarget.value, true)}
-          onBlur={commit}
-        />
-        <Hex key={hex + i} color={hex} save={edit} />
+        <Hex key={hex + i} color={hex} save={(value) => edit(fromHex(value))} />
+        <Eyedropper onColor={(color) => edit(s.colorProfile === "display-p3" ? srgbToP3(color) : color)} />
         <button
           disabled={colors.length <= 2}
           onClick={() => {
