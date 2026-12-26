@@ -5,7 +5,6 @@ import { getEffectDefinition, type EffectId } from "./effect-registry";
 export type RenderPassKind =
   | "draw"
   | "post"
-  | "feedback"
   | "composite"
   | "copy"
   | "downsample"
@@ -123,20 +122,9 @@ export function compileRenderPlan(input: WavrSceneDocumentValue): RenderPlan {
   }
 
   const activeEffects = document.postEffects.filter((effect) => effect.enabled && isKnownEffectId(effect.type));
-  const feedbackActive = activeEffects.some((effect) => getEffectDefinition(effect.type as EffectId).passType === "feedback");
 
   for (const effect of activeEffects) {
     const definition = getEffectDefinition(effect.type as EffectId);
-    if (definition.id === "realBloom" && feedbackActive) {
-      compatibilityWarnings.push({
-        code: "real-bloom-feedback-disabled",
-        severity: "warning",
-        message: "Real bloom is skipped while feedback is active in the current renderer.",
-        effectId: "realBloom",
-      });
-      continue;
-    }
-
     if (definition.id === "realBloom") {
       const brightTarget = "realBloom:brights";
       const blurXTarget = "realBloom:blur-x";
@@ -148,14 +136,6 @@ export function compileRenderPlan(input: WavrSceneDocumentValue): RenderPlan {
       passes.push(pass("post:realBloom:blur-x", "post", "realBloom:blur-x", [brightTarget], blurXTarget, ["realBloom"], 0.5));
       passes.push(pass("post:realBloom:blur-y", "post", "realBloom:blur-y", [blurXTarget], blurYTarget, ["realBloom"], 0.5));
       passes.push(pass("post:realBloom:composite", "composite", "realBloom:composite", [currentTarget, blurYTarget], currentTarget, ["realBloom"]));
-      continue;
-    }
-
-    if (definition.passType === "feedback") {
-      const target = `${definition.id}:accum`;
-      resources.push(resource(target, true));
-      passes.push(pass(`post:${definition.id}`, "feedback", definition.id, [currentTarget], target, [definition.id]));
-      currentTarget = target;
       continue;
     }
 

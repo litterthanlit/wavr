@@ -16,34 +16,13 @@ const BASE: GradientConfig = { layers: [{ type: "lightWall", colors: [[1, 0, 0],
 
 // A non-default value for every mappable config field.
 const SAMPLES: { [K in keyof typeof CONFIG_FIELD_STATE_KEYS]: GradientConfig[K] } = {
-  noise: { enabled: true, intensity: 0.71, scale: 2.3 },
   grain: 0.42,
   mouseReact: 0.91,
-  bloom: { enabled: true, intensity: 0.66 },
   vignette: 0.37,
-  blur: { enabled: true, amount: 3.5 },
-  radialBlur: 0.44,
-  chromaticAberration: 0.55,
-  hueShift: 33,
-  ascii: { enabled: true, size: 13 },
-  dither: { enabled: true, size: 7 },
-  curl: { enabled: true, intensity: 0.77, scale: 1.9 },
-  kaleidoscope: { enabled: true, segments: 9, rotation: 21 },
-  reactionDiffusion: { enabled: true, intensity: 0.81, scale: 1.7 },
-  pixelSort: { enabled: true, intensity: 0.62, threshold: 0.33 },
-  feedback: { enabled: true, decay: 0.88 },
-  parallax: { enabled: true, strength: 0.93 },
-  shape3d: { enabled: true, shape: "torus", perspective: 2.2, rotationSpeed: 0.9, zoom: 1.6, lighting: 0.2 },
-  meshDistortion: { enabled: true, displacement: 0.77, frequency: 3.3, speed: 0.95 },
   oklabEnabled: false,
   toneMapMode: 2,
   colorProfile: "display-p3",
   hdrHeadroom: 1.5,
-  ripple: { enabled: true, intensity: 0.73 },
-  glow: { enabled: true, intensity: 0.64, radius: 0.11 },
-  caustic: { enabled: true, intensity: 0.58 },
-  liquify: { enabled: true, intensity: 0.69, scale: 3.1 },
-  trail: { enabled: true, length: 0.5, width: 0.2 },
   realBloomEnabled: true,
   deband: { enabled: false, strength: 2.5 },
 };
@@ -118,7 +97,7 @@ describe("preset thumbnails", () => {
 });
 
 describe("presetToStorePatch", () => {
-  it("always sets the layer look, brightness and saturation", () => {
+  it("always sets the layer look", () => {
     const patch = presetToStorePatch({ layers: [{ type: "halo", colors: [[0.1, 0.2, 0.3]], speed: 0.7 }] });
     expect(patch).toEqual({
       gradientType: "halo",
@@ -129,8 +108,6 @@ describe("presetToStorePatch", () => {
       fill: 0.5,
       focus: 0.5,
       colors: [[0.1, 0.2, 0.3]],
-      brightness: 1,
-      saturation: 1,
     });
   });
 
@@ -139,8 +116,8 @@ describe("presetToStorePatch", () => {
   });
 
   it("adds only the effects a preset states", () => {
-    const patch = presetToStorePatch({ ...BASE, grain: 0, bloom: { enabled: false, intensity: 0.3 } });
-    expect(patch).toMatchObject({ grain: 0, bloomEnabled: false, bloomIntensity: 0.3 });
+    const patch = presetToStorePatch({ ...BASE, grain: 0, realBloomEnabled: false });
+    expect(patch).toMatchObject({ grain: 0, realBloomEnabled: false });
     expect(patch).not.toHaveProperty("vignette");
     expect(patch).not.toHaveProperty("noiseEnabled");
   });

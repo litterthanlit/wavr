@@ -14,7 +14,11 @@
     },
     "./iife": "./dist/wavr-preview.js"
   },
-  "files": ["dist", "src", "README.md"],
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
   "sideEffects": false,
   "scripts": {
     "build": "tsup",
@@ -25,6 +29,7 @@
     "@wavr/core": "workspace:*",
     "@wavr/schema": "workspace:*",
     "happy-dom": "^15.11.7",
+    "preact": "^10.29.8",
     "tsup": "^8.0.0",
     "typescript": "^5",
     "vitest": "^1.6.0"

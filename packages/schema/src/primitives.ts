@@ -28,9 +28,3 @@ export type GradientType = z.infer<typeof GradientType>;
 
 export const BlendMode = d("BlendMode", z.enum(BLEND_MODES));
 export type BlendMode = z.infer<typeof BlendMode>;
-
-export const Shape3DKind = d(
-  "Shape3DKind",
-  z.enum(["sphere", "torus", "plane", "cylinder", "cube"])
-);
-export type Shape3DKind = z.infer<typeof Shape3DKind>;

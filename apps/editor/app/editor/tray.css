@@ -1,0 +1,90 @@
+/* While a panel is open the piece lifts off the bottom as one picture, and the
+   controls sit on the floor it leaves. Every panel fits the same floor, so the
+   piece holds still when one follows another. Shorter windows have no room for
+   the floor: there the panels stay over the piece. */
+.art {
+  --floor: 238px;
+  --headroom: 16px;
+  transform-origin: top center;
+  transition: transform var(--litt-dur-expressive) var(--litt-ease-expressive);
+}
+@media (max-width: 760px) {
+  /* Clear of the wordmark. */
+  .art {
+    --headroom: 56px;
+  }
+}
+@media (min-height: 560px) {
+  main:has([aria-expanded="true"]) .art {
+    /* tan(atan2(a, b)) is a / b for two lengths. */
+    transform: translateY(var(--headroom))
+      scale(calc(1 - tan(atan2(var(--floor) + var(--headroom) + max(20px, env(safe-area-inset-bottom)), 100dvh))));
+  }
+  main .instrument {
+    --inset: max(20px, env(safe-area-inset-bottom));
+  }
+  main:has([aria-expanded="true"]) .instrument .rail {
+    box-shadow: none;
+  }
+  main:has([aria-expanded="true"]) .instrument :is(.rail, .card)::before {
+    opacity: 0;
+  }
+  main .instrument .card {
+    left: 0 !important;
+    right: 0;
+    margin-inline: auto;
+    padding-block: 8px;
+    box-shadow: none;
+    animation: card-in 240ms 140ms backwards;
+  }
+  main .instrument .card[data-panel="Tune"] {
+    bottom: calc(var(--inset) + 92px);
+  }
+  main .instrument .card:is([data-panel="Finish"], [data-panel="Export"]) {
+    display: grid;
+    width: 640px;
+  }
+  main .instrument .card[data-panel="Finish"] {
+    grid-template-columns: repeat(3, 1fr);
+    align-items: end;
+    column-gap: 32px;
+    bottom: calc(var(--inset) + 76px);
+  }
+  main .instrument .card[data-panel="Export"] {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 48px;
+  }
+  main .instrument .card:is([data-panel="Finish"], [data-panel="Export"]) h2 {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  main .instrument .card hr {
+    display: none;
+  }
+  main .instrument .card :is(.line, .dial) {
+    margin: 0;
+  }
+}
+@media (min-height: 560px) and (max-width: 760px) {
+  main .instrument .card:is([data-panel="Finish"], [data-panel="Export"]) {
+    gap: 16px 20px;
+  }
+  /* Two columns leave no room for these. A screen reader still gets them. */
+  main .instrument .card[data-panel="Export"] small {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .art {
+    transition: none;
+  }
+  main .instrument .card {
+    animation: none;
+  }
+}

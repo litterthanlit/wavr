@@ -15,14 +15,17 @@ describe("HDR headroom in the editor", () => {
       PRESET_CATALOG.filter((preset) => preset.category === "lightFields").map((preset) => [preset.id, preset.config.hdrHeadroom]),
     );
     expect(headroom).toEqual({
-      aperture: 1.5, cobaltAperture: 1.5, duskAperture: 1.5,
+      aperture: 1.5, cobaltAperture: 1.5, duskAperture: 1.5, daylight: 1,
       ganzfeld: 1, lightWall: 1, lagoonWall: 1,
-      halo: 2, iceHalo: 2, corona: 1.5, iceVeil: 1.5,
+      halo: 2, iceHalo: 2, corona: 1.5, tungstenCorona: 1.5, iceVeil: 1.5,
       cove: 1.5, emberCove: 1.5,
-      chamber: 1.5, skyChamber: 1,
+      chamber: 1.5, skyChamber: 1, resonance: 1, duskResonance: 1,
     });
-    // Nothing else asks for HDR.
-    expect(PRESET_CATALOG.filter((preset) => preset.category !== "lightFields" && preset.config.hdrHeadroom)).toEqual([]);
+    // Gallery also exhibits three light gradients in Display P3.
+    const extra = PRESET_CATALOG.filter(preset => preset.category !== "lightFields" && preset.config.hdrHeadroom);
+    expect(Object.fromEntries(extra.map(preset => [preset.id, preset.config.hdrHeadroom]))).toEqual({
+      plasmaOrb: 1, amberOrb: 1, lightLeak: 1,
+    });
   });
 
   it("loads a patch that brings colours without a headroom as standard range, and keeps one that names it", () => {

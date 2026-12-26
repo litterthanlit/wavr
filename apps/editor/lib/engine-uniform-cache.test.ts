@@ -78,7 +78,7 @@ describe("GradientEngine uniform uploads", () => {
       stateWith([red, blue]),
       stateWith([blue, red]),
       stateWith([red]),
-      stateWith([red, blue], { bloomEnabled: true }),
+      stateWith([red, blue], { grain: 0.3 }),
       stateWith([red, green, blue, green]),
       stateWith([green, red]),
     ];

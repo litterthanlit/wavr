@@ -119,8 +119,8 @@ describe("schema invariants", () => {
   collectNumbers(GradientConfig, "", new Set(), numbers);
 
   it("visits a non-trivial number of objects and numbers", () => {
-    expect(objects.length).toBeGreaterThan(15); // root + 19 effects + layer
-    expect(numbers.length).toBeGreaterThan(30);
+    expect(objects.length).toBeGreaterThanOrEqual(4); // root, layer, realBloom and deband
+    expect(numbers.length).toBeGreaterThanOrEqual(12);
   });
 
   it("every ZodObject has .strict() unknownKeys", () => {
@@ -202,7 +202,7 @@ describe("strict-mode behavior", () => {
   });
 
   it("rejects out-of-range numerics", () => {
-    const bad = { ...DEFAULT_CONFIG, brightness: 99 } as unknown;
+    const bad = { ...DEFAULT_CONFIG, vignette: 99 } as unknown;
     expect(GradientConfig.safeParse(bad).success).toBe(false);
   });
 
@@ -224,31 +224,6 @@ describe("accepts effect groups", () => {
   it("accepts a config with every effect group enabled", () => {
     const full = {
       ...DEFAULT_CONFIG,
-      noise: { enabled: true, intensity: 0.3, scale: 1 },
-      bloom: { enabled: true, intensity: 0.3 },
-      blur: { enabled: true, amount: 0.2 },
-      curl: { enabled: true, intensity: 0.5, scale: 1 },
-      kaleidoscope: { enabled: true, segments: 6, rotation: 0 },
-      reactionDiffusion: { enabled: true, intensity: 0.5, scale: 1 },
-      pixelSort: { enabled: true, intensity: 0.5, threshold: 0.5 },
-      feedback: { enabled: true, decay: 0.5 },
-      ascii: { enabled: true, size: 8 },
-      dither: { enabled: true, size: 4 },
-      parallax: { enabled: true, strength: 0.5 },
-      shape3d: {
-        enabled: true,
-        shape: "sphere" as const,
-        perspective: 1.5,
-        rotationSpeed: 0.3,
-        zoom: 1,
-        lighting: 0.5,
-      },
-      meshDistortion: { enabled: true, displacement: 0.3, frequency: 2, speed: 0.5 },
-      ripple: { enabled: true, intensity: 0.5 },
-      glow: { enabled: true, intensity: 0.5, radius: 0.05 },
-      caustic: { enabled: true, intensity: 0.5 },
-      liquify: { enabled: true, intensity: 0.3, scale: 2 },
-      trail: { enabled: true, length: 0.96, width: 0.05 },
       realBloom: { enabled: true },
       deband: { enabled: true, strength: 1 },
     };

@@ -12,17 +12,12 @@ describe("mouse warp wiring", () => {
   const layer = stripComments(read("layer.glsl"));
   const mouse = stripComments(read("mouse.glsl"));
 
-  it("layer main warps the uv once, right before the gradient, and not the 3D surface uv", () => {
+  it("layer main warps the uv once, right before the gradient", () => {
     const main = layer.slice(layer.indexOf("void main()"));
     expect(main.match(/\bmouseWarp\(/g)).toHaveLength(1);
     expect(main.indexOf("mouseWarp(")).toBeLessThan(main.indexOf("computeGradient("));
 
-    // It sits in the else branch of the 3D projection, so projected uvs are left alone.
-    const threeD = main.indexOf("if (u_3dEnabled)");
     const warp = main.indexOf("mouseWarp(");
-    expect(main.slice(threeD, warp)).toMatch(/\}\s*else\s*\{\s*uv = $/);
-    // After parallax and the distortion map.
-    expect(main.indexOf("u_parallaxEnabled")).toBeLessThan(warp);
     expect(main.indexOf("u_hasDistortionMap")).toBeLessThan(warp);
   });
 
@@ -57,39 +52,32 @@ describe("mouse warp wiring", () => {
     }
   });
 
-  it("the pointer as an eye is gated the same way, and only chamber looks through it", () => {
-    const eye = /^vec2 mouseEye\(\) \{([\s\S]*?)\n\}/m.exec(mouse)?.[1] ?? "";
-    expect(eye).toContain("if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);");
-    expect(eye).toContain("clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0)");
-    // A gradient that moves its eye is not also bent, and no other gradient has an eye.
-    expect(mouse).toMatch(new RegExp(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS.chamber}\\n#define WAVR_MOUSE_WARP mouseWarpNone`));
-    expect(mouse.match(/define WAVR_MOUSE_WARP mouseWarpNone\b/g)).toHaveLength(1);
+  it("uses each shader's own response without a second surface warp", () => {
     const gradients = stripComments(read("gradients.glsl"));
-    expect(gradients.match(/\bmouseEye\(/g)).toHaveLength(1);
-    const chamber = gradients.slice(gradients.indexOf("vec3 chamberGradient("));
-    expect(chamber.slice(0, chamber.indexOf("#endif"))).toContain("mouseEye()");
+    const responses = {
+      mouseEye: ["aperture", "chamber", "halo", "liquidChrome", "corona", "cove"],
+      lightPointer: ["pulse", "horizonGlow", "lightLeak"],
+      touchPointer: ["plasmaOrb", "resonance", "flow", "flow2"],
+      wallLight: ["lightWall"],
+    } as const;
+    for (const [helper, types] of Object.entries(responses)) {
+      for (const type of types) {
+        expect(mouse).toContain(`WAVR_GRADIENT == ${GRADIENT_TYPE_IDS[type]}\n#define WAVR_MOUSE_WARP mouseWarpNone`);
+        const body = gradients.slice(gradients.indexOf(`vec3 ${type}Gradient(`));
+        expect(body.slice(0, body.indexOf("#endif")), type).toContain(helper + "(");
+      }
+    }
+    expect(mouse).toContain("if (u_mouseReact <= 0.0 || u_mouseBodyPresence <= 0.0) return vec2(0.0);");
+    expect(mouse).toContain("clamp(u_mouseReact * u_mouseBodyPresence, 0.0, 1.0)");
+    expect(mouse).toContain("clamp(u_mouseReact * u_mousePresence, 0.0, 1.0)");
   });
 
   it("measures in aspect-correct space", () => {
     expect(mouse).toContain("vec2(u_resolution.x / u_resolution.y, 1.0)");
   });
 
-  it("the old in-gradient displacement functions are gone; mouseWarp is the only way in", () => {
+  it("does not reintroduce the old displacement functions", () => {
     expect(mouse).not.toMatch(/\b(fluid|vortex|magnet|gravity)Displace\b|\brippleEffect\b/);
-  });
-
-  it("parallax is centred, presence-gated and mirrored rather than wrapped", () => {
-    expect(layer).toContain("(u_mouseSmooth - 0.5) * u_mousePresence");
-    expect(layer).not.toMatch(/fract\(uv \+ offset\)/);
-    expect(layer).toContain("1.0 - abs(1.0 - mod(uv + offset, 2.0))");
-  });
-
-  it("the mesh vertex lift is aspect-correct, compact and presence-gated", () => {
-    const vertex = stripComments(read("vertex.glsl"));
-    expect(vertex).toContain("uniform float u_mousePresence;");
-    expect(vertex).toContain("u_resolution.x / u_resolution.y");
-    expect(vertex).toContain("u_mouseReact * u_mousePresence");
-    expect(vertex).not.toContain("exp(");
   });
 
   it("the post pass has no leftover flat trail or ripple blending", () => {

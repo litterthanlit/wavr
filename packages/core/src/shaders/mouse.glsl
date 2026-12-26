@@ -3,16 +3,22 @@
 // ============================================================
 // One displacement of the layer's sampling coordinates around the pointer.
 // layer.glsl calls mouseWarp() once on the layer's uv, right before the
-// gradient is evaluated. Chamber uses mouseWarpNone and moves the viewpoint
-// with mouseEye() instead, keeping the edges of the room straight.
+// gradient is evaluated. Shaders that move a light, viewpoint or field
+// internally skip the surface warp to avoid applying the gesture twice.
 //
 // Engine inputs (GradientEngine.setLayerGlobals):
-//   u_mouseSmooth    the pointer, smoothed without overshoot: uv, y up
+//   u_mouseSmooth    the finger: the pointer, smoothed without overshoot: uv, y up
 //   u_mouseVelocity  its velocity in canvas heights per second (aspect-correct)
 //   u_mousePresence  0..1: eases in when the pointer enters, out when it leaves
+//   u_mouseBody, u_mouseBodyPresence
+//                    the same two for the body, which follows with weight
 //   u_mouseReact     the user's strength, 0..1
 //
-// What every style guarantees:
+// What happens at the pointer reads the finger: the warps, wallLight(),
+// touchPointer(). What the whole piece does in answer reads the body:
+// mouseEye(), lightPointer().
+//
+// What the local warp styles guarantee:
 //  - Distances are measured in aspect-correct space (x scaled by width/height,
 //    so the unit is the canvas height): the influence is a circle exactly
 //    under the pointer at any canvas shape.
@@ -104,20 +110,36 @@ vec2 mouseWarpWave(vec2 uv) {
   return mouseDisplace(uv, d * f.amount);
 }
 
-// None: the picture is not bent. For a gradient that answers the pointer as an
-// eye instead (mouseEye(), below).
+// Leave the surface intact when the shader handles the gesture itself.
 vec2 mouseWarpNone(vec2 uv) {
   return uv;
 }
 
-// The pointer as the viewer's head, for a gradient that is a space seen from a
-// point (chamber): where the pointer is across the frame, -1 (left, bottom) to
-// 1 (right, top), scaled by react * presence, so it is zero while the pointer
-// is away and eases in and out with it. The gradient moves its eye by this;
-// the picture is drawn from there, not bent.
+// The viewer's position from -1 (left, bottom) to 1 (right, top).
+// Ease to the centre as the pointer leaves.
 vec2 mouseEye() {
-  if (u_mouseReact <= 0.0 || u_mousePresence <= 0.0) return vec2(0.0);
-  return (u_mouseSmooth - 0.5) * (2.0 * clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mousePresence, 0.0, 1.0));
+  if (u_mouseReact <= 0.0 || u_mouseBodyPresence <= 0.0) return vec2(0.0);
+  return (u_mouseBody - 0.5) * (2.0 * clamp(u_mouseReact, 0.0, 1.0) * clamp(u_mouseBodyPresence, 0.0, 1.0));
+}
+
+// Canvas-centred coordinates and eased strength of a light the pointer leads.
+// Use the strength as a weight, so leaving the canvas fades the effect where
+// the pointer was.
+vec3 lightPointer() {
+  return vec3(centeredUV(u_mouseBody), clamp(u_mouseReact * u_mouseBodyPresence, 0.0, 1.0));
+}
+
+// The same for a mark left right under the finger.
+vec3 touchPointer() {
+  return vec3(centeredUV(u_mouseSmooth), clamp(u_mouseReact * u_mousePresence, 0.0, 1.0));
+}
+
+// Light wall bends only the light behind the glass. Return the local
+// sampling offset in canvas heights and the strength of the reflection.
+vec3 wallLight(vec2 uv) {
+  MouseField f = mouseField(uv, 1.48);
+  float strength = f.w * f.amount;
+  return vec3(0.64 * f.p - 0.058 * f.motion, 1.0) * strength;
 }
 
 // Style per gradient (ids: GRADIENT_TYPE_IDS in engine.ts). A new gradient mode
@@ -127,32 +149,36 @@ vec2 mouseEye() {
 #elif WAVR_GRADIENT == 8
 #define WAVR_MOUSE_WARP mouseWarpPush
 #elif WAVR_GRADIENT == 17
-#define WAVR_MOUSE_WARP mouseWarpSwirl
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 18
 #define WAVR_MOUSE_WARP mouseWarpWave
 #elif WAVR_GRADIENT == 19
-#define WAVR_MOUSE_WARP mouseWarpLens
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 20
-#define WAVR_MOUSE_WARP mouseWarpPush
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 21
 #define WAVR_MOUSE_WARP mouseWarpSwirl
 #elif WAVR_GRADIENT == 22
-#define WAVR_MOUSE_WARP mouseWarpLens
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 23
-#define WAVR_MOUSE_WARP mouseWarpLens
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 24
-#define WAVR_MOUSE_WARP mouseWarpSwirl
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 25
-#define WAVR_MOUSE_WARP mouseWarpPush
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 26
-#define WAVR_MOUSE_WARP mouseWarpPush
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 27
-#define WAVR_MOUSE_WARP mouseWarpSwirl
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 28
-#define WAVR_MOUSE_WARP mouseWarpLens
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 29
-#define WAVR_MOUSE_WARP mouseWarpLens
+#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 30
+#define WAVR_MOUSE_WARP mouseWarpNone
+#elif WAVR_GRADIENT == 31
+#define WAVR_MOUSE_WARP mouseWarpNone
+#elif WAVR_GRADIENT == 32
 #define WAVR_MOUSE_WARP mouseWarpNone
 #else
 #error No mouse warp style for this WAVR_GRADIENT

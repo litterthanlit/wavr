@@ -1,6 +1,6 @@
 # Spec 0003 — Editor URL-state wiring
 
-> **Status:** Draft
+> **Status:** Draft. Back/forward no longer walk the config history: every write replaces the history entry, so Back leaves the editor and undo steps through the edits.
 > **Blocks:** Step 1 completion in HANDOFF.md
 > **Depends on:** `@wavr/schema` (encodeUrl/decodeUrl/tryDecodeUrl/migrate).
 

@@ -20,7 +20,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "aperture",
     label: "Aperture",
-    description: `An opening of light in a wall. ${LIGHT_FIELD_PALETTE_ROLES.aperture}`,
+    description: `Light shifts behind a still opening. Move the pointer to guide it. ${LIGHT_FIELD_PALETTE_ROLES.aperture}`,
   },
   {
     value: "cove",
@@ -30,7 +30,12 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "chamber",
     label: "Chamber",
-    description: `A room lit by an opening in its far wall. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
+    description: `Layers of light drift above a rippling pool. Move the pointer to shift your view. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
+  },
+  {
+    value: "resonance",
+    label: "Resonance",
+    description: "Layers of clouds breathe in slow motion. Colours run from deep shadow to the brightest mist.",
   },
   {
     value: "halo",
@@ -45,7 +50,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "lightWall",
     label: "Light wall",
-    description: `Coloured light behind a wall of frosted glass. ${LIGHT_FIELD_PALETTE_ROLES.lightWall}`,
+    description: `Moving lights refract through curved glass panels. ${LIGHT_FIELD_PALETTE_ROLES.lightWall}`,
   },
   {
     value: "horizonGlow",
@@ -55,7 +60,7 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "lightLeak",
     label: "Light leak",
-    description: "Warm light bleeding in over the edge of the film. Colours run from the dark frame to the hottest light.",
+    description: "A flare sweeps across film and catches the lens. Colours run from the dark frame to the hottest light.",
   },
   {
     value: "liquidChrome",
@@ -75,12 +80,17 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
   {
     value: "plasmaOrb",
     label: "Orb",
-    description: "A soft round glow whose colours drift and melt into the dark. Colours run from the dark to the brightest light.",
+    description: "Two ribbons of light turn inside a glass sphere. Colours run from the dark to the brightest light.",
   },
   {
     value: "flow",
-    label: "Flow",
+    label: "Flow 1",
     description: "Ribbons of coloured light streaming across the frame like silk in a slow current. Colours run from the deepest fold to the brightest crest.",
+  },
+  {
+    value: "flow2",
+    label: "Flow 2",
+    description: "Flow as lit silk: light rakes across its folds from above. Colours run from the deepest fold to the brightest crest.",
   },
   {
     value: "pulse",

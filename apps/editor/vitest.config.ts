@@ -2,8 +2,7 @@ import { defineConfig } from "vitest/config";
 import path from "node:path";
 
 // Load glsl imports as text, like the editor's webpack `asset/source` does, so
-// @wavr/core's engine.ts can be imported in a node test context and the
-// portable code exports (lib/export.ts) can read the engine's real shaders.
+// @wavr/core's engine.ts can be imported in a node test context with the real shaders.
 // The tests never touch WebGL.
 function glslTextPlugin() {
   return {

@@ -9,9 +9,10 @@ describe("getEditorPerformanceSettings render scale", () => {
     expect(getEditorPerformanceSettings("quality").renderScale).toEqual({ mode: "fixed", scale: 1 });
   });
 
-  it("auto adapts between full resolution and 0.6 to the frame rate it caps at", () => {
+  it("auto draws every refresh of a 60 or 75 Hz screen, and adapts between full resolution and 0.6 to keep doing so", () => {
     const settings = getEditorPerformanceSettings("auto");
-    expect(settings.renderScale).toEqual({ mode: "adaptive", minScale: 0.6, targetFps: settings.maxFrameRate });
+    expect(settings.maxFrameRate).toBe(75);
+    expect(settings.renderScale).toEqual({ mode: "adaptive", minScale: 0.6, targetFps: 45 });
   });
 
   it("battery draws the layers at a lower fixed scale, no lower than the adaptive floor", () => {
@@ -45,7 +46,7 @@ describe("applyEnginePerformanceSettings", () => {
     const engine = engineMock();
     applyEnginePerformanceSettings(engine, getEditorPerformanceSettings("auto"));
     expect(engine.setMaxPixelRatio).toHaveBeenCalledWith(1.5);
-    expect(engine.setMaxFrameRate).toHaveBeenCalledWith(45);
+    expect(engine.setMaxFrameRate).toHaveBeenCalledWith(75);
     expect(engine.setAdaptiveRenderScale).toHaveBeenCalledWith({ minScale: 0.6, targetFps: 45 });
     expect(engine.setRenderScale).not.toHaveBeenCalled();
   });
