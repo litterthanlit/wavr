@@ -99,7 +99,6 @@ export const GRADIENT_TYPE_IDS: Readonly<Record<LayerParams["gradientType"], num
   flow: 27,
   pulse: 28,
   cove: 29,
-  chamber: 30,
   resonance: 31,
   flow2: 32,
 };
@@ -243,7 +242,6 @@ export const LAYER_SCALE_LIMITS: Partial<Record<LayerParams["gradientType"], { m
   resonance: { max: 0.72 },
   lightWall: { max: 0.72 },
   inkSmoke: { min: 0.85 },
-  chamber: { min: 0.85 },
   horizonGlow: { min: 0.85 },
   iridescentFoil: { min: 0.85 },
   liquidChrome: { min: 0.85 },
@@ -1728,14 +1726,6 @@ export class GradientEngine {
 
         this.useProgram(this.getLayerProgram(layer, state.builtinOnly));
         this.setLayerGlobals(state);
-        // Chamber has its own geometry. Steer its eye with the same camera
-        // controls as the circular room instead of projecting a second floor.
-        if (state.roomYaw !== undefined && layer.gradientType === "chamber") {
-          this.set2f("u_mouseBody", 0.5 + 0.5 * Math.sin(state.roomYaw * 2),
-            0.5 + 0.5 * Math.sin((state.roomPitch ?? 0) * 4));
-          this.setf("u_mouseBodyPresence", 1);
-          this.setf("u_mouseReact", 1);
-        }
         this.setf("u_layerTime", layerTime(this.clock, state.layers.indexOf(layer), layer.speed));
         this.setLayerUniforms(layer, state.colorProfile);
         this.bindPalette(i, layer, state);

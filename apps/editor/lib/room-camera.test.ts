@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomCamera } from "./room-camera";
 import { galleryRooms } from "./gallery-rooms";
-import { blendRooms } from "./gallery";
 
-const [panel, mist, chamber] = galleryRooms();
+const [, mist] = galleryRooms();
 const scene = { ...mist.state, playing: true };
 
 describe("room camera", () => {
@@ -16,6 +15,7 @@ describe("room camera", () => {
     expect(camera.project(still, 100, true)).toBe(first);
     camera.turn(6.18, 30);
     const turned = camera.project(still, 200, true);
+    expect(turned.roomDepth).toBe(1);
     expect(turned.roomYaw).toBeCloseTo(6.18);
     expect(turned.roomPitch).toBeCloseTo(0.28);
     expect(still.roomYaw).toBeUndefined();
@@ -23,14 +23,6 @@ describe("room camera", () => {
     const centred = camera.project(still, 300, true);
     expect(centred.roomYaw).toBeCloseTo(Math.PI * 2);
     expect(centred.roomPitch).toBe(0);
-  });
-
-  it("keeps the native vault and blends its projection with other rooms", () => {
-    const camera = new RoomCamera();
-    expect(camera.project(chamber.state, 0, false).roomDepth).toBe(0);
-    expect(camera.project(blendRooms(chamber.state, panel.state, 0.3), 10, false).roomDepth).toBeCloseTo(0.3);
-    expect(camera.project(blendRooms(panel.state, chamber.state, 0.3), 20, false).roomDepth).toBeCloseTo(0.7);
-    expect(camera.project(scene, 30, false).roomDepth).toBe(1);
   });
 
   it("suppresses automatic drift for reduced motion and limits jumps after a hidden tab", () => {

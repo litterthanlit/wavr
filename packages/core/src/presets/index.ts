@@ -1,5 +1,5 @@
 export {
-  aperture, cobaltAperture, duskAperture, daylight, ganzfeld, cove, emberCove, chamber, skyChamber, resonance, duskResonance, halo, iceHalo, corona, tungstenCorona, iceVeil, lightWall, lagoonWall,
+  aperture, cobaltAperture, duskAperture, daylight, ganzfeld, cove, emberCove, resonance, duskResonance, halo, iceHalo, corona, tungstenCorona, iceVeil, lightWall, lagoonWall,
 } from "./light-fields";
 export {
   liquidChrome, goldChrome, horizonGlow, dawnHorizon, iceHorizon, inkSmoke, boneSmoke, roseSmoke,

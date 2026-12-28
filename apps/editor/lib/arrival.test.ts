@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { resolveConfig } from "@wavr/core";
-import { aperture, chamber, halo } from "@wavr/core/presets";
+import { aperture, cove, halo } from "@wavr/core/presets";
 import { createArrivals } from "./arrival";
 import { useGradientStore, type GradientState } from "./store";
 
@@ -21,16 +21,16 @@ function stage(reduced = false) {
 }
 
 describe("arrivals", () => {
-  const [a, b, c] = [look(aperture), look(chamber), look(halo)];
+  const [a, b, c] = [look(aperture), look(cove), look(halo)];
 
   it("keeps the old piece playing until the new one has compiled, then dissolves and lets go", () => {
     const { arrive, compiled, engine } = stage();
     compiled.add("aperture");
     expect(arrive(a, 0)).toBe(a);
     expect(arrive(b, 100)).toBe(a);
-    compiled.add("chamber");
+    compiled.add("cove");
     const first = arrive(b, 200);
-    expect(first).toMatchObject({ gradientType: "chamber", outgoingWeight: 1 });
+    expect(first).toMatchObject({ gradientType: "cove", outgoingWeight: 1 });
     expect(engine.refreezeOutgoing.mock.calls).toEqual([[a, b.colorProfile]]);
     const weights = [300, 620, 1000, 1700].map((t) => arrive(b, t).outgoingWeight!);
     expect(weights).toEqual([...weights].sort((x, y) => y - x));
@@ -42,7 +42,7 @@ describe("arrivals", () => {
 
   it("turns to a third piece from the mix on screen, not from either piece", () => {
     const { arrive, compiled, engine } = stage();
-    for (const type of ["aperture", "chamber", "halo"]) compiled.add(type);
+    for (const type of ["aperture", "cove", "halo"]) compiled.add(type);
     arrive(a, 0);
     arrive(b, 100);
     const mix = arrive(b, 500);
@@ -69,7 +69,7 @@ describe("arrivals", () => {
 
   it("is over in a third of a second for someone who asked for less motion", () => {
     const { arrive, compiled } = stage(true);
-    compiled.add("aperture").add("chamber");
+    compiled.add("aperture").add("cove");
     arrive(a, 0);
     arrive(b, 0);
     expect(arrive(b, 400)).toBe(b);

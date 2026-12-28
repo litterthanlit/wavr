@@ -38,13 +38,6 @@ export class RoomCamera {
     this.yaw += (this.targetYaw + this.leanX - this.yaw) * blend;
     this.pitch += (this.targetPitch + this.leanY - this.pitch) * blend;
 
-    // Chamber draws its own parallax and waterline. Fade the circular
-    // projection away in proportion to its contribution during a transition.
-    let vault = 0;
-    for (const layer of input.layers) {
-      if (!layer.visible) continue;
-      vault += ((layer.gradientType === "chamber" ? 1 : 0) - vault) * layer.opacity;
-    }
     // Tiny, slow head motion supplies depth even with the pointer at rest.
     // Reuse the projection of a stable scene rather than copying all editor
     // fields on every tick. A new input always gets its own projection.
@@ -52,7 +45,7 @@ export class RoomCamera {
       this.cached = { input, frame: { ...input, mouseReact: 0 } };
     }
     const { frame } = this.cached;
-    frame.roomDepth = 1 - vault;
+    frame.roomDepth = 1;
     frame.roomYaw = this.yaw + 0.058 * Math.sin(this.drift * 0.31);
     frame.roomPitch = this.pitch - 0.023 * Math.sin(this.drift * 0.23);
     return frame;

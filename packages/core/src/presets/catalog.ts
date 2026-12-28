@@ -27,8 +27,6 @@ export const PRESET_CATALOG: PresetEntry[] = [
   { id: "ganzfeld", name: "Ganzfeld", category: "lightFields", config: lightFields.ganzfeld },
   { id: "cove", name: "Cove", category: "lightFields", config: lightFields.cove },
   { id: "emberCove", name: "Ember cove", category: "lightFields", config: lightFields.emberCove },
-  { id: "chamber", name: "Chamber", category: "lightFields", config: lightFields.chamber },
-  { id: "skyChamber", name: "Sky chamber", category: "lightFields", config: lightFields.skyChamber },
   { id: "resonance", name: "Resonance", category: "lightFields", config: lightFields.resonance },
   { id: "duskResonance", name: "Dusk resonance", category: "lightFields", config: lightFields.duskResonance },
   { id: "halo", name: "Halo", category: "lightFields", config: lightFields.halo },
@@ -89,7 +87,6 @@ function piece(name: string, alt: string, looks: Record<string, string>, retired
 /** The collection, strongest first. Every preset is in it once. */
 export const PIECES: Piece[] = [
   piece("Aperture", "A clean opening in a wall, with light drifting behind it.", { aperture: "Violet", daylight: "Daylight", cobaltAperture: "Cobalt", duskAperture: "Dusk" }),
-  piece("Chamber", "Folds of light hang in the dark above still water, which mirrors them.", { chamber: "Copper", skyChamber: "Sky" }),
   piece("Light wall", "Lights move behind a wall of ribbed glass, which draws them into tall soft bands.", { lightWall: "Rose", lagoonWall: "Lagoon" }),
   piece("Light leak", "A glow creeps in from the side of a dark frame, as when light gets into a film camera.", { lightLeak: "Ember", violetLeak: "Violet" }),
   piece("Cove", "Light spreads in from every edge of the frame toward a quieter middle.", { cove: "Violet", emberCove: "Ember", ganzfeld: "Ganzfeld" }),

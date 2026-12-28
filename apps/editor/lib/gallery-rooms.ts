@@ -4,7 +4,7 @@ import type { GalleryRoom } from "./gallery";
 
 /** The rooms, by preset id, in the order they are walked. An id the catalogue doesn't have is skipped. */
 export const GALLERY_ROOM_IDS = [
-  "aperture", "resonance", "chamber", "plasmaOrb", "cove",
+  "aperture", "resonance", "plasmaOrb", "cove",
   "lightLeak", "halo", "iceVeil", "corona", "lightWall",
 ] as const;
 

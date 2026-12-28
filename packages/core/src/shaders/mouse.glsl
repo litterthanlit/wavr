@@ -174,8 +174,6 @@ vec3 wallLight(vec2 uv) {
 #define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 29
 #define WAVR_MOUSE_WARP mouseWarpNone
-#elif WAVR_GRADIENT == 30
-#define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 31
 #define WAVR_MOUSE_WARP mouseWarpNone
 #elif WAVR_GRADIENT == 32

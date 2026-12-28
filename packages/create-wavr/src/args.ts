@@ -9,8 +9,6 @@ export const PRESETS = [
   "ganzfeld",
   "cove",
   "emberCove",
-  "chamber",
-  "skyChamber",
   "resonance",
   "duskResonance",
   "halo",

@@ -134,42 +134,6 @@ export const emberCove: GradientConfig = {
   realBloomEnabled: false,
 };
 
-// Copper folds slide past one another above a rippling reflection.
-export const chamber: GradientConfig = {
-  layers: [{
-    type: "chamber",
-    colors: LIGHT_FIELD_PALETTES.chamber,
-    speed: 0.3,
-    complexity: 5,
-    scale: 1,
-    distortion: 0.3,
-    softness: 0.5,
-  }],
-  grain: 0,
-  toneMapMode: 0,
-  colorProfile: "display-p3",
-  hdrHeadroom: 1.5,
-  realBloomEnabled: false,
-};
-
-// Cold shafts of light trace the folds in blue.
-export const skyChamber: GradientConfig = {
-  layers: [{
-    type: "chamber",
-    colors: [[0.015, 0.026, 0.076], [0.047, 0.082, 0.211], [0.089, 0.204, 0.566], [0.206, 0.443, 0.925], [0.434, 0.771, 0.977], [0.898, 0.98, 1]],
-    speed: 0.26,
-    complexity: 8,
-    scale: 1.1,
-    distortion: 0.5,
-    softness: 0.7,
-  }],
-  grain: 0,
-  toneMapMode: 0,
-  colorProfile: "display-p3",
-  hdrHeadroom: 1,
-  realBloomEnabled: false,
-};
-
 // Four pressure waves travel through the clouds with each slow breath.
 export const resonance: GradientConfig = {
   layers: [{

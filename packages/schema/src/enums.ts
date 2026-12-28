@@ -9,18 +9,20 @@ export const GRADIENT_TYPES = [
   "image",
   "liquidChrome", "iridescentFoil", "horizonGlow", "lightLeak", "inkSmoke", "plasmaOrb",
   "flow", "flow2", "pulse",
-  "aperture", "cove", "chamber", "resonance", "halo", "corona", "lightWall",
+  "aperture", "cove", "resonance", "halo", "corona", "lightWall",
 ] as const;
 export type GradientType = (typeof GRADIENT_TYPES)[number];
 
 /** Gradient types that have been removed, and the type a scene naming one opens as. */
-export const RETIRED_GRADIENT_TYPES: ReadonlyMap<string, GradientType> = new Map(
-  [
+export const RETIRED_GRADIENT_TYPES: ReadonlyMap<string, GradientType> = new Map([
+  ...[
     "mesh", "radial", "linear", "conic", "plasma",
     "dither", "scanline", "glitch", "voronoi",
     "silk", "aurora", "liquid", "softCells", "grainflow", "prismGlass", "neonTunnel",
   ].map((type): [string, GradientType] => [type, "lightWall"]),
-);
+  // Folds of light in the dark, on the same shadow-to-light palette.
+  ["chamber", "flow2"],
+]);
 
 /** The type a layer naming `type` opens as: its replacement if it was retired, else `type`. */
 export function currentGradientType<T extends string>(type: T): T | GradientType {

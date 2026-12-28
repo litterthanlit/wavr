@@ -21,7 +21,6 @@ export function defaultSoftnessForGradientType(type: GradientType): number {
     case "flow2":
     case "pulse":
     case "cove":
-    case "chamber":
     case "resonance":
       return 0.5;
     case "corona":
@@ -64,7 +63,6 @@ export type LightGradientType = keyof typeof LIGHT_GRADIENT_PALETTES;
 export const LIGHT_FIELD_PALETTES = {
   aperture: [[0.181, 0.175, 0.257], [0.175, 0.275, 0.98], [0.456, 0.485, 1], [0.81, 0.555, 1], [1, 0.797, 0.708]],
   cove: [[0.08, 0.1, 0.32], [0.24, 0.3, 1], [0.5, 0.3, 1], [0.4, 0.42, 1], [1, 0.86, 0.95]],
-  chamber: [[0.012, 0.008, 0.031], [0.12, 0.046, 0.095], [0.36, 0.094, 0.125], [0.74, 0.28, 0.12], [0.98, 0.64, 0.398], [1, 0.97, 0.9]],
   lightWall: [[0.55, 0.36, 0.85], [0.86, 0.24, 0.58], [0.82, 0.72, 1], [0.96, 0.34, 0.44], [0.93, 0.48, 0.86]],
 } satisfies Partial<Record<GradientType, [number, number, number][]>>;
 
@@ -74,7 +72,6 @@ export type LightFieldType = keyof typeof LIGHT_FIELD_PALETTES;
 export const LIGHT_FIELD_PALETTE_ROLES: Record<LightFieldType, string> = {
   aperture: "The first colour sets the wall, the second the centre and the last the rim.",
   cove: "First colour is the dark core and the last the pale rim; the ones between are the lights round the frame.",
-  chamber: "Colours run from deep shadow to the brightest light on the water.",
   lightWall: "First colour is the glass's own glow; the rest are the lights behind it.",
 };
 
