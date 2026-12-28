@@ -22,7 +22,6 @@ function without(key: ShaderControlKey, list: readonly Control[]): readonly Cont
 // A dial that changes nothing you can see is left out: tests/parity/dials.test.ts.
 const byShader: Record<GradientType, readonly Control[]> = {
   aperture: controls("Opening width", "Haze", "Light spread"),
-  chamber: controls("Fold density", "Turbulence"),
   cove: controls("Light pools", "Drift", "Light spread"),
   resonance: without("complexity", controls("", "Refraction")),
   halo: controls("Rings", "Sway", "Glow width"),
@@ -114,6 +113,5 @@ export function colorRole(type: GradientType, index: number, count: number): str
   if (type === "lightWall") return index === 0 ? "Glass" : "Light";
   if (type === "cove") return index === 0 ? "Core" : last ? "Rim" : "Light";
   if (type === "resonance") return index === 0 ? "Shadow" : last ? "Mist" : "Cloud";
-  if (type === "chamber") return index === 0 ? "Shadow" : last ? "Reflection" : "Folds";
   return index === 0 ? "Shadow" : last ? "Highlight" : "Midtone";
 }

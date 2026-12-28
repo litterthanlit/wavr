@@ -2,7 +2,7 @@ import { PRESETS } from "./index";
 
 // Lead with distinct silhouettes before showing colour variations of the same shader.
 // This is an editor ordering only. Export names and catalogue order remain stable.
-const featuredIds = ["resonance", "chamber", "plasmaOrb", "lightWall", "aperture", "lightLeak"];
+const featuredIds = ["resonance", "flow2", "plasmaOrb", "lightWall", "aperture", "lightLeak"];
 const byId = new Map(PRESETS.map(preset => [preset.id, preset]));
 const remaining = PRESETS.filter(preset => !featuredIds.includes(preset.id));
 

@@ -31,7 +31,7 @@ const HEIGHT = 600;
 // opening with the wall beside it. The others compare the brightest twentieth
 // of the frame with its median. Cove and light wall fill the frame with light,
 // so there the floor only asks for a gradient.
-const FLOOR = { aperture: 2, chamber: 4, resonance: 2.5, halo: 4, corona: 4, cove: 1.2, lightWall: 1.2 };
+const FLOOR = { aperture: 2, resonance: 2.5, halo: 4, corona: 4, cove: 1.2, lightWall: 1.2 };
 const MAX_CEILING = 0.01;
 const MAX_CRUSHED = 0.05;
 // The first Flow is kept as it shipped, flat white crests included.

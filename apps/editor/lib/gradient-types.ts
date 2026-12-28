@@ -28,11 +28,6 @@ export const GRADIENT_OPTIONS: GradientOption[] = [
     description: `Light pouring in from every edge of the frame round a dark core. ${LIGHT_FIELD_PALETTE_ROLES.cove}`,
   },
   {
-    value: "chamber",
-    label: "Chamber",
-    description: `Layers of light drift above a rippling pool. Move the pointer to shift your view. ${LIGHT_FIELD_PALETTE_ROLES.chamber}`,
-  },
-  {
     value: "resonance",
     label: "Resonance",
     description: "Layers of clouds breathe in slow motion. Colours run from deep shadow to the brightest mist.",

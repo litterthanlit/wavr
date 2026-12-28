@@ -99,7 +99,7 @@ describe("Gallery in Play", () => {
     const skip = new Set<string>(["layers", "realBloomEnabled", ...GALLERY_BLENDED_KEYS]);
     const globals = (room: EngineState) => Object.entries(room).filter(([key]) => !skip.has(key));
     expect(rooms.map(room => room.id)).toEqual([
-      "aperture", "resonance", "chamber", "plasmaOrb", "cove", "lightLeak", "halo", "iceVeil", "corona", "lightWall",
+      "aperture", "resonance", "plasmaOrb", "cove", "lightLeak", "halo", "iceVeil", "corona", "lightWall",
     ]);
     for (const room of rooms) {
       expect(room.state.layers).toHaveLength(1);
@@ -121,7 +121,7 @@ describe("Gallery in Play", () => {
     expect(sample(24).layers).toBe(initial.layers);
     expect(sample(27).layers[1].opacity).toBe(0.5);
     expect(sample(30).layers).toBe(rooms[1].state.layers);
-    expect(gallery.snapshot()).toMatchObject({ preset: "resonance", next: "Chamber" });
+    expect(gallery.snapshot()).toMatchObject({ preset: "resonance", next: "Orb" });
     expect(engine.freezeOutgoing).not.toHaveBeenCalled();
   });
 

@@ -256,6 +256,12 @@ describe("migrate(v2)", () => {
     expect(result.warnings.map((w) => w.path)).toEqual(["layers[0].type", "layers[1].type"]);
   });
 
+  it("opens a Chamber scene as flow2, with its colours", () => {
+    const colors: [number, number, number][] = [[0.012, 0.008, 0.031], [0.74, 0.28, 0.12], [1, 0.97, 0.9]];
+    const result = migrate({ ...DEFAULT_CONFIG, layers: [{ type: "chamber", colors, speed: 0.3 }] });
+    expect(result.config.layers[0]).toMatchObject({ type: "flow2", colors, speed: 0.3 });
+  });
+
   it("drops the global domain warp, which only retired types read", () => {
     const result = migrate({ ...DEFAULT_CONFIG, domainWarp: 0.4 });
     expect(result.droppedKeys).toEqual(["domainWarp"]);

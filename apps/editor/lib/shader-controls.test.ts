@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { colorRole, complexitySlider, shaderControls } from "./shader-controls";
 
 describe("shader controls", () => {
-  it("explains the same parameters in the language of each scene", () => {
+  it("explains the same parameters in the language of the scene", () => {
     expect(shaderControls("aperture").map(c => c.label))
       .toEqual(["Speed", "Scale", "Opening width", "Haze", "Light spread"]);
-    expect(shaderControls("chamber").map(c => c.label))
-      .toEqual(["Speed", "Scale", "Fold density", "Turbulence", "Softness"]);
   });
 
   it("separates the wall’s glass blur from the spread of the lights behind it", () => {

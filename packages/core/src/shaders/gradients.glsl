@@ -1178,87 +1178,6 @@ vec3 coveGradient(vec2 uv, float time) {
 }
 #endif
 
-// Chamber: translucent strata surround a sliver of light. Opposing currents
-// catch and scatter each stratum's reflection across a shallow pool.
-#if WAVR_GRADIENT == 30
-vec3 chamberGradient(vec2 uv, float time) {
-  vec2 p = (uv - 0.5) * vec2(1.72, 1.0);
-  vec2 eye = mouseEye() + vec2(0.35 * sin(0.43 * time), 0.13 * cos(0.36 * time));
-  float soft = clamp(u_softness, 0.0, 1.0);
-  float turbulence = clamp(u_distortion, 0.0, 1.0);
-
-  // Fold the view at the waterline before shading. The projected currents
-  // spread out closer to the eye, and vanish where the two halves meet.
-  p.y += 0.152 + 0.044 * eye.y;
-  float pool = max(-p.y, 0.0);
-  float water = smoothstep(0.0, 0.008, pool);
-  p.y = abs(p.y);
-  float waves = 0.0;
-  if (pool > 0.0) {
-    vec2 w = vec2(p.x, 6.7 * p.y) / (0.142 + pool);
-    waves = snoise(w * 1.65 + vec2(0.1, 0.64) * time)
-          + 0.54 * snoise(w * vec2(3.0, 5.0) - 0.53 * time)
-          + 0.24 * snoise(w * vec2(7.7, 13.0) + 1.04 * time);
-    p.y += waves * min(0.061, pool * 0.37) * (0.65 + turbulence);
-    p.x += water * waves * 0.016;
-  }
-
-  // Zoom the light and its reflection together, keeping the horizon steady.
-  p /= 0.45 + 0.55 * u_scale;
-  float px = max(1.72 / u_resolution.x, 1.0 / u_resolution.y);
-  float drift = 0.13 * sin(0.54 * time);
-  float beam = p.x + 0.28 * p.y - drift - 0.07;
-  float shafts = snoise(vec2(beam * 10.0, 0.19 * time))
-               + 0.3 * snoise(vec2(beam * 47.0, time * 0.21));
-  float field = 0.765 - 0.13 * p.y + 0.037 * shafts
-              + 0.16 * exp(-abs(beam) * 11.0);
-
-  // Share the fine texture across depths. Each layer below only needs
-  // one additional noise sample to give the fold its own silhouette.
-  vec2 rock = p * vec2(5.3, 3.2) + eye * 0.35;
-  float grain = snoise(rock + 0.08 * time)
-              + 0.44 * snoise(rock * 3.1 + 0.13 * time)
-              + 0.20 * snoise(rock * 10.0 - 0.09 * time);
-  vec2 fine = rock * vec2(0.36, 1.05) + vec2(0.0, time * 0.33);
-  float nearGrain = snoise(fine);
-  float farGrain = snoise(fine + 6.7);
-
-  // Composite back to front. The nearest folds move furthest with the eye.
-  float density = 7.0 + u_complexity * 0.60;
-  for (int i = 0; i < 10; ++i) {
-    float z = float(i) / density;
-    vec2 q = p + vec2(0.28, 0.13) * eye * z;
-    float fold = 4.7 * q.y + 3.4 * z + 0.5 * time;
-    float x = q.x + (0.115 + 0.142 * z) * sin(fold)
-            + 0.05 * sin(fold * 1.83 + z) + 0.07 * cos(time * 0.46 + 2.0 * z);
-    vec2 v = q * vec2(0.56, 1.35) + vec2(2.1 * z, 0.17 * time);
-    float relief = snoise(v) + 0.23 * mix(farGrain, nearGrain, z) + grain * (0.028 + 0.21 * z);
-    float d = abs(x) - 0.065 - 0.69 * z + (0.045 + 0.073 * turbulence) * relief
-            + 0.033 * sin(11.0 * q.y - 5.3 * z + time);
-    float edge = exp(-abs(d) / (0.029 + 0.046 * soft));
-    float glow = 0.5 + 0.5 * sin(3.9 * x - 5.1 * z + 4.4 * q.y - 0.97 * time);
-    float shade = 0.565 - 0.61 * z + 0.096 * relief + 0.142 * glow - 0.2 * p.y;
-    shade += (0.055 + 0.22 * glow) * edge + 0.096 * exp(-abs(d) * 380.0);
-    // Follow the contour of each edge with fine veins of light.
-    float strata = d * (290.0 + 100.0 * z) + grain * 2.8 + q.y * 3.0;
-    float ridges = cos(strata) + 0.44 * cos(2.61 * strata + 1.7);
-    shade += (0.009 + 0.024 * glow) * ridges * edge;
-    float blur = px + 0.005 * turbulence + 0.013 * water + 0.008 * soft * max(0.0, 1.0 - z);
-    field = mix(field, shade, smoothstep(-blur, blur, d));
-  }
-
-  // Scatter the light through the folds, then pick out the wave crests.
-  field += 0.102 * (1.0 + turbulence) * exp(-abs(beam) * 5.8) * (1.0 + 0.51 * shafts);
-  float patina = snoise(p * 47.0 + time * 0.24);
-  float threads = snoise(vec2(beam * 138.0, 0.45 * p.y - time * 0.11));
-  field += 0.011 * patina + 0.015 * threads * field;
-  field += 0.067 * exp(-abs(p.y) * 12.5) * field;
-  float glint = 0.19 * smoothstep(0.58, 1.18, waves) * field;
-  field -= water * (0.036 + 0.71 * pool - 0.041 * waves - glint);
-  return lightToDisplay(lightRamp(field) * mix(1.0, framePeak(), clamp(field, 0.0, 1.0)));
-}
-#endif
-
 // Resonance: backlit cloud banks. The large folds set the lighting and
 // smaller eddies break up their silhouettes without speckling the shadows.
 #if WAVR_GRADIENT == 31
@@ -1421,8 +1340,6 @@ vec3 computeGradient(vec2 uv, float time) {
   return pulseGradient(uv, time);
 #elif WAVR_GRADIENT == 29
   return coveGradient(uv, time);
-#elif WAVR_GRADIENT == 30
-  return chamberGradient(uv, time);
 #elif WAVR_GRADIENT == 31
   return resonanceGradient(uv, time);
 #elif WAVR_GRADIENT == 32

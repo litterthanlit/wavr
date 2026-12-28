@@ -55,7 +55,7 @@ describe("mouse warp wiring", () => {
   it("uses each shader's own response without a second surface warp", () => {
     const gradients = stripComments(read("gradients.glsl"));
     const responses = {
-      mouseEye: ["aperture", "chamber", "halo", "liquidChrome", "corona", "cove"],
+      mouseEye: ["aperture", "halo", "liquidChrome", "corona", "cove"],
       lightPointer: ["pulse", "horizonGlow", "lightLeak"],
       touchPointer: ["plasmaOrb", "resonance", "flow", "flow2"],
       wallLight: ["lightWall"],

@@ -19,7 +19,7 @@ describe("HDR headroom in the editor", () => {
       ganzfeld: 1, lightWall: 1, lagoonWall: 1,
       halo: 2, iceHalo: 2, corona: 1.5, tungstenCorona: 1.5, iceVeil: 1.5,
       cove: 1.5, emberCove: 1.5,
-      chamber: 1.5, skyChamber: 1, resonance: 1, duskResonance: 1,
+      resonance: 1, duskResonance: 1,
     });
     // Gallery also exhibits three light gradients in Display P3.
     const extra = PRESET_CATALOG.filter(preset => preset.category !== "lightFields" && preset.config.hdrHeadroom);

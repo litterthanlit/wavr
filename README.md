@@ -10,9 +10,9 @@ Press **Play** or **F**. Drag or use **WASD** to look around. Press **0** to cen
 
 Try **Resonance** with **Sound** enabled (**M**) for a low pulse in time with the waves. Sound starts off. Reduced motion starts Play paused in Flat view and disables the automatic tour.
 
-In **Aperture**, move the pointer to guide the light inside a fixed opening. Adjust **Opening width** and **Haze** to change its proportions and glow. In **Chamber**, move the pointer to look between the folds of light. **Turbulence** roughens their edges and the reflection below.
+In **Aperture**, move the pointer to guide the light inside a fixed opening. Adjust **Opening width** and **Haze** to change its proportions and glow.
 
-Existing projects keep their settings. Aperture, Chamber, Light wall, Orb and Light leak use their updated shaders when reopened.
+Existing projects keep their settings. Aperture, Light wall, Orb and Light leak use their updated shaders when reopened.
 
 ## What Is Here
 

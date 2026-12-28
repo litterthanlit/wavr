@@ -19,8 +19,8 @@ afterEach(() => {
 const FRAME = 1000 / 60;
 
 function sceneAt(speed: number, playing = true): EngineState {
-  const base = resolveConfig({ layers: [{ type: "chamber", colors: [[1, 0, 0], [0, 0, 1]] }] });
-  return { ...base, playing, layers: [createLayer({ gradientType: "chamber", speed })] };
+  const base = resolveConfig({ layers: [{ type: "cove", colors: [[1, 0, 0], [0, 0, 1]] }] });
+  return { ...base, playing, layers: [createLayer({ gradientType: "cove", speed })] };
 }
 
 function setup(initial: EngineState) {
